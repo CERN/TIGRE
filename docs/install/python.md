@@ -245,3 +245,15 @@ present, otherwise other GPUs, otherwise SYCL CPU devices. Set
 `ONEAPI_DEVICE_SELECTOR` to filter devices. PyTorch CUDA tensors and CuPy
 arrays passed to `tigre.Ax` or `tigre.Atb` are transferred through host
 memory.
+
+All projectors, backprojectors, TV/PICCS regularisers and `CTnoise.add` are
+available in the SYCL build. `CTnoise.add` uses a different random number
+generator than the CUDA build, so its values differ for the same input; the
+same seed still gives the same noise.
+
+CPUs: Intel CPUs, through the Intel OpenCL CPU runtime. AMD x86 CPUs are
+untested.
+
+Tested with oneAPI 2025.2 on Linux with an Intel Xeon processor (Intel OpenCL
+CPU runtime), and on Windows 11 with an Intel Arc Pro B70 GPU (Level Zero) and
+an Intel Core Ultra 7 265F CPU (Intel OpenCL CPU runtime).
