@@ -418,10 +418,10 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
                     g.theta=-alphas[p*3+1];
                     g.psi  =-alphas[p*3+2];
                     computeDeltasCubeParallel(g,p,&xyzOrigin,&deltaX,&deltaY,&deltaZ,&source);
-                    // The kernel's old per-voxel sum, folded: u = P.y - COR/dDetecU + nDetecU/2 - 0.5 and
+                    // The kernel's old per-voxel sum, folded: u = P.y + nDetecU/2 - 0.5 and
                     // v = P.z + nDetecV/2 - 0.5 for the voxel's position P = xyzOrigin + i*deltaX + j*deltaY +
                     // k*deltaZ (detector units), plus 0.5 for the texel centre.
-                    const double u0=(double)xyzOrigin.y-(double)g.COR[p]/(double)geo.dDetecU+geo.nDetecU/2.0;
+                    const double u0=(double)xyzOrigin.y+geo.nDetecU/2.0;  // COR is in the voxel grid (computeDeltasCubeParallel)
                     const double v0=(double)xyzOrigin.z+geo.nDetecV/2.0;
                     projUVArrayHostParallel[2*j]  =make_float4(deltaX.y,deltaY.y,deltaZ.y,(float)u0);
                     projUVArrayHostParallel[2*j+1]=make_float4(deltaX.z,deltaY.z,deltaZ.z,(float)v0);
@@ -488,6 +488,10 @@ void computeDeltasCubeParallel(Geometry geo, int i, Point3D* xyzorigin, Point3D*
     P.x=-(geo.sVoxelX/2-geo.dVoxelX/2)+geo.offOrigX[i];
     P.y=-(geo.sVoxelY/2-geo.dVoxelY/2)+geo.offOrigY[i];
     P.z=-(geo.sVoxelZ/2-geo.dVoxelZ/2)+geo.offOrigZ[i];
+    // COR moves the whole scan by COR*(-sin(alpha), cos(alpha), 0), as in the projectors, so the image moves the
+    // other way. Here geo.alpha is -alpha.
+    P.x-=geo.COR[i]*sin(geo.alpha);
+    P.y-=geo.COR[i]*cos(geo.alpha);
     
     // Get coors from next voxel in each direction
     Px.x=P.x+geo.dVoxelX;       Py.x=P.x;                Pz.x=P.x;
