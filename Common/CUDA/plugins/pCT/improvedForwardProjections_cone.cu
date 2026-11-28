@@ -23,6 +23,7 @@
 
 #include <cuda.h>
 #include "../../TIGRE_common.hpp"
+#include "../../tigre_release_on_error.hpp"
 #include <cuda_runtime_api.h>
 #include "improvedForwardProjections.hpp"
 // #include <algorithm>
@@ -627,8 +628,8 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
 
          float tOld = 0.0;
          if (count==0){ 
-           indX = int(pos1[0]/pix[0]+dimX/2.); // REPLACE: pos1 by pos0
-           indY = int(pos1[1]/pix[1]+dimY/2.);
+           indX = (int)floorf(pos1[0]/pix[0]+dimX/2.); // REPLACE: pos1 by pos0
+           indY = (int)floorf(pos1[1]/pix[1]+dimY/2.);
 
            if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){ 
                linInd = indY + indX*(dSizeY);  
@@ -642,8 +643,8 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
               // lk = InterceptsLengths[i]; 
               lk = (InterceptsVec[i]- tOld)*lenZ;
               if(i == 0){
-                indX = int(d[0]/pix_start_x + dimX/2);
-                indY = int(d[1]/pix_start_y + dimY/2);
+                indX = (int)floorf(d[0]/pix_start_x + dimX/2);
+                indY = (int)floorf(d[1]/pix_start_y + dimY/2);
                 linInd = indY + indX*(dSizeY); 
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
@@ -656,8 +657,8 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
               }else if(i == count){
                 // lk = InterceptsLengths[i]; 
                 lk = lenZ - InterceptsVec[i-1]*lenZ;
-                indX = int(pos1[0]/pix[0] + dimX/2);
-                indY = int(pos1[1]/pix[1] + dimY/2);
+                indX = (int)floorf(pos1[0]/pix[0] + dimX/2);
+                indY = (int)floorf(pos1[1]/pix[1] + dimY/2);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
                     linInd = indY + indX*(dSizeY); 
@@ -669,8 +670,8 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
                 if (i != 0 && i != count){
                 float curr_pix_x = ((InterceptsVec[i]-eps)*lenZ + *detectDistIn - *sourceDist) * (pix[0]/abs(*detectDistOut - *sourceDist));
                 float curr_pix_y = ((InterceptsVec[i]-eps)*lenZ + *detectDistIn - *sourceDist) * (pix[1]/abs(*detectDistOut - *sourceDist));
-                indX = int(csplineCone(InterceptsVec[i] - eps, a[0], b[0], c[0], d[0])/curr_pix_x + dimX/2);
-                indY = int(csplineCone(InterceptsVec[i] - eps, a[1], b[1], c[1], d[1])/curr_pix_y + dimY/2);
+                indX = (int)floorf(csplineCone(InterceptsVec[i] - eps, a[0], b[0], c[0], d[0])/curr_pix_x + dimX/2);
+                indY = (int)floorf(csplineCone(InterceptsVec[i] - eps, a[1], b[1], c[1], d[1])/curr_pix_y + dimY/2);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
                     linInd = indY + indX*(dSizeY); 
@@ -806,8 +807,8 @@ else{
         float pix_end_x = abs(HullIn[2] - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
         float pix_end_y = abs(HullIn[2] - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));  
         if (countIn == 0){
-        indX = int(initpos[0]/pix_start_x + dimX/2.);
-        indY = int(initpos[1]/pix_start_y + dimY/2.);
+        indX = (int)floorf(initpos[0]/pix_start_x + dimX/2.);
+        indY = (int)floorf(initpos[1]/pix_start_y + dimY/2.);
         lk = HullIn[2] - initpos[2];
         if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){ 
            linInd = indY + indX*(dSizeY);  
@@ -820,8 +821,8 @@ else{
         for(int i= 0; i<=countIn; i++){
            lk = InterceptsVecIn[i] - tOld;
            if(i == 0){
-             indX = int(initpos[0]/pix_start_x + dimX/2.);
-             indY = int(initpos[1]/pix_start_y + dimY/2.);
+             indX = (int)floorf(initpos[0]/pix_start_x + dimX/2.);
+             indY = (int)floorf(initpos[1]/pix_start_y + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullIn[2]-initpos[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -831,8 +832,8 @@ else{
            }
            else if(i == countIn){
              lk = HullIn[2] - InterceptsVecIn[i-1];
-             indX = int(HullIn[0]/pix_end_x + dimX/2.);
-             indY = int(HullIn[1]/pix_end_y + dimY/2.);
+             indX = (int)floorf(HullIn[0]/pix_end_x + dimX/2.);
+             indY = (int)floorf(HullIn[1]/pix_end_y + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullIn[2]-initpos[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -843,8 +844,8 @@ else{
            else{
              float curr_pix_x = abs((InterceptsVecIn[i]-eps) - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
              float curr_pix_y = abs((InterceptsVecIn[i]-eps) - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));
-             indX = int(((initdir[0]*(InterceptsVecIn[i]-eps) + (initpos[0] - initdir[0] * initpos[2] )))/curr_pix_x + dimX/2.);
-             indY = int(((initdir[1]*(InterceptsVecIn[i]-eps) + (initpos[1] - initdir[1] * initpos[2] )))/curr_pix_y + dimY/2.);
+             indX = (int)floorf(((initdir[0]*(InterceptsVecIn[i]-eps) + (initpos[0] - initdir[0] * initpos[2] )))/curr_pix_x + dimX/2.);
+             indY = (int)floorf(((initdir[1]*(InterceptsVecIn[i]-eps) + (initpos[1] - initdir[1] * initpos[2] )))/curr_pix_y + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullIn[2]-initpos[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -863,8 +864,8 @@ else{
              pix_end_x = abs(HullOut[2] - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
              pix_end_y = abs(HullOut[2] - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));
              if (countHull==0){ 
-               indX = int(HullIn[0]/pix_start_x + dimX/2.); 
-               indY = int(HullIn[1]/pix_start_y + dimY/2.);
+               indX = (int)floorf(HullIn[0]/pix_start_x + dimX/2.); 
+               indY = (int)floorf(HullIn[1]/pix_start_y + dimY/2.);
                lk = HullOut[2] - HullIn[2];
                if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){ 
                    linInd = indY + indX*(dSizeY);  
@@ -876,8 +877,8 @@ else{
                 for(int i= 0; i<=countHull; i++){
                   lk = (InterceptsVecHull[i] - tOld)*(HullOut[2] - HullIn[2]);
                   if(tOld == 0){
-                    indX = int(d[0]/pix_start_x + dimX/2.);
-                    indY = int(d[1]/pix_start_y + dimY/2.);
+                    indX = (int)floorf(d[0]/pix_start_x + dimX/2.);
+                    indY = (int)floorf(d[1]/pix_start_y + dimY/2.);
                     linInd = indY + indX*(dSizeY); 
 
                     if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullOut[2]-HullIn[2]))){
@@ -889,8 +890,8 @@ else{
 
                   }else if(i == countHull){
                     lk = (HullOut[2] - HullIn[2]) - InterceptsVecHull[i-1]*(HullOut[2] - HullIn[2]);
-                    indX = int(pos1[0]/pix_end_x + dimX/2.);
-                    indY = int(pos1[1]/pix_end_y + dimY/2.);
+                    indX = (int)floorf(pos1[0]/pix_end_x + dimX/2.);
+                    indY = (int)floorf(pos1[1]/pix_end_y + dimY/2.);
 
                     if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullOut[2]-HullIn[2]))){
                         linInd = indY + indX*(dSizeY); 
@@ -902,8 +903,8 @@ else{
                     float curr_len = (InterceptsVecHull[i]-eps)*(HullOut[2]-HullIn[2]) + (HullIn[2] - *sourceDist); // abs(((InterceptsVecHull[i]-eps)*lenZ + *detectDistIn) - *sourceDist)
                     float curr_pix_x = curr_len * (pix[0]/abs(exitpos[2] - *sourceDist));
                     float curr_pix_y = curr_len * (pix[1]/abs(exitpos[2] - *sourceDist));
-                    indX = int(csplineCone(InterceptsVecHull[i] - eps, a[0], b[0], c[0], d[0])/curr_pix_x + dimX/2.);
-                    indY = int(csplineCone(InterceptsVecHull[i] - eps, a[1], b[1], c[1], d[1])/curr_pix_y + dimY/2.);
+                    indX = (int)floorf(csplineCone(InterceptsVecHull[i] - eps, a[0], b[0], c[0], d[0])/curr_pix_x + dimX/2.);
+                    indY = (int)floorf(csplineCone(InterceptsVecHull[i] - eps, a[1], b[1], c[1], d[1])/curr_pix_y + dimY/2.);
 
                     if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullOut[2]-HullIn[2]))){
                         linInd = indY + indX*(dSizeY); 
@@ -921,8 +922,8 @@ else{
         pix_start_x = abs(HullOut[2] - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
         pix_start_y = abs(HullOut[2] - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));
         if (countOut == 0){
-        indX = int(exitpos[0]/pix[0] + dimX/2.);
-        indY = int(exitpos[1]/pix[1] + dimY/2.);
+        indX = (int)floorf(exitpos[0]/pix[0] + dimX/2.);
+        indY = (int)floorf(exitpos[1]/pix[1] + dimY/2.);
         lk = exitpos[2] - HullOut[2];
         if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){ 
            linInd = indY + indX*(dSizeY);  
@@ -935,8 +936,8 @@ else{
         for(int i= 0; i<=countOut; i++){
            lk = abs(InterceptsVecOut[i] - tOld);
            if(i == 0){
-             indX = int(HullOut[0]/pix_start_x + dimX/2.);
-             indY = int(HullOut[1]/pix_start_y + dimY/2.);
+             indX = (int)floorf(HullOut[0]/pix_start_x + dimX/2.);
+             indY = (int)floorf(HullOut[1]/pix_start_y + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (exitpos[2]-HullOut[2]))){
              linInd = indY + indX*(dSizeY);  
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -946,8 +947,8 @@ else{
            }
            else if(i == countOut){
              lk = exitpos[2] - InterceptsVecOut[i-1];
-             indX = int(exitpos[0]/pix[0] + dimX/2.);
-             indY = int(exitpos[1]/pix[1] + dimY/2.);
+             indX = (int)floorf(exitpos[0]/pix[0] + dimX/2.);
+             indY = (int)floorf(exitpos[1]/pix[1] + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (exitpos[2]-HullOut[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -958,8 +959,8 @@ else{
            else{
              float curr_pix_x = abs((InterceptsVecOut[i]-eps) - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
              float curr_pix_y = abs((InterceptsVecOut[i]-eps) - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));
-             indX = int(((exitdir[0]*(InterceptsVecOut[i]-eps) + (HullOut[0] - exitdir[0] * HullOut[2])))/curr_pix_x + dimX/2.);
-             indY = int(((exitdir[1]*(InterceptsVecOut[i]-eps) + (HullOut[1] - exitdir[1] * HullOut[2])))/curr_pix_y + dimY/2.);
+             indX = (int)floorf(((exitdir[0]*(InterceptsVecOut[i]-eps) + (HullOut[0] - exitdir[0] * HullOut[2])))/curr_pix_x + dimX/2.);
+             indY = (int)floorf(((exitdir[1]*(InterceptsVecOut[i]-eps) + (HullOut[1] - exitdir[1] * HullOut[2])))/curr_pix_y + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (exitpos[2]-HullOut[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
@@ -1040,8 +1041,8 @@ else{
         // exitpos[0] / (exitpos[2] - *sourceDir);
          float tOld = initpos[2];
          if (count==0){ 
-           indX = int(initpos[0]/pix_start_x + dimX/2.); 
-           indY = int(initpos[1]/pix_start_y + dimY/2.);
+           indX = (int)floorf(initpos[0]/pix_start_x + dimX/2.); 
+           indY = (int)floorf(initpos[1]/pix_start_y + dimY/2.);
 
            if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
                linInd = indY + indX*(dSizeY);  
@@ -1054,8 +1055,8 @@ else{
               lk = InterceptsVec[i] - tOld; 
               // lk = InterceptsLengths[i];
               if(i == 0){
-                indX = int(initpos[0]/pix_start_x + dimX/2.);
-                indY = int(initpos[1]/pix_start_y + dimY/2.); 
+                indX = (int)floorf(initpos[0]/pix_start_x + dimX/2.);
+                indY = (int)floorf(initpos[1]/pix_start_y + dimY/2.); 
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < lenZ)){
                     linInd = indY + indX*(dSizeY);
@@ -1066,8 +1067,8 @@ else{
 
               }else if(i == count){
                 lk = exitpos[2] - InterceptsVec[i-1];
-                indX = int(exitpos[0]/pix[0] + dimX/2.);
-                indY = int(exitpos[1]/pix[1] + dimY/2.);
+                indX = (int)floorf(exitpos[0]/pix[0] + dimX/2.);
+                indY = (int)floorf(exitpos[1]/pix[1] + dimY/2.);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < lenZ)){
                     linInd = indY + indX*(dSizeY); 
@@ -1078,8 +1079,8 @@ else{
               }else{
                 float curr_pix_x = abs((InterceptsVec[i]-eps) - *sourceDist) * (pix[0]/abs(exitpos[2] - *sourceDist));
                 float curr_pix_y = abs((InterceptsVec[i]-eps) - *sourceDist) * (pix[1]/abs(exitpos[2] - *sourceDist));
-                indX = int(((mydir[0]*(InterceptsVec[i]-eps) + (initpos[0] - mydir[0] * (initpos[2]))))/curr_pix_x+dimX/2.);
-                indY = int(((mydir[1]*(InterceptsVec[i]-eps) + (initpos[1] - mydir[1] * (initpos[2]))))/curr_pix_y+dimY/2.);
+                indX = (int)floorf(((mydir[0]*(InterceptsVec[i]-eps) + (initpos[0] - mydir[0] * (initpos[2]))))/curr_pix_x+dimX/2.);
+                indY = (int)floorf(((mydir[1]*(InterceptsVec[i]-eps) + (initpos[1] - mydir[1] * (initpos[2]))))/curr_pix_y+dimY/2.);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < lenZ)){
                     linInd = indY + indX*(dSizeY); 
@@ -1116,18 +1117,18 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     Detect Size = 400x400
     Prepare Input for GPU*/
 
-    const int sizeInputs = 2*numOfEntries*sizeof(float);
-    const int detectorMem = detectSizeX*detectSizeY*sizeof(float);
+    const size_t sizeInputs = 2*(size_t)numOfEntries*sizeof(float);
+    const size_t detectorMem = (size_t)detectSizeX*detectSizeY*sizeof(float);
     float reject = 0.0;
 
-    float *dPosIn, *dPosOut, *ddirIn, *ddirOut, *dhist1, *dhist2, *d_wepl, *dHull;
-    int *dnumEntries, *ddetectorX, *ddetectorY;
-    float *dpixelSize, *dDetectDistIn, *dDetectDistOut, *dSourceDist, *dEin, *dReject;
+    float *dPosIn = NULL, *dPosOut = NULL, *ddirIn = NULL, *ddirOut = NULL, *dhist1 = NULL, *dhist2 = NULL, *d_wepl = NULL, *dHull = NULL;
+    int *dnumEntries = NULL, *ddetectorX = NULL, *ddetectorY = NULL;
+    float *dpixelSize = NULL, *dDetectDistIn = NULL, *dDetectDistOut = NULL, *dSourceDist = NULL, *dEin = NULL, *dReject = NULL;
 
     float *hist1, *hist2;
-    hist1 = new float[detectSizeX*detectSizeY];
-    hist2 = new float[detectSizeX*detectSizeY];
-    for(int i = 0; i<detectSizeX*detectSizeY; i++){
+    hist1 = new float[(size_t)detectSizeX*detectSizeY];
+    hist2 = new float[(size_t)detectSizeX*detectSizeY];
+    for(size_t i = 0; i<(size_t)detectSizeX*detectSizeY; i++){
         hist1[i] = 0.f;
         hist2[i]= 0.f;
     
@@ -1151,6 +1152,17 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     cudaMalloc( (void**) &dEin, sizeof(float));
     cudaMalloc( (void**) &dReject, sizeof(float));
     cudaMalloc( (void**) &dHull, 4*sizeof(float));
+    // If a CUDA call below raises an error, free everything first (Python can
+    // catch the error and carry on; before, the GPU memory was lost).
+    tigre::ReleaseOnError onError;
+    onError.add([=]{
+        float* fbufs[] = {dPosIn, dPosOut, ddirIn, ddirOut, dhist1, dhist2, d_wepl, dHull,
+                          dpixelSize, dDetectDistIn, dDetectDistOut, dSourceDist, dEin, dReject};
+        for (float* b : fbufs) cudaFree(b);
+        cudaFree(dnumEntries); cudaFree(ddetectorX); cudaFree(ddetectorY);
+        delete[] hist1;
+        delete[] hist2;
+    });
     cudaCheckErrors("GPU Allocation failed!");
 
     //Copy Arrays to GPU
@@ -1197,7 +1209,8 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     //mexPrintf("%s \n", cudaGetErrorString(_errcp));
     cudaCheckErrors("Device to host transport failed!");
     
-    for(int j = 0; j<detectSizeX*detectSizeY; j++){
+    onError.dismiss();
+    for(size_t j = 0; j<(size_t)detectSizeX*detectSizeY; j++){
         outProjection[j] = hist1[j]/hist2[j]; 
     }
 
@@ -1216,6 +1229,7 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     cudaFree(dpixelSize);
     cudaFree(dDetectDistIn);
     cudaFree(dDetectDistOut);
+    cudaFree(dSourceDist);
     cudaFree(dEin);
     cudaFree(dReject);
     cudaFree(dHull);
