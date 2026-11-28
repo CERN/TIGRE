@@ -79,13 +79,13 @@ __host__ __device__ int calcInterceptsLinear(float* LinInterceptsVec, float* sta
 
 
 
-__device__ int calcInterceptsCone(float* InterceptsVec ,float*  a, float* b, \
-                      float*  c, float* d, float* pos1, float pixelSize, bool* protFlag, int maxIntercep, \
+__host__ __device__ int calcInterceptsCone(float* InterceptsVec ,float*  a, float* b, \
+                      float*  c, float* d, float* pos1, float* pixelSize, float* dims, bool* protFlag, int maxIntercep, \
                       float sourcePos, float din, float dout);
 
-__device__ int SolvePolynomialCone(float*x, float a, float b, float c);
+__host__ __device__ int SolvePolynomialCone(float*x, float a, float b, float c);
 
-__device__ void SimpleSortCone(float* arr, int size_arr);
+__host__ __device__ void SimpleSortCone(float* arr, int size_arr);
 
 __device__ int MinMaxCone(float* solutions, float a, float b, float c);
 
@@ -96,8 +96,8 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
 
 __device__ int hullEntryExitCone(float* HullIntercept, float* position, float* direction, int in_or_out, float *hullparams, float detOff);
 
-__device__ int calcInterceptsLinearCone(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, int maxIntercep, \
-        bool* protFlag, float sourcePos);
+__host__ __device__ int calcInterceptsLinearCone(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, \
+        float* dims, int maxIntercep, bool* protFlag, float sourcePos);
 #endif  // __CUDACC__
 
 #endif

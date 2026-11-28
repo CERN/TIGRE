@@ -26,10 +26,12 @@ and its validation are described in
 if you use the plugin. The function reference is in the API pages
 ([Python](../api/python/plugins.md), [MATLAB](../api/matlab/plugins.md)).
 
-The radiographies are computed for parallel-beam protons (`geo.mode =
-'parallel'`), as in the demo and the paper. A `'cone'` mode exists in the code
-but has not been checked since the plugin moved out of core TIGRE, and it
-still finds pixel crossings with the older, less accurate code.
+Use `geo.mode = 'parallel'` for a parallel beam, as in the demo and the
+paper, or `'cone'` for a beam diverging from a source at `geo.DSO` upstream of
+the centre (for example from scanning magnets). In cone mode a proton's path
+is binned along lines from the source, so the radiography is in the plane of
+the exit detector. Both modes are checked against an independent CPU
+calculation on the demo data, without a convex hull.
 
 ## Building the plugin
 
