@@ -55,14 +55,16 @@ void ParticleProjectionsCone(float* outProjection, float* posIn, float* posOut, 
 #define pi 3.14159265359
 #define eps 1e-8
 
-__device__ int calcIntercepts(float* InterceptsVec ,float*  a, float* b, \
-                      float*  c, float* d, float* pos1, float pixelSize, bool* protFlag, int maxIntercep);
+__host__ __device__ int pixelBoundaries(float lo, float hi, float pix, float dim, float* top);
 
-__device__ int SolvePolynomial(float*x, float a, float b, float c);
+__host__ __device__ int calcIntercepts(float* InterceptsVec ,float*  a, float* b, \
+                      float*  c, float* d, float* pos1, float* pixelSize, float* dims, bool* protFlag, int maxIntercep);
 
-__device__ int MinMax(float* solutions, float a, float b, float c);
+__host__ __device__ int SolvePolynomial(float*x, float a, float b, float c);
 
-__device__ void SimpleSort(float* arr, int size_arr);
+__host__ __device__ int MinMax(float* solutions, float a, float b, float c);
+
+__host__ __device__ void SimpleSort(float* arr, int size_arr);
 
 __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn, float* devicePosOut, float* devicedirIn, \
                                float* devicedirOut ,float* p_wepl,int* numOfEntries, int* detectSizeX, int *detectSizeY, \
@@ -70,8 +72,8 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
 
 __device__ int hullEntryExit(float* HullIntercept, float* position, float* direction, int in_or_out, float *hullparams, float detOff);
 
-__device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, int maxIntercep, \
-        bool* protFlag);
+__host__ __device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, \
+        float* dims, int maxIntercep, bool* protFlag);
 
 
 

@@ -28,7 +28,8 @@ if you use the plugin. The function reference is in the API pages
 
 The radiographies are computed for parallel-beam protons (`geo.mode =
 'parallel'`), as in the demo and the paper. A `'cone'` mode exists in the code
-but has not been checked since the plugin moved out of core TIGRE.
+but has not been checked since the plugin moved out of core TIGRE, and it
+still finds pixel crossings with the older, less accurate code.
 
 ## Building the plugin
 
