@@ -80,7 +80,7 @@ backprojectors on one and several GPUs. Read the
 </div>
 <span class="tigre-compare-name tigre-compare-left" aria-hidden="true">FDK</span>
 <span class="tigre-compare-name tigre-compare-right" aria-hidden="true">CGLS</span>
-<input class="tigre-compare-range" type="range" min="0" max="100" value="82" step="1" aria-label="Move the divider between FDK (left) and CGLS (right)">
+<input class="tigre-compare-range" type="range" min="0" max="100" value="82" data-narrow-value="70" step="1" aria-label="Move the divider between FDK (left) and CGLS (right)">
 <span class="tigre-compare-handle" aria-hidden="true"></span>
 </div>
 <p class="tigre-compare-caption">A coffee bean: 3340 × 3340 × 900 voxels from 2134 projections, larger than GPU memory. FDK against 15 iterations of CGLS. The box at the top right magnifies the marked area, and grows while you drag.</p>
@@ -118,7 +118,7 @@ backprojectors on one and several GPUs. Read the
 </div>
 <p class="tigre-compare-caption">A padlock imaged with neutrons at the Thailand Institute of Nuclear Technology. FDK against 100 iterations of SIRT. From <a href="https://doi.org/10.1088/2631-8695/adbb3a">Biguri et al. (2025)</a>, CC BY 4.0.</p>
 </div>
-<figcaption class="tigre-compare-hint">Each method is named on its side of the orange divider. Drag it, or use the arrow keys, to compare.</figcaption>
+<figcaption class="tigre-compare-hint">Drag the orange divider, or use the arrow keys, to compare.</figcaption>
 </figure>
 
 </div>
@@ -262,8 +262,6 @@ The copyright and the licence are held by the University of Bath and CERN,
 where TIGRE was first developed. Ander Biguri has led its development since,
 at the University of Southampton and now at the University of Cambridge, with
 [contributions from many people](https://github.com/CERN/TIGRE#contributors-).
-The Universities of Southampton and Cambridge do not hold the copyright or
-the licence.
 
 TIGRE has been funded by CERN, the EPSRC, the European Metrology Research
 Programme and the Accelerate Programme for Scientific Discovery; see the

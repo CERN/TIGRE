@@ -223,6 +223,8 @@ notfound_context = {
 }
 templates_path = ["_templates"]
 
+html_show_sourcelink = False  # "Edit on GitHub" covers contributors
+
 html_theme_options = {
     "github_url": "https://github.com/CERN/TIGRE",
     "logo": {

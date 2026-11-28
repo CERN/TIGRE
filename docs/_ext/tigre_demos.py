@@ -212,7 +212,7 @@ def _python_example(py: str, m: str | None, title: str, description: str) -> str
     doc = f"{_heading(title)}\n\n{description}\n"
     doc += f"\nSource: `Python/demos/{py} <https://github.com/CERN/TIGRE/blob/master/Python/demos/{py}>`__"
     if m:
-        doc += f" · `MATLAB/Demos/{m} <https://github.com/CERN/TIGRE/blob/master/MATLAB/Demos/{m}>`__\n"
+        doc += f" and `MATLAB/Demos/{m} <https://github.com/CERN/TIGRE/blob/master/MATLAB/Demos/{m}>`__\n"
         doc += _matlab_dropdown(m)
     else:
         doc += "\n\nThis demo is only available in Python.\n"
