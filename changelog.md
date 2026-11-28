@@ -38,6 +38,11 @@ thank you.
   them directly, e.g. `from _minTV import minTV`, now needs `from tigre.utilities.cuda_interface._minTV import minTV`.
 
 ### Added
+- Python proton CT: `tigre.plugins.pct.pCTCubicSpline`, the optimised proton radiographies MATLAB already had.
+  Not built by default: install with `TIGRE_PLUGINS=pct pip install .` (or `TIGRE_PLUGINS=all`); intercept vector
+  lengths with `TIGRE_PCT_PIXEL` / `TIGRE_PCT_INTERCEPTS`. Demo: `Python/demos/pRad_demo.py`.
+- MATLAB `pCTCubicSpline`, the same function as in Python: like `pCTCubicSpline_mex`, but takes any numeric type
+  and N-by-2 positions and directions.
 - `irn_piccs_cgls` (Python) / `IRN_PICCS_CGLS` (MATLAB): PICCS solved by iteratively reweighted norms and CGLS,
   from Hastings et al., Phys. Med. Biol. 71 (2026) 105019. The prior term can be `TV(x - prior)` (default), an L2
   norm (PIPLE) or an L1 norm. It and `irn_tv_cgls`/`IRN_TV_CGLS` gain `outer_restart`/`'outerRestart'` (start each

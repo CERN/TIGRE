@@ -36,8 +36,9 @@ def _m_path(m: str) -> str:
     return f"MATLAB/{m}" if "/" in m else f"MATLAB/Demos/{m}"
 
 # Demos that need data, hardware or packages a website build does not have
-# (d24 is a template: it needs your own curved-detector projections).
-NOT_RUN = {"d21_ScannerDataLoader.py", "d24_CurvedDetector.py", "d25_Pytorch.py"}
+# (d24 is a template: it needs your own curved-detector projections; pRad_demo
+# needs the proton CT plugin, which is not built by default).
+NOT_RUN = {"d21_ScannerDataLoader.py", "d24_CurvedDetector.py", "d25_Pytorch.py", "pRad_demo.py"}
 
 # (folder, heading, intro, [(python file or None, MATLAB file or None, title, description)])
 CATALOGUE = [
@@ -133,7 +134,7 @@ CATALOGUE = [
              "Material decomposition from two scans at different tube voltages."),
             (None, "SophiaBeads_demo.m", "Real micro-CT data: SophiaBeads",
              "Reconstruct the SophiaBeads dataset, a tube of glass beads."),
-            (None, "Plugins/pCT/Demos/pRad_demo.m", "Proton radiography",
+            ("pRad_demo.py", "Plugins/pCT/Demos/pRad_demo.m", "Proton radiography",
              "Compute an optimised proton radiography. See :doc:`/user-guide/proton-ct`."),
         ],
     ),

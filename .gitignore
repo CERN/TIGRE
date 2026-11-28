@@ -20,6 +20,7 @@ Python/.idea/
 Python/devtest.py
 Python/dist/
 Python/tigre/utilities/cuda_interface/*.cpp
+Python/tigre/plugins/*/*.cpp
 .ipynb_checkpoints
 # Object files
 *.o

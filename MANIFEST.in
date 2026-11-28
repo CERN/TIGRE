@@ -3,6 +3,8 @@
 # installed, but are kept in the sdist.
 graft Python/tests
 graft Python/demos
+# Plugin CUDA sources: built only with TIGRE_PLUGINS, so not added by setup.py otherwise.
+graft Common/CUDA/plugins
 global-exclude *.py[cod]
 prune Python/tests/__pycache__
 prune Python/demos/__pycache__
