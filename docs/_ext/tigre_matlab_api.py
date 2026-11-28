@@ -60,6 +60,7 @@ GROUPS = {
         "Utilities/IO/DXChange/DXChangeDataLoader.m",
         "Utilities/IO/Dicom/dicomDataLoader.m",
     ],
+    "plugins": ["Plugins/pCT/pCTCubicSpline.m"],
 }
 
 # Families for a group's page, in order, as on the Python API page and in the

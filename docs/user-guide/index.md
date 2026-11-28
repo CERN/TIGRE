@@ -122,8 +122,15 @@ from loading to the final image.
 [](performance-tuning.md)
 : Source-level changes for a little more speed.
 
+## Plugins
+
+Optional parts of TIGRE, outside the core toolbox.
+
+[](plugins.md)
+: What plugins are, how to build them, and how to add one.
+
 [](proton-ct.md)
-: The MATLAB extension for proton radiography.
+: The proton CT plugin: optimised proton radiographies.
 
 ## Background
 
@@ -154,6 +161,13 @@ real-data-tutorial
 interoperability
 troubleshooting
 performance-tuning
+```
+
+```{toctree}
+:hidden:
+:caption: Plugins
+
+plugins
 proton-ct
 ```
 

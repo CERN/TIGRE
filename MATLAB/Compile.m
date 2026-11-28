@@ -11,6 +11,18 @@ function []=Compile(varargin)
 %   Compile -no_pinned_mem     compile without pinned host memory.
 %   Compile -mex_xml file.xml  Windows: the mex configuration file to use.
 %
+% Plugins (optional parts of TIGRE, not compiled by default):
+%   Compile pCT                compile only the proton CT plugin
+%                              (MATLAB/Plugins/pCT). Compile core TIGRE first.
+%   Compile all                compile core TIGRE and every plugin.
+%   Compile('pCT','-pct_pixel',0.5)
+%                              proton CT: size the intercept vectors for this
+%                              pixel size in mm (default sizes suit 0.25 mm).
+%   Compile('pCT','-pct_intercepts',[10 220 100])
+%                              proton CT: set the intercept vector lengths
+%                              (straight line before the hull, cubic spline
+%                              inside it, straight line after it) directly.
+%
 %
 % IMPORTANT:
 % Due to hardware limitations we
@@ -36,6 +48,11 @@ function []=Compile(varargin)
 disable_pinned=false;
 mex_xml_file="";
 requested_backend='';
+want_all=false;
+plugins={};
+pct_pixel=[];
+pct_intercepts=[];
+all_plugins={'pCT'};
 if nargin
     skip_next_arg=false;
     for i=1:length(varargin)
@@ -59,11 +76,37 @@ if nargin
             else
                 error('Error: file name is required for -mex_xml');
             end
+        elseif strcmpi(varargin{i},'all')
+            want_all=true;
+        elseif any(strcmpi(varargin{i},all_plugins))
+            plugins=[plugins, all_plugins(strcmpi(varargin{i},all_plugins))];
+        elseif strcmp(varargin{i},'-pct_pixel')
+            if length(varargin)>i && isnumeric(varargin{i+1}) && isscalar(varargin{i+1}) && varargin{i+1}>0
+                pct_pixel=double(varargin{i+1});
+                skip_next_arg=true;
+            else
+                error('TIGRE:Compile:InvalidInput','-pct_pixel needs a positive pixel size in mm, e.g. Compile(''pCT'',''-pct_pixel'',0.5)');
+            end
+        elseif strcmp(varargin{i},'-pct_intercepts')
+            if length(varargin)>i && isnumeric(varargin{i+1}) && numel(varargin{i+1})==3 && all(varargin{i+1}>=1)
+                pct_intercepts=round(double(varargin{i+1}(:)'));
+                skip_next_arg=true;
+            else
+                error('TIGRE:Compile:InvalidInput','-pct_intercepts needs 3 positive integers, e.g. Compile(''pCT'',''-pct_intercepts'',[10 220 100])');
+            end
         else
             warning('Flags not understood, ignoring');
         end
     end
 end
+
+% No plugin named: core only (the default). "all": core and every plugin.
+% Only plugin names: just those plugins.
+build_core=want_all || isempty(plugins);
+if want_all
+    plugins=all_plugins;
+end
+plugins=unique(plugins,'stable');
 
 %% GPU backend
 % Same rule as the Python build (setup.py): Compile -backend, else
@@ -174,9 +217,6 @@ GPUARRAY_FLAGS=gpuarray_mex_flags(); % gpuArray support in Ax/Atb if the Paralle
 rmpath('./Utilities/Setup');
 
 % Compile for x64 or x32
-disp('Compiling TIGRE source...')
-disp('This may take a couple of minutes....')
-
 if ispc
     outdir = './Mex_files/win';
 elseif ismac
@@ -189,6 +229,10 @@ if contains(computer('arch'),'64')
 else
     outdir=[outdir,'32'];
 end
+
+if build_core
+disp('Compiling TIGRE source...')
+disp('This may take a couple of minutes....')
 
 if contains(computer('arch'),'64')
     
@@ -217,7 +261,44 @@ else
     mex( './Utilities/IO/VarianCBCT/mexReadXim.cpp', '-outdir', outdir, FLAGS)
 
 end
+end % build_core
+
+%% Plugins
+for ip=1:numel(plugins)
+    switch plugins{ip}
+        case 'pCT'
+            compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts);
+    end
+end
 
 disp('')
 disp('Compilation complete')
+end
+
+function compile_pct(outdir, FLAGS, pixel, intercepts)
+% Proton CT plugin (MATLAB/Plugins/pCT). The lengths of the per-proton
+% intercept vectors are fixed at compile time; larger values cost GPU memory,
+% too small values drop intercepts. Defaults suit 0.25 mm pixels.
+sizes=[10 220 100]; % straight line in, cubic spline in hull, straight line out
+if ~isempty(pixel)
+    scale=pixel/0.25;
+    sizes(1:2)=max(1,round([10 220]/scale));
+end
+if ~isempty(intercepts)
+    sizes=intercepts;
+end
+fprintf('Compiling the proton CT plugin (intercept vectors: %d in, %d in hull, %d out)...\n',sizes);
+pct_outdir=['./Plugins/pCT/Mex_files/' outdir(numel('./Mex_files/')+1:end)];
+if ~exist(pct_outdir,'dir')
+    mkdir(pct_outdir);
+end
+src='../Common/CUDA/plugins/pCT/';
+args={'./Plugins/pCT/cuda_interface/pCTCubicSpline_mex.cpp', [src 'improvedForwardProjections.cu'], [src 'improvedForwardProjections_cone.cu'], ...
+      '-outdir', pct_outdir, FLAGS, sprintf('-DvecSizeIn=%d',sizes(1)), sprintf('-DvecSizeCS=%d',sizes(2)), sprintf('-DvecSizeOut=%d',sizes(3))};
+if contains(computer('arch'),'64')
+    args=['-largeArrayDims', args];
+end
+mex(args{:});
+addpath(pct_outdir);
+end
 

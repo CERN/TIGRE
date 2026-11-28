@@ -8,6 +8,11 @@ thank you.
 ## Unreleased
 
 ### Changed
+- MATLAB proton CT is now a plugin in `MATLAB/Plugins/pCT` (CUDA code in `Common/CUDA/plugins/pCT`). Compile it
+  with `Compile pCT` (or `Compile all` for TIGRE and every plugin); plain `Compile` still builds core TIGRE only. The
+  intercept vector lengths are set with `Compile('pCT','-pct_pixel',0.5)` or `-pct_intercepts`, instead of
+  questions that rewrote a source file. `pRad_demo` and `pCTdata` moved with it and work from any folder.
+  `CompilePCT` is removed: use `Compile pCT`.
 - MATLAB: `ASD_POCS`, `OS_ASD_POCS`, `AwASD_POCS`, `OS_AwASD_POCS`, `B_ASD_POCS_beta`, `PICCS`, `PCSD` and `MLEM`
   return their data error as the second output, before `qualMeas`, like every other iterative algorithm
   (`[img,resL2,qualMeas] = ...`). Code that asked for `[img,qualMeas]` now gets the data error there and a warning
@@ -34,6 +39,13 @@ thank you.
   them directly, e.g. `from _minTV import minTV`, now needs `from tigre.utilities.cuda_interface._minTV import minTV`.
 
 ### Added
+- Docs: a Plugins section in the user guide (what plugins are, how to build them, how to add one) and the proton CT
+  plugin in the Python and MATLAB API reference. Its papers are in `TIGRE.bib` (`citeme('pCTCubicSpline')` in MATLAB).
+- Python proton CT: `tigre.plugins.pct.pCTCubicSpline`, the optimised proton radiographies MATLAB already had.
+  Not built by default: install with `TIGRE_PLUGINS=pct pip install .` (or `TIGRE_PLUGINS=all`); intercept vector
+  lengths with `TIGRE_PCT_PIXEL` / `TIGRE_PCT_INTERCEPTS`. Demo: `Python/demos/pRad_demo.py`.
+- MATLAB `pCTCubicSpline`, the same function as in Python: like `pCTCubicSpline_mex`, but takes any numeric type
+  and N-by-2 positions and directions.
 - `irn_piccs_cgls` (Python) / `IRN_PICCS_CGLS` (MATLAB): PICCS solved by iteratively reweighted norms and CGLS,
   from Hastings et al., Phys. Med. Biol. 71 (2026) 105019. The prior term can be `TV(x - prior)` (default), an L2
   norm (PIPLE) or an L1 norm. It and `irn_tv_cgls`/`IRN_TV_CGLS` gain `outer_restart`/`'outerRestart'` (start each
@@ -69,6 +81,15 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Proton CT: protons that leave the radiography just below its first pixel are no longer counted in the first pixel
+  (pixel indices were truncated towards zero instead of rounded down). A CUDA error during `pCTCubicSpline` no longer
+  leaves its GPU memory allocated, and cone-beam radiographies no longer leak a little GPU memory on every call.
+- Python: messages from TIGRE's C++/CUDA code (for example CUDA errors) no longer start with
+  `Common/CUDA/TIGRE_common.cpp (9):`, which gave the location of TIGRE's print function, not of the message.
+- MATLAB proton CT (`pCTCubicSpline_mex`): the last protons of every data set (up to 255, the remainder of a
+  division by 256) were ignored, and fewer than 256 protons failed with "Kernel fail". The number of inputs was never
+  checked, and non-`single` inputs gave wrong results silently; both now give clear errors, as do missing `geo`
+  fields and a `geo.mode` other than `'parallel'` or `'cone'`.
 - MATLAB: the first line of `help` for 24 algorithms now says what each one does. Several described a
   different algorithm: `SART`, `SIRT` and `SART_TV` said OS-SART, `OS_PCSD` said adaptive-weighted, and
   `hybrid_fLSQR_TV` showed the help of `LSQR`.

@@ -59,8 +59,25 @@ else
     archdir=[archdir '32'];
 end
 addpath(['./Mex_files/' archdir]);
-% Only there once CompilePCT has been run (proton CT is optional)
-if exist(['./pCTMexFiles/' archdir],'dir')
+
+% Plugins (MATLAB/Plugins/<name>): optional parts of TIGRE. Their code and
+% demos are always on the path; compiled plugins (e.g. Compile pCT) also have
+% their own Mex_files folder, there only once they have been compiled.
+plugin_dirs=dir('./Plugins');
+plugin_dirs=plugin_dirs([plugin_dirs.isdir] & ~startsWith({plugin_dirs.name},'.'));
+for ip=1:numel(plugin_dirs)
+    plugin=['./Plugins/' plugin_dirs(ip).name];
+    addpath(plugin);
+    if exist([plugin '/Demos'],'dir')
+        addpath([plugin '/Demos']);
+    end
+    if exist([plugin '/Mex_files/' archdir],'dir')
+        addpath([plugin '/Mex_files/' archdir]);
+    end
+end
+clear plugin_dirs plugin ip
+% Proton CT compiled with the old CompilePCT (before it became a plugin)
+if ~exist(['./Plugins/pCT/Mex_files/' archdir],'dir') && exist(['./pCTMexFiles/' archdir],'dir')
     addpath(['./pCTMexFiles/' archdir]);
 end
 clear archdir
