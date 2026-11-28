@@ -17,6 +17,7 @@
 
 #include "mex.h"
 #include "CUDA/plugins/pCT/improvedForwardProjections.hpp"
+#include <cstdio>
 #include <cstring>
 
 // proj = pCTCubicSpline_mex(posIn, posOut, dirIn, dirOut, Wepl, eIn, geo)

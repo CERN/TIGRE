@@ -217,10 +217,6 @@ GPUARRAY_FLAGS=gpuarray_mex_flags(); % gpuArray support in Ax/Atb if the Paralle
 rmpath('./Utilities/Setup');
 
 % Compile for x64 or x32
-if build_core
-disp('Compiling TIGRE source...')
-disp('This may take a couple of minutes....')
-
 if ispc
     outdir = './Mex_files/win';
 elseif ismac
@@ -233,6 +229,10 @@ if contains(computer('arch'),'64')
 else
     outdir=[outdir,'32'];
 end
+
+if build_core
+disp('Compiling TIGRE source...')
+disp('This may take a couple of minutes....')
 
 if contains(computer('arch'),'64')
     
