@@ -11,7 +11,11 @@ import numpy as np
 import pytest
 
 pytestmark = pytest.mark.gpu
-pct = pytest.importorskip("tigre.plugins.pct")
+try:
+    import tigre.plugins.pct as pct
+except ImportError as err:  # not built (TIGRE_PLUGINS=pct): pytest >= 9's importorskip
+    # skips only ModuleNotFoundError, and the plugin raises a plain ImportError.
+    pytest.skip(str(err), allow_module_level=True)
 
 
 def test_straight_protons_give_mean_wepl_per_pixel():
