@@ -219,10 +219,10 @@ industrial imaging, particle therapy and reconstruction research.
 ## From real scans
 
 <div class="tigre-strip">
-<a href="gallery/index.html#a-clinical-scanner-varian-edge"><img src="_static/home/clinical-cbct.webp" width="640" height="480" alt="Head scanned on a clinical Varian cone-beam CT" loading="lazy"><span>Clinical cone-beam CT</span></a>
-<a href="gallery/index.html#synchrotron-in-situ-settings"><img src="_static/home/synchrotron.webp" width="640" height="480" alt="Synchrotron scan reconstructed with several algorithms" loading="lazy"><span>Synchrotron</span></a>
-<a href="gallery/index.html#micro-ct-a-helical-scan"><img src="_static/home/helical-micro-ct.webp" width="640" height="480" alt="Helical micro-CT scan of a battery" loading="lazy"><span>Helical micro-CT</span></a>
-<a href="gallery/index.html#neutron-tomography"><img src="_static/home/neutron.webp" width="640" height="480" alt="Neutron tomography of a padlock" loading="lazy"><span>Neutron tomography</span></a>
+<a href="gallery/index.html#a-clinical-scanner-varian-edge"><img src="_static/home/clinical-cbct.webp" width="640" height="480" alt="A head slice from a clinical Varian cone-beam CT scan: FDK on the left half, OS-SART on the right" loading="lazy"><span>Clinical cone-beam CT</span><span class="tigre-strip-methods">FDK and OS-SART</span></a>
+<a href="gallery/index.html#synchrotron-in-situ-settings"><img src="_static/home/synchrotron.webp" width="640" height="480" alt="A slice of a low-dose synchrotron scan: FBP on the left half, OS-ASD-POCS on the right" loading="lazy"><span>Synchrotron</span><span class="tigre-strip-methods">FBP and OS-ASD-POCS</span></a>
+<a href="gallery/index.html#micro-ct-a-helical-scan"><img src="_static/home/helical-micro-ct.webp" width="640" height="480" alt="A battery scanned with helical micro-CT: FDK on the left half, FISTA with total variation on the right" loading="lazy"><span>Helical micro-CT</span><span class="tigre-strip-methods">FDK and FISTA-TV</span></a>
+<a href="gallery/index.html#neutron-tomography"><img src="_static/home/neutron.webp" width="640" height="480" alt="A padlock imaged with neutrons: FDK on the left half, SIRT on the right" loading="lazy"><span>Neutron tomography</span><span class="tigre-strip-methods">FDK and SIRT</span></a>
 </div>
 
 [More in the Gallery](gallery/index.md)

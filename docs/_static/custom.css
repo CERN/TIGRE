@@ -99,6 +99,12 @@ html[data-theme="dark"] {
   font-size: 0.9rem;
 }
 .tigre-strip a:hover span { color: var(--pst-color-link-hover); text-decoration: underline; }
+.tigre-strip span.tigre-strip-methods {
+  margin-top: 0.1rem;
+  font-size: 0.8rem;
+  color: var(--pst-color-text-muted);
+}
+.tigre-strip a:hover span.tigre-strip-methods { color: var(--pst-color-text-muted); text-decoration: none; }
 .tigre-strip a:focus-visible { outline: 3px solid var(--pst-color-accent); outline-offset: 3px; border-radius: 0.25rem; }
 html[data-theme="dark"] .tigre-strip img { filter: none; }
 
