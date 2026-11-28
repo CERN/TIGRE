@@ -123,7 +123,7 @@ from loading to the final image.
 : Source-level changes for a little more speed.
 
 [](proton-ct.md)
-: The MATLAB extension for proton radiography.
+: The MATLAB plugin for proton radiography.
 
 ## Background
 

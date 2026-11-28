@@ -8,6 +8,10 @@ thank you.
 ## Unreleased
 
 ### Changed
+- MATLAB proton CT is now a plugin in `MATLAB/Plugins/pCT` (CUDA code in `Common/CUDA/plugins/pCT`). Compile it
+  with `Compile pCT` (or `Compile all` for TIGRE and every plugin); plain `Compile` still builds core TIGRE only. The
+  intercept vector lengths are set with `Compile('pCT','-pct_pixel',0.5)` or `-pct_intercepts`, instead of
+  questions that rewrote a source file. `pRad_demo` and `pCTdata` moved with it and work from any folder.
 - MATLAB: `ASD_POCS`, `OS_ASD_POCS`, `AwASD_POCS`, `OS_AwASD_POCS`, `B_ASD_POCS_beta`, `PICCS`, `PCSD` and `MLEM`
   return their data error as the second output, before `qualMeas`, like every other iterative algorithm
   (`[img,resL2,qualMeas] = ...`). Code that asked for `[img,qualMeas]` now gets the data error there and a warning
@@ -69,6 +73,10 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- MATLAB proton CT (`pCTCubicSpline_mex`): the last protons of every data set (up to 255, the remainder of a
+  division by 256) were ignored, and fewer than 256 protons failed with "Kernel fail". The number of inputs was never
+  checked, and non-`single` inputs gave wrong results silently; both now give clear errors, as do missing `geo`
+  fields and a `geo.mode` other than `'parallel'` or `'cone'`.
 - MATLAB: the first line of `help` for 24 algorithms now says what each one does. Several described a
   different algorithm: `SART`, `SIRT` and `SART_TV` said OS-SART, `OS_PCSD` said adaptive-weighted, and
   `hybrid_fLSQR_TV` showed the help of `LSQR`.
@@ -119,6 +127,7 @@ thank you.
   with a square detector and a size error otherwise. It is now the norm of `proj - Ax(img)`.
 
 ### Deprecated
+- MATLAB: `CompilePCT`. It now calls `Compile('pCT')` with a deprecation warning, and no longer asks questions.
 - MATLAB: the `'lambda'` and `'lambda_red'` options of `OSEM`. They never changed the result, as the
   OSEM update has no step size. Passing them now gives a `TIGRE:deprecated` warning; they will be
   removed in TIGRE 4.

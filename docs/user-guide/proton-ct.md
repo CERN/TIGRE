@@ -7,29 +7,46 @@ myst:
 
 # Proton CT
 
-TIGRE includes a MATLAB extension, written in CUDA, that turns proton CT
+TIGRE includes a proton CT plugin for MATLAB, written in CUDA, that turns proton CT
 measurements into optimised proton radiographies, following the method of
 [Collins-Fekete et al. (2016)](https://doi.org/10.1088/0031-9155/61/23/8232).
 Protons scatter as they cross the object, so their paths are not straight
-lines. The extension estimates each proton's path with a cubic spline and
+lines. The plugin estimates each proton's path with a cubic spline and
 bins its water-equivalent path length (WEPL) along that path.
 
 The radiographies can then be reconstructed with TIGRE's usual algorithms to
 give a full proton CT image, or used on their own. A Python version is not
 available yet.
 
-## Building the extension
+The plugin lives in `MATLAB/Plugins/pCT` (its CUDA code in
+`Common/CUDA/plugins/pCT`). It is not compiled with the rest of TIGRE.
 
-From TIGRE's `MATLAB` folder, run:
+## Building the plugin
+
+Compile TIGRE first (`Compile`), then, from TIGRE's `MATLAB` folder:
 
 ```matlab
-CompilePCT
+Compile pCT
 ```
 
-It asks for a pixel length and an intercepts vector size; press Enter to keep
-the defaults. If the pixel lengths in x and y differ, enter the smaller one.
-When the code runs, it reports how many protons it rejected because of the
-intercepts vector size.
+`Compile all` compiles TIGRE and every plugin in one go.
+
+Each proton's path is stored in fixed-length intercept vectors, whose lengths
+are set when compiling. The defaults (10 before the hull, 220 inside it, 100
+after it) suit 0.25 mm pixels. For another pixel size, give it in mm (if the
+pixel lengths in x and y differ, give the smaller one):
+
+```matlab
+Compile('pCT', '-pct_pixel', 0.5)
+```
+
+or set the three lengths yourself with
+`Compile('pCT', '-pct_intercepts', [10 220 100])`. When the code runs, it
+reports how many protons it rejected because the intercept vectors were too
+short.
+
+`CompilePCT`, used in earlier versions, still works but is deprecated: it now
+calls `Compile('pCT')` and no longer asks questions.
 
 ## Input data
 
@@ -58,6 +75,7 @@ proj = pCTCubicSpline_mex(posIn, posOut, dirIn, dirOut, Wepl, eIn, geo);
 - `posIn`, `posOut`, `dirIn` and `dirOut` are vectors of length 2N: first the
   x values of all protons, then the y values.
 - `eIn` is the initial beam energy, in MeV.
+- All of them must be `single`.
 
 `geo` uses these fields:
 
@@ -83,15 +101,16 @@ that is, an ellipse rotated by $\alpha$ around the y axis.
 
 ## Testing
 
-`MATLAB/Demos/pRad_demo.m` computes one optimised radiography in parallel
-geometry from a simulated test data set (loaded with `pCTdata`, in
-`MATLAB/Test_data/pCT_test_data`). Run it to check
-that the extension works on your system.
+`MATLAB/Plugins/pCT/Demos/pRad_demo.m` computes one optimised radiography in
+parallel geometry from a simulated test data set (loaded with `pCTdata`, from
+`MATLAB/Plugins/pCT/data`). Run it to check that the plugin works on your
+system. `MATLAB/Tests/test_pCT_plugin.m` is a quicker check with 100 synthetic
+protons.
 
 ## Notes
 
-- If `CompilePCT` fails with missing symbols, check that the `libstdc++`
+- If `Compile pCT` fails with missing symbols, check that the `libstdc++`
   shipped with MATLAB is compatible with your CUDA version and your system's
   `gcc`.
-- The extension was tested on Debian 10 with CUDA 11.2, an NVIDIA RTX 4000,
+- The plugin was first tested on Debian 10 with CUDA 11.2, an NVIDIA RTX 4000,
   and MATLAB R2020b and R2021b.
