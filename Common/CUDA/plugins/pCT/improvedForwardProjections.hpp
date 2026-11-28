@@ -62,6 +62,8 @@ __host__ __device__ int calcIntercepts(float* InterceptsVec ,float*  a, float* b
 
 __host__ __device__ int SolvePolynomial(float*x, float a, float b, float c);
 
+__host__ __device__ int splineRoots(float* roots, float A, float B, float C, float D);
+
 __host__ __device__ int MinMax(float* solutions, float a, float b, float c);
 
 __host__ __device__ void SimpleSort(float* arr, int size_arr);

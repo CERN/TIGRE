@@ -249,6 +249,42 @@ __host__ __device__ int calcInterceptsLinear(float* LinInterceptsVec, float* sta
 
 
 
+// Real roots of A t^3 + B t^2 + C t + D = 0. SolvePolynomial divides by A, which
+// is near 0 for almost straight paths (the spline's cubic term vanishes); then
+// the reduced coefficients are huge and single-precision Cardano returns wrong
+// roots or none. So: a quadratic (or linear) solve when the cubic term is
+// negligible on t in [0, 1], and a few Newton steps on the full cubic either way.
+__host__ __device__ int splineRoots(float* roots, float A, float B, float C, float D){
+  int n;
+  float scale = fabsf(B) + fabsf(C) + fabsf(D);
+  if (fabsf(A) > 1e-3f*scale){
+    n = SolvePolynomial(roots, B/A, C/A, D/A);
+  } else if (fabsf(B) > 1e-6f*fabsf(C)){
+    float disc = C*C - 4.f*B*D;
+    if (disc < 0.f) return 0;
+    float q = -0.5f*(C + copysignf(sqrtf(disc), C));
+    n = 0;
+    if (q != 0.f) roots[n++] = D/q;
+    roots[n++] = q/B;
+  } else if (C != 0.f){
+    roots[0] = -D/C;
+    n = 1;
+  } else {
+    return 0;
+  }
+  for (int k = 0; k < n; k++){
+    float t = roots[k];
+    for (int it = 0; it < 3; it++){
+      float f = ((A*t + B)*t + C)*t + D;
+      float df = (3.f*A*t + 2.f*B)*t + C;
+      if (df == 0.f) break;
+      t -= f/df;
+    }
+    roots[k] = t;
+  }
+  return n;
+}
+
 __host__ __device__ int calcIntercepts(float* InterceptsVec ,float* a, float* b, \
                       float* c, float* d, float* pos1, float* pixelSize, float* dims, bool* protFlag, int maxIntercep){
 
@@ -292,8 +328,7 @@ __host__ __device__ int calcIntercepts(float* InterceptsVec ,float* a, float* b,
                 for (int i = 0; i < n[axis] && counter < maxIntercep; i++){
                   // From the largest pixel boundary to the smallest
                   float boundary = top[axis] - i*pixelSize[axis];
-                  float A = coef[axis][0];
-                  int status = SolvePolynomial(roots, coef[axis][1]/A, coef[axis][2]/A, coef[axis][3]/A - boundary/A);
+                  int status = splineRoots(roots, coef[axis][0], coef[axis][1], coef[axis][2], coef[axis][3] - boundary);
                   for (int k = 0; k < status; k++){
                     if (roots[k] < 1. && roots[k] > 0.){
                       if (counter >= maxIntercep){break;}
@@ -461,8 +496,8 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
                 }
 
               }else{
-                indX = (int)floorf(cspline(InterceptsVec[i] - eps, a[0], b[0], c[0], d[0])/pix[0] +dimX/2);
-                indY = (int)floorf(cspline(InterceptsVec[i] - eps, a[1], b[1], c[1], d[1])/pix[1] +dimY/2);
+                indX = (int)floorf(cspline(0.5f*(tOld + InterceptsVec[i]), a[0], b[0], c[0], d[0])/pix[0] +dimX/2);
+                indY = (int)floorf(cspline(0.5f*(tOld + InterceptsVec[i]), a[1], b[1], c[1], d[1])/pix[1] +dimY/2);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
                     linInd = indY + indX*(dSizeY); 
@@ -609,8 +644,8 @@ else{
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecIn[i];
-             }   
+             }
+             tOld = InterceptsVecIn[i];   
            }
            else if(i == countIn){
              lk = HullIn[2] - InterceptsVecIn[i-1];
@@ -624,14 +659,14 @@ else{
            }
 
            else{
-             indX = (int)floorf(((initdir[0]*(InterceptsVecIn[i]-eps) + (initpos[0] - initdir[0] * initpos[2])))/pix[0] + dimX/2.);
-             indY = (int)floorf(((initdir[1]*(InterceptsVecIn[i]-eps) + (initpos[1] - initdir[1] * initpos[2])))/pix[1] + dimY/2.);
+             indX = (int)floorf(((initdir[0]*(0.5f*(tOld + InterceptsVecIn[i])) + (initpos[0] - initdir[0] * initpos[2])))/pix[0] + dimX/2.);
+             indY = (int)floorf(((initdir[1]*(0.5f*(tOld + InterceptsVecIn[i])) + (initpos[1] - initdir[1] * initpos[2])))/pix[1] + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullIn[2]-initpos[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecIn[i];
              }
+             tOld = InterceptsVecIn[i];
             }
            }
           }   // end else
@@ -675,8 +710,8 @@ else{
                     }
 
                   }else{
-                    indX = (int)floorf(cspline(InterceptsVecHull[i] -eps, a[0], b[0], c[0], d[0])/pix[0] + dimX/2.);
-                    indY = (int)floorf(cspline(InterceptsVecHull[i] -eps, a[1], b[1], c[1], d[1])/pix[1] + dimY/2.);
+                    indX = (int)floorf(cspline(0.5f*(tOld + InterceptsVecHull[i]), a[0], b[0], c[0], d[0])/pix[0] + dimX/2.);
+                    indY = (int)floorf(cspline(0.5f*(tOld + InterceptsVecHull[i]), a[1], b[1], c[1], d[1])/pix[1] + dimY/2.);
 
                     if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullOut[2]-HullIn[2]))){
                         linInd = indY + indX*(dSizeY); 
@@ -712,8 +747,8 @@ else{
              linInd = indY + indX*(dSizeY);  
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecOut[i];
-             }   
+             }
+             tOld = InterceptsVecOut[i];   
            }
            else if(i == countOut){
              lk = exitpos[2] - InterceptsVecOut[i-1];
@@ -727,14 +762,14 @@ else{
            }
 
            else{
-             indX = (int)floorf(((exitdir[0]*(InterceptsVecOut[i]-eps) + (HullOut[0] - exitdir[0] * HullOut[2])))/pix[0] + dimX/2.);
-             indY = (int)floorf(((exitdir[1]*(InterceptsVecOut[i]-eps) + (HullOut[1] - exitdir[1] * HullOut[2])))/pix[1] + dimY/2.);
+             indX = (int)floorf(((exitdir[0]*(0.5f*(tOld + InterceptsVecOut[i])) + (HullOut[0] - exitdir[0] * HullOut[2])))/pix[0] + dimX/2.);
+             indY = (int)floorf(((exitdir[1]*(0.5f*(tOld + InterceptsVecOut[i])) + (HullOut[1] - exitdir[1] * HullOut[2])))/pix[1] + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (exitpos[2]-HullOut[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecOut[i];
              }
+             tOld = InterceptsVecOut[i];
             }
            }
           }   // end else
@@ -810,8 +845,8 @@ else{
                 }
 
               }else{
-                indX = (int)floorf(((mydir[0]*(InterceptsVec[i]-eps) + (initpos[0] - mydir[0] * (initpos[2]))))/pix[0] + dimX/2.);
-                indY = (int)floorf(((mydir[1]*(InterceptsVec[i]-eps) + (initpos[1] - mydir[1] * (initpos[2]))))/pix[1] + dimY/2.);
+                indX = (int)floorf(((mydir[0]*(0.5f*(tOld + InterceptsVec[i])) + (initpos[0] - mydir[0] * (initpos[2]))))/pix[0] + dimX/2.);
+                indY = (int)floorf(((mydir[1]*(0.5f*(tOld + InterceptsVec[i])) + (initpos[1] - mydir[1] * (initpos[2]))))/pix[1] + dimY/2.);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < lenZ)){
                     linInd = indY + indX*(dSizeY); 
