@@ -22,7 +22,7 @@
 
 
 #include <cuda.h>
-#include "mex.h"
+#include "../../TIGRE_common.hpp"
 #include <cuda_runtime_api.h>
 #include "improvedForwardProjections.hpp"
 // #include <algorithm>
@@ -513,6 +513,7 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
                                float* sourceDist){
             
     unsigned int protonIndex = blockIdx.x*blockDim.x  + threadIdx.x;
+    if (protonIndex >= (unsigned int)(*numOfEntries)) return;
     float dimX, dimY, lk, lenX, lenY;
     float lenZ = abs(*detectDistIn) + abs(*detectDistOut);
     dimX = (float) *detectSizeX;
@@ -1149,9 +1150,7 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     cudaMalloc( (void**) &dSourceDist, sizeof(float));
     cudaMalloc( (void**) &dEin, sizeof(float));
     cudaMalloc( (void**) &dReject, sizeof(float));
-    cudaMalloc( (void**) &dHull, 5*sizeof(float));
-    cudaError_t _err_alloc = cudaGetLastError();
-    mexPrintf("%s \n", cudaGetErrorString(_err_alloc));
+    cudaMalloc( (void**) &dHull, 4*sizeof(float));
     cudaCheckErrors("GPU Allocation failed!");
 
     //Copy Arrays to GPU
@@ -1169,21 +1168,20 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     cudaMemcpy(dSourceDist, &sourcePos, sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(dEin, &ein, sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(dReject, &reject, sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(dHull, ch_param, 5*sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(dHull, ch_param, 4*sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(dhist1, hist1, detectorMem, cudaMemcpyHostToDevice);
     cudaMemcpy(dhist2, hist2, detectorMem, cudaMemcpyHostToDevice);
     cudaCheckErrors("Host to device transport failed!");
 
 
 
-    dim3 grid(floor(numOfEntries/maxthreads),1,1);
+    // One thread per proton; the last block is partly empty.
+    dim3 grid((numOfEntries + maxthreads - 1)/maxthreads,1,1);
     dim3 block(maxthreads,1,1);
 
     
     ParticleKernelCone<<<grid, block>>>(dhist1, dhist2, dPosIn, dPosOut, ddirIn, ddirOut, d_wepl, dnumEntries, ddetectorX, ddetectorY, \
             dpixelSize, dDetectDistIn, dDetectDistOut, dEin, dHull, dReject, dSourceDist);
-    cudaError_t _err = cudaGetLastError();
-    mexPrintf("%s \n", cudaGetErrorString(_err));
     cudaCheckErrors("Kernel fail!");
     
     //dim3 grid_sum((int)floor(detectSizeX*detectSizeY/64),1,1);
@@ -1203,7 +1201,7 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
         outProjection[j] = hist1[j]/hist2[j]; 
     }
 
-    std::cout << "Particles rejected [%]: " << 100*reject/numOfEntries << std::endl;
+    mexPrintf("Particles rejected [%%]: %g\n", 100*reject/numOfEntries);
 
     cudaFree(dPosIn);
     cudaFree(dPosOut);
@@ -1222,8 +1220,8 @@ __host__ void ParticleProjectionsCone(float * outProjection, float* posIn, float
     cudaFree(dReject);
     cudaFree(dHull);
 
-    delete(hist1);
-    delete(hist2);
+    delete[] hist1;
+    delete[] hist2;
     // delete(&reject);
 
 

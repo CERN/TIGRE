@@ -27,9 +27,17 @@
 #define improvedForwardProjections_H
 #define pi 3.14159265359
 #define eps 1e-8
+// Lengths of the per-proton intercept vectors. Compile('pCT', ...) in MATLAB
+// passes them as -DvecSizeIn=... etc.; the defaults suit 0.25 mm pixels.
+#ifndef vecSizeCS
 #define vecSizeCS 220
+#endif
+#ifndef vecSizeOut
 #define vecSizeOut 100
+#endif
+#ifndef vecSizeIn
 #define vecSizeIn 10
+#endif
 #define maxthreads 256
 //#include <thrust/host_vector.h>
 //#include <thrust/device_vector.h>
@@ -52,7 +60,7 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
 
 __device__ int hullEntryExit(float* HullIntercept, float* position, float* direction, int in_or_out, float *hullparams, float detOff);
 
-__device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float pix, int maxIntercep, \
+__device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, int maxIntercep, \
         bool* protFlag);
 
 void ParticleProjectionsCone(float* outProjection, float* posIn, float* posOut, float* dirIn, float* dirOut, float* p_wepl, \
@@ -76,7 +84,7 @@ __global__ void ParticleKernelCone(float* dhist1, float* dhist2, float* devicePo
 
 __device__ int hullEntryExitCone(float* HullIntercept, float* position, float* direction, int in_or_out, float *hullparams, float detOff);
 
-__device__ int calcInterceptsLinearCone(float* LinInterceptsVec, float* start, float* stop, float* direction, float pix, int maxIntercep, \
+__device__ int calcInterceptsLinearCone(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, int maxIntercep, \
         bool* protFlag, float sourcePos);
 
 #endif
