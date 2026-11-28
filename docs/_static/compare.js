@@ -6,6 +6,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!range) continue;
     const left = frame.querySelector(".tigre-compare-left");
     const right = frame.querySelector(".tigre-compare-right");
+    // On narrow screens a divider far to one side hides one of the names, so
+    // start it where both fit (data-narrow-value).
+    if (range.dataset.narrowValue && window.matchMedia("(max-width: 600px)").matches) {
+      range.value = range.dataset.narrowValue;
+    }
     const update = () => {
       frame.style.setProperty("--pos", `${range.value}%`);
       // The zoom box is anchored at the right edge: cut it where the divider is.
