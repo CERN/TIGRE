@@ -17,6 +17,11 @@ MATLAB and Python on top of shared CUDA code.
   `Python/demos/`.
 - `MATLAB/`: the MATLAB toolbox (`Algorithms/`, `Utilities/`, `Demos/`,
   `Tests/`). `Compile.m` builds the MEX files.
+- Plugins (optional parts, outside the core): `Python/tigre/plugins/<name>/`,
+  `MATLAB/Plugins/<Name>/`, CUDA in `Common/CUDA/plugins/<Name>/`. Compiled
+  plugins are not built by default (`TIGRE_PLUGINS=<name>|all`,
+  `Compile <Name>` / `Compile all`). How to add one:
+  https://cern.github.io/TIGRE/user-guide/plugins.html
 - `docs/`: the website (Sphinx, MyST Markdown), https://cern.github.io/TIGRE/.
 - `changelog.md`, `CITATION.cff`, `pyproject.toml`: release notes, citation and
   version.

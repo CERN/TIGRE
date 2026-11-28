@@ -19,8 +19,16 @@ The radiographies can then be reconstructed with TIGRE's usual algorithms to
 give a full proton CT image, or used on their own.
 
 The plugin lives in `Python/tigre/plugins/pct` and `MATLAB/Plugins/pCT`, with
-its CUDA code in `Common/CUDA/plugins/pCT`. It is not compiled with the rest of
-TIGRE.
+its CUDA code in `Common/CUDA/plugins/pCT`. Like other compiled
+[plugins](plugins.md), it is not compiled with the rest of TIGRE. The method
+and its validation are described in
+[Kaser et al. (2023)](https://doi.org/10.1016/j.zemedi.2022.08.005); cite it
+if you use the plugin. The function reference is in the API pages
+([Python](../api/python/plugins.md), [MATLAB](../api/matlab/plugins.md)).
+
+The radiographies are computed for parallel-beam protons (`geo.mode =
+'parallel'`), as in the demo and the paper. A `'cone'` mode exists in the code
+but has not been checked since the plugin moved out of core TIGRE.
 
 ## Building the plugin
 

@@ -25,4 +25,5 @@ Algorithms <algorithms>
 Utilities <utilities>
 Scanner data loaders <io>
 Plotting <plotting>
+Plugins <plugins>
 ```

@@ -52,6 +52,7 @@ extensions = [
 autodoc_mock_imports = [
     *("tigre.utilities.cuda_interface." + m for m in (
         "_Ax", "_Atb", "_AwminTV", "_minTV", "_minPICCS", "_tv_proximal", "_gpuUtils", "_RandomNumberGenerator")),
+    "tigre.plugins.pct._pct",
     "h5py", "tqdm", "torch",
 ]
 autodoc_typehints = "none"
