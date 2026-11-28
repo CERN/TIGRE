@@ -81,6 +81,16 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Proton CT (parallel beam): each proton's path is now split between the pixels it really crosses. The crossings
+  were found with `int()` of position/pixel size, which undercounted them (a path from 0.9 to 2.1 pixels was given one
+  crossing, not two), rounded negative positions the wrong way, and assumed an even number of pixels. In a CPU check
+  of 4,000 random paths the old code got the number of crossings wrong for about 90% of them, the new code for one
+  near-tangent case. Each piece of a path is also binned into the pixel its middle is in: before, the point used was
+  `crossing - 1e-8`, which single precision rounds to the crossing itself, so pieces often landed in the next pixel.
+  Almost straight paths, whose cubic term is close to zero, no longer get wrong crossings. On the demo data the
+  radiography now agrees with an independent CPU calculation to 0.002 mm (before: 0.87 mm). Radiographies change
+  slightly. Cone-beam mode (`geo.mode = 'cone'`) had the same problems, and its first piece of each path was counted
+  twice; it is fixed the same way and agrees with its CPU calculation to 0.007 mm on the demo data.
 - Proton CT: protons that leave the radiography just below its first pixel are no longer counted in the first pixel
   (pixel indices were truncated towards zero instead of rounded down). A CUDA error during `pCTCubicSpline` no longer
   leaves its GPU memory allocated, and cone-beam radiographies no longer leak a little GPU memory on every call.

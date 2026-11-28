@@ -38,7 +38,7 @@ do { \
 } while (0)
 
 
-__device__ int SolvePolynomial(float*x, float a, float b, float c){
+__host__ __device__ int SolvePolynomial(float*x, float a, float b, float c){
     // Calculates real roots of a third-order polynomial function using Vieta's method and Cardano's method
     // We obtain a polynomial of the form x³ + ax² + bx + c = 0 and reduce it to z³+pz+q = 0 
     // Herefore, we have to make a substitution: x = z - a/3
@@ -74,7 +74,7 @@ __device__ float cspline(float t, float a, float b, float c, float d){
 
 }
 
-__device__ void SimpleSort(float* arr, int size_arr){
+__host__ __device__ void SimpleSort(float* arr, int size_arr){
     // Insertion sorting method
     float curr_elem;
     int j;
@@ -171,7 +171,7 @@ else{return 1;}
 }
 
 
-__device__ int MinMax(float* solutions, float a, float b, float c){
+__host__ __device__ int MinMax(float* solutions, float a, float b, float c){
     float p = 2*b/(3*a);
     float q = c / (3*a);
     float disc = 0.25*p*p - q;
@@ -186,220 +186,180 @@ __device__ int MinMax(float* solutions, float a, float b, float c){
 }
 
 
-__device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, int maxIntercep, bool* protFlag){
-  float boundary;
+// Pixel boundaries crossed between positions lo <= hi on one detector axis.
+// Pixel i covers [(i - dim/2)*pix, (i + 1 - dim/2)*pix), the same pixels the
+// kernels bin into with floorf(pos/pix + dim/2). Returns how many boundaries
+// lie in (lo, hi], and in *top the position of the largest of them; the others
+// are top - pix, top - 2*pix, ...
+// This replaces int()/trunc() of pos/pix, which assumed boundaries at whole
+// multiples of pix (only true for an even number of pixels) and rounded
+// negative positions towards zero, so crossings left of / below the centre
+// were missed or put in the wrong place.
+__host__ __device__ int pixelBoundaries(float lo, float hi, float pix, float dim, float* top){
+  int klo = (int)floorf(lo/pix + 0.5f*dim);
+  int khi = (int)floorf(hi/pix + 0.5f*dim);
+  *top = ((float)khi - 0.5f*dim)*pix;
+  return khi - klo;
+}
+
+__host__ __device__ int calcInterceptsLinear(float* LinInterceptsVec, float* start, float* stop, float* direction, float* pix, float* dims, int maxIntercep, bool* protFlag){
+  // Depths (z) at which the straight line from start to stop crosses pixel boundaries, sorted.
   int counter = 0;
-  int nx, ny;
-  nx = int(abs(stop[0] - start[0])/pix[0]);
-  ny = int(abs(stop[1] - start[1])/pix[1]);
-    if(nx+ny>=maxIntercep){
-        *protFlag = false;
-        return 1;}
-  
-  if (int(stop[0]/pix[0]) == int(start[0]/pix[0]) && int(stop[1]/pix[1]) == int(start[1]/pix[1])) {
+  float top[2];
+  int n[2];
+  for (int axis = 0; axis < 2; axis++){
+    n[axis] = pixelBoundaries(fminf(start[axis], stop[axis]), fmaxf(start[axis], stop[axis]), pix[axis], dims[axis], &top[axis]);
+  }
+  if(n[0]+n[1]>=maxIntercep){
+      *protFlag = false;
+      return 1;}
+
+  if (n[0] == 0 && n[1] == 0) {
   *protFlag = true;
   return 0;
   }
-          
-  if (int(stop[0]/pix[0]) != int(start[0]/pix[0])) {
-    float k = direction[0];
-    float d = start[0] - k*start[2];
-    boundary = trunc( ((stop[0] > start[0]) ? stop[0]:start[0])/pix[0])*pix[0];
 
-    for (int ix=0; ix<nx; ix++){
-        if(ix != 0){
-          boundary = boundary - pix[0];
-        }
+  for (int axis = 0; axis < 2; axis++){
+    float k = direction[axis];
+    float d = start[axis] - k*start[2];
+    for (int i = 0; i < n[axis]; i++){
+        float boundary = top[axis] - i*pix[axis];
         float intercept = (boundary - d) / k;
-
         if(intercept > start[2] && intercept < stop[2]){
-          LinInterceptsVec[ix] = intercept; 
-          counter++;
           if (counter >= maxIntercep){
               *protFlag = false;
               return counter;}
+          LinInterceptsVec[counter] = intercept;
+          counter++;
         }
     }
-  }
-
-  if (int(stop[1]/pix[1]) != int(start[1]/pix[1])) {
-    float k = direction[1];
-    float d = start[1] - k*start[2];
-    boundary = trunc( ((stop[1] > start[1]) ? stop[1]:start[1])/pix[1])*pix[1];
-    for (int iy=nx; iy<nx+ny; iy++){
-        if(iy != nx){
-          boundary = boundary - pix[1];
-        }
-    float intercept = (boundary - d) / k;
-    if(intercept > start[2] && intercept < stop[2]){
-      LinInterceptsVec[iy] = intercept; 
-      counter++;
-      if(counter >= maxIntercep){
-          *protFlag = false;
-          return counter;}
-    }
-  }
   }
   int diff = maxIntercep - counter;
   for(int j = 0; j<diff; j++){
-    LinInterceptsVec[counter+j] = 2*abs(stop[2]-start[2]); //Just ensure that array Element is larger than total distance                      
+    LinInterceptsVec[counter+j] = 2*fabsf(stop[2]-start[2]); //Just ensure that array Element is larger than total distance
   }
   SimpleSort(LinInterceptsVec, maxIntercep);
   for(int j = 0; j<diff; j++){
-    LinInterceptsVec[counter+j] = 0; // Set value back to zero (just for safety...)                     
-  } 
+    LinInterceptsVec[counter+j] = 0; // Set value back to zero (just for safety...)
+  }
   *protFlag = true;
   return counter;
 }
 
-        
 
 
-__device__ int calcIntercepts(float* InterceptsVec ,float* a, float* b, \
-                      float* c, float* d, float* pos1, float* pixelSize, bool* protFlag, int maxIntercep){
-                          
-            /*Calculates channel Intercepts and the lengths the proton (ion) has spent in the
-              corresponding channel.
-              Returns 1 if proton is accepted and 0 if it is rejected due to too many Intercepts
+
+// Real roots of A t^3 + B t^2 + C t + D = 0. SolvePolynomial divides by A, which
+// is near 0 for almost straight paths (the spline's cubic term vanishes); then
+// the reduced coefficients are huge and single-precision Cardano returns wrong
+// roots or none. So: a quadratic (or linear) solve when the cubic term is
+// negligible on t in [0, 1], and a few Newton steps on the full cubic either way.
+__host__ __device__ int splineRoots(float* roots, float A, float B, float C, float D){
+  int n;
+  float scale = fabsf(B) + fabsf(C) + fabsf(D);
+  if (fabsf(A) > 1e-3f*scale){
+    n = SolvePolynomial(roots, B/A, C/A, D/A);
+  } else if (fabsf(B) > 1e-6f*fabsf(C)){
+    float disc = C*C - 4.f*B*D;
+    if (disc < 0.f) return 0;
+    float q = -0.5f*(C + copysignf(sqrtf(disc), C));
+    n = 0;
+    if (q != 0.f) roots[n++] = D/q;
+    roots[n++] = q/B;
+  } else if (C != 0.f){
+    roots[0] = -D/C;
+    n = 1;
+  } else {
+    return 0;
+  }
+  for (int k = 0; k < n; k++){
+    float t = roots[k];
+    for (int it = 0; it < 3; it++){
+      float f = ((A*t + B)*t + C)*t + D;
+      float df = (3.f*A*t + 2.f*B)*t + C;
+      if (df == 0.f) break;
+      t -= f/df;
+    }
+    roots[k] = t;
+  }
+  return n;
+}
+
+__host__ __device__ int calcIntercepts(float* InterceptsVec ,float* a, float* b, \
+                      float* c, float* d, float* pos1, float* pixelSize, float* dims, bool* protFlag, int maxIntercep){
+
+            /*Spline parameters t in (0, 1) at which the cubic spline from d (t = 0) to pos1 (t = 1)
+              crosses pixel boundaries, sorted; the rest of InterceptsVec is filled with values > 1.
+              Returns the number of crossings; *protFlag is false if the proton is rejected because
+              it has more than maxIntercep of them.
             */
-                    
-      float oneX, oneY, zeroX, zeroY;
-	  zeroX = d[0];
-	  oneX = pos1[0];
-	  zeroY = d[1];
-	  oneY = pos1[1];
-
-
-          int status, nx, ny;
-          float IntercepX[3];
-          float IntercepY[3];
+          float coef[2][4] = {{a[0], b[0], c[0], d[0]}, {a[1], b[1], c[1], d[1]}};
+          float roots[3];
           float solutions[2];
-          float boundary;
-          // counter has to be implemented despite the initial discrimination because one can not state beforehand if
-          // the cubic spline has more than one Intercept with the channel boundary
+          float lo[2], hi[2], top[2];
+          int n[2];
           int counter=0;
-        
 
-          //Check how many Intercepts will occur approximately
-          int test = MinMax(solutions, a[0], b[0], c[0]);
-           if (test == 0){
-           if (solutions[0] < 1 && solutions[0] > 0){
-               float cand = a[0] * solutions[0]*solutions[0]*solutions[0] + b[0] * solutions[0]*solutions[0] + c[0] * solutions[0] + d[0];
-               if (cand > d[0] && cand > pos1[0]){
-               (oneX > zeroX) ? oneX:zeroX=cand;
-               }
-               else if(cand < d[0] && cand < pos1[0]){
-                (oneX < zeroX) ? oneX:zeroX=cand;
-               }
-           }
+          // Range of the path on each axis: its ends, and its turning points inside (0, 1)
+          // (the spline can go beyond its ends).
+          for (int axis = 0; axis < 2; axis++){
+            lo[axis] = fminf(d[axis], pos1[axis]);
+            hi[axis] = fmaxf(d[axis], pos1[axis]);
+            if (MinMax(solutions, coef[axis][0], coef[axis][1], coef[axis][2]) == 0){
+              for (int s = 0; s < 2; s++){
+                float t = solutions[s];
+                if (t < 1 && t > 0){
+                  float cand = coef[axis][0]*t*t*t + coef[axis][1]*t*t + coef[axis][2]*t + coef[axis][3];
+                  lo[axis] = fminf(lo[axis], cand);
+                  hi[axis] = fmaxf(hi[axis], cand);
+                }
+              }
+            }
+            n[axis] = pixelBoundaries(lo[axis], hi[axis], pixelSize[axis], dims[axis], &top[axis]);
+          }
 
-           if (solutions[1] < 1 && solutions[1] > 0){
-               float cand = a[0] * solutions[1]*solutions[1]*solutions[1] + b[0] * solutions[1]*solutions[1] + c[0] * solutions[1] + d[0];
-               if (cand > oneX && cand > zeroX){
-                (oneX > zeroX) ? oneX:zeroX=cand;
-               }
-               else if(cand < oneX && cand < zeroX){
-                (oneX < zeroX) ? oneX:zeroX=cand;
-               }
-           }
-           }
-
-          
-           test = MinMax(solutions, a[1], b[1], c[1]);
-           if (test == 0){
-           if (solutions[0] < 1 && solutions[0] > 0){
-               float cand = a[1] * solutions[0]*solutions[0]*solutions[0] + b[1] * solutions[0]*solutions[0] + c[1] * solutions[0] + d[1];
-               if (cand > d[1] && cand > pos1[1]){
-               (oneY > zeroY) ? oneY:zeroY=cand;
-               }
-               else if(cand < d[1] && cand < pos1[1]){
-                (oneY < zeroY) ? oneY:zeroY=cand;
-               }
-           }
-
-           if (solutions[1] < 1 && solutions[1] > 0){
-               float cand = a[1] * solutions[1]*solutions[1]*solutions[1] + b[1] * solutions[1]*solutions[1] + c[1] * solutions[1] + d[1];
-               if (cand > oneY && cand > zeroY){
-                (oneY > zeroY) ? oneY:zeroY=cand;
-               }
-               else if(cand < oneY && cand < zeroY){
-                (oneY < zeroY) ? oneY:zeroY=cand;
-               }
-           }
-           } 
-
-          nx = int(abs(oneX - zeroX) / pixelSize[0]);
-          ny = int(abs(oneY - zeroY) / pixelSize[1]);
-          if (nx + ny == 0) {
+          if (n[0] + n[1] == 0) {
           *protFlag = true;
           return 0;
-         }
+          }
 
-          if ((nx + ny) <= maxIntercep){ 
-          
-              if (int(oneX/pixelSize[0]) != int(zeroX/pixelSize[0])) {
-                boundary = trunc( ((oneX > zeroX) ? oneX:zeroX)/pixelSize[0])*pixelSize[0];
-                for (int ix=0; ix<nx; ix++){
-                  if(ix != 0){
-                    boundary = boundary - pixelSize[0];
-                  }
-                  //Start from the largest pixel boundary and propagate to the smallest
-                  status = SolvePolynomial(IntercepX, b[0]/a[0], c[0]/a[0], d[0]/a[0] - boundary/a[0]);
-                  for (int kx=0; kx < status; kx++ ){
-                    if(IntercepX[kx]< 1. && IntercepX[kx] > 0. ){
-                      if (counter >=maxIntercep){break;}
-                      InterceptsVec[counter] = IntercepX[kx];
+          if ((n[0] + n[1]) <= maxIntercep){
+              for (int axis = 0; axis < 2 && counter < maxIntercep; axis++){
+                for (int i = 0; i < n[axis] && counter < maxIntercep; i++){
+                  // From the largest pixel boundary to the smallest
+                  float boundary = top[axis] - i*pixelSize[axis];
+                  int status = splineRoots(roots, coef[axis][0], coef[axis][1], coef[axis][2], coef[axis][3] - boundary);
+                  for (int k = 0; k < status; k++){
+                    if (roots[k] < 1. && roots[k] > 0.){
+                      if (counter >= maxIntercep){break;}
+                      InterceptsVec[counter] = roots[k];
                       counter++;
                     }
-                  }//kx
-                 if (counter >=maxIntercep){break;}     
+                  }
                 }
               }
 
-                if ( int(oneY/pixelSize[1]) != int(zeroY/pixelSize[1])) {
-                  boundary = trunc( ((oneY > zeroY) ? oneY:zeroY)/pixelSize[1])*pixelSize[1];
-                  for (int iy=0; iy<ny; iy++){ 
-                    if(iy != 0){
-                        boundary = boundary - pixelSize[1];
-                    }
-                    //Start from the largest pixel boundary and propagate to the smallest
-                    status = SolvePolynomial(IntercepY, b[1]/a[1], c[1]/a[1], d[1]/a[1] - boundary/a[1]);
-                    for (int ky=0; ky < status; ky++ ){
-                      if ((IntercepY[ky]< 1.) &&  (IntercepY[ky] > 0.) ){
-                        if (counter >=maxIntercep){break;}
-                        InterceptsVec[counter] = IntercepY[ky];
-                        counter++;
-                      }
-                     }//ky
-                    if (counter >=maxIntercep){break;}
-                    }
-                  }
-
-                  if (counter >= maxIntercep){ // || counter == 0){ 
+                  if (counter >= maxIntercep){
                     *protFlag = false;
                     return counter;
                   }else{
-                      
-
                     int diff = maxIntercep - counter;
                     for(int j = 0; j<diff; j++){
-                        InterceptsVec[counter+j] = 2. + (float)j; //Just ensure that array Element is larger than 1                        
-                      }     
-                   
+                        InterceptsVec[counter+j] = 2. + (float)j; //Just ensure that array Element is larger than 1
+                      }
                     SimpleSort(InterceptsVec, maxIntercep);
                     *protFlag = true;
                     return counter;
                   }
 
           }else{
-          // Too many channel Intercepts - Proton neglected 
+          // Too many channel Intercepts - Proton neglected
           // Discrimination is implemented to neglect protons with large entry angles
           // and to reduce the size of the array that has to be allocated for each thread
           *protFlag = false;
           return counter;
           }
         }
-
 
 __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn, float* devicePosOut, float* devicedirIn, \
                                float* devicedirOut ,float* p_wepl,int* numOfEntries, int* detectSizeX, int* detectSizeY, \
@@ -422,6 +382,7 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
     float lenZ = abs(*detectDistIn) + abs(*detectDistOut);
     dimX = (float) *detectSizeX;
     dimY = (float) *detectSizeY;
+    float dims[2] = {dimX, dimY};  // detector size in pixels, for the pixel boundaries
 
     //Dereference input parameters
     int entries, dSizeX, dSizeY;
@@ -492,7 +453,7 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
     bool status = false;
     float InterceptsVec[vecSizeCS] = {0}; 
     
-    count = calcIntercepts(InterceptsVec, a, b, c, d, pos1, pix, &status, vecSizeCS);
+    count = calcIntercepts(InterceptsVec, a, b, c, d, pos1, pix, dims, &status, vecSizeCS);
        
     if (status) { 
         int indX, indY, linInd;
@@ -535,8 +496,8 @@ __global__ void ParticleKernel(float* dhist1, float* dhist2, float* devicePosIn,
                 }
 
               }else{
-                indX = (int)floorf(cspline(InterceptsVec[i] - eps, a[0], b[0], c[0], d[0])/pix[0] +dimX/2);
-                indY = (int)floorf(cspline(InterceptsVec[i] - eps, a[1], b[1], c[1], d[1])/pix[1] +dimY/2);
+                indX = (int)floorf(cspline(0.5f*(tOld + InterceptsVec[i]), a[0], b[0], c[0], d[0])/pix[0] +dimX/2);
+                indY = (int)floorf(cspline(0.5f*(tOld + InterceptsVec[i]), a[1], b[1], c[1], d[1])/pix[1] +dimY/2);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY)){
                     linInd = indY + indX*(dSizeY); 
@@ -601,8 +562,8 @@ else{
         lenX = sqrt((HullOut[0] - HullIn[0])*(HullOut[0] - HullIn[0]) + (HullOut[2] - HullIn[2])*(HullOut[2] - HullIn[2])); 
         lenY = sqrt((HullOut[1] - HullIn[1])*(HullOut[1] - HullIn[1]) + (HullOut[2] - HullIn[2])*(HullOut[2] - HullIn[2]));
 
-        countIn = calcInterceptsLinear(InterceptsVecIn, initpos, HullIn, initdir, pix, airIntercepIn, &status1);
-        countOut = calcInterceptsLinear(InterceptsVecOut, HullOut, exitpos, exitdir, pix, airIntercepOut, &status2);
+        countIn = calcInterceptsLinear(InterceptsVecIn, initpos, HullIn, initdir, pix, dims, airIntercepIn, &status1);
+        countOut = calcInterceptsLinear(InterceptsVecOut, HullOut, exitpos, exitdir, pix, dims, airIntercepOut, &status2);
 
         /* ------------ CUBIC SPLINE PREPARATIONS ---------------- */
         float lambda0, lambda1, ref_wepl;
@@ -651,7 +612,7 @@ else{
         pos1[0] = HullOut[0];
         pos1[1] = HullOut[1];
 
-        countHull = calcIntercepts(InterceptsVecHull, a, b, c, d, pos1, pix, &status3, hullIntercep);
+        countHull = calcIntercepts(InterceptsVecHull, a, b, c, d, pos1, pix, dims, &status3, hullIntercep);
         /* -------------------- End CS Preparations! -------------- */
 
         if(status1 && status2 && status3){
@@ -683,8 +644,8 @@ else{
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecIn[i];
-             }   
+             }
+             tOld = InterceptsVecIn[i];   
            }
            else if(i == countIn){
              lk = HullIn[2] - InterceptsVecIn[i-1];
@@ -698,14 +659,14 @@ else{
            }
 
            else{
-             indX = (int)floorf(((initdir[0]*(InterceptsVecIn[i]-eps) + (initpos[0] - initdir[0] * initpos[2])))/pix[0] + dimX/2.);
-             indY = (int)floorf(((initdir[1]*(InterceptsVecIn[i]-eps) + (initpos[1] - initdir[1] * initpos[2])))/pix[1] + dimY/2.);
+             indX = (int)floorf(((initdir[0]*(0.5f*(tOld + InterceptsVecIn[i])) + (initpos[0] - initdir[0] * initpos[2])))/pix[0] + dimX/2.);
+             indY = (int)floorf(((initdir[1]*(0.5f*(tOld + InterceptsVecIn[i])) + (initpos[1] - initdir[1] * initpos[2])))/pix[1] + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullIn[2]-initpos[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_in*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecIn[i];
              }
+             tOld = InterceptsVecIn[i];
             }
            }
           }   // end else
@@ -749,8 +710,8 @@ else{
                     }
 
                   }else{
-                    indX = (int)floorf(cspline(InterceptsVecHull[i] -eps, a[0], b[0], c[0], d[0])/pix[0] + dimX/2.);
-                    indY = (int)floorf(cspline(InterceptsVecHull[i] -eps, a[1], b[1], c[1], d[1])/pix[1] + dimY/2.);
+                    indX = (int)floorf(cspline(0.5f*(tOld + InterceptsVecHull[i]), a[0], b[0], c[0], d[0])/pix[0] + dimX/2.);
+                    indY = (int)floorf(cspline(0.5f*(tOld + InterceptsVecHull[i]), a[1], b[1], c[1], d[1])/pix[1] + dimY/2.);
 
                     if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (HullOut[2]-HullIn[2]))){
                         linInd = indY + indX*(dSizeY); 
@@ -786,8 +747,8 @@ else{
              linInd = indY + indX*(dSizeY);  
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecOut[i];
-             }   
+             }
+             tOld = InterceptsVecOut[i];   
            }
            else if(i == countOut){
              lk = exitpos[2] - InterceptsVecOut[i-1];
@@ -801,14 +762,14 @@ else{
            }
 
            else{
-             indX = (int)floorf(((exitdir[0]*(InterceptsVecOut[i]-eps) + (HullOut[0] - exitdir[0] * HullOut[2])))/pix[0] + dimX/2.);
-             indY = (int)floorf(((exitdir[1]*(InterceptsVecOut[i]-eps) + (HullOut[1] - exitdir[1] * HullOut[2])))/pix[1] + dimY/2.);
+             indX = (int)floorf(((exitdir[0]*(0.5f*(tOld + InterceptsVecOut[i])) + (HullOut[0] - exitdir[0] * HullOut[2])))/pix[0] + dimX/2.);
+             indY = (int)floorf(((exitdir[1]*(0.5f*(tOld + InterceptsVecOut[i])) + (HullOut[1] - exitdir[1] * HullOut[2])))/pix[1] + dimY/2.);
              if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < (exitpos[2]-HullOut[2]))){
              linInd = indY + indX*(dSizeY);
              atomicAdd(&dhist1[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ)*p_wepl[protonIndex]);
              atomicAdd(&dhist2[linInd], weight_air_out*(lk/lenZ)*(lk/lenZ));
-             tOld = InterceptsVecOut[i];
              }
+             tOld = InterceptsVecOut[i];
             }
            }
           }   // end else
@@ -841,7 +802,7 @@ else{
 
     mydir[0] = (exitpos[0] - initpos[0])/lenZ;
     mydir[1] = (exitpos[1] - initpos[1])/lenZ;  // dz = 1
-    count = calcInterceptsLinear(InterceptsVec, initpos, exitpos, mydir, pix, vecSizeCS, &status);
+    count = calcInterceptsLinear(InterceptsVec, initpos, exitpos, mydir, pix, dims, vecSizeCS, &status);
             
        
     if (status) { 
@@ -884,8 +845,8 @@ else{
                 }
 
               }else{
-                indX = (int)floorf(((mydir[0]*(InterceptsVec[i]-eps) + (initpos[0] - mydir[0] * (initpos[2]))))/pix[0] + dimX/2.);
-                indY = (int)floorf(((mydir[1]*(InterceptsVec[i]-eps) + (initpos[1] - mydir[1] * (initpos[2]))))/pix[1] + dimY/2.);
+                indX = (int)floorf(((mydir[0]*(0.5f*(tOld + InterceptsVec[i])) + (initpos[0] - mydir[0] * (initpos[2]))))/pix[0] + dimX/2.);
+                indY = (int)floorf(((mydir[1]*(0.5f*(tOld + InterceptsVec[i])) + (initpos[1] - mydir[1] * (initpos[2]))))/pix[1] + dimY/2.);
 
                 if ((0 <= indX) && (indX < dSizeX) && (0 <= indY) && (indY < dSizeY) && (0 < lk) && (lk < lenZ)){
                     linInd = indY + indX*(dSizeY); 
