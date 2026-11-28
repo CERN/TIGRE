@@ -132,6 +132,9 @@ Optional parts of TIGRE, outside the core toolbox.
 [](proton-ct.md)
 : The proton CT plugin: optimised proton radiographies.
 
+[](dual-energy.md)
+: The dual-energy plugin: virtual monoenergetic images from two scans.
+
 ## Background
 
 [](further-reading.md)
@@ -169,6 +172,7 @@ performance-tuning
 
 plugins
 proton-ct
+dual-energy
 ```
 
 ```{toctree}

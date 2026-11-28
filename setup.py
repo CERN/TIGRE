@@ -696,6 +696,13 @@ for plugin in selected_plugins():
             )
         )
 
+# Dual-energy plugin data: the single copy is in Common/data (MATLAB reads it there); copy it into
+# the package so it is installed. The copies are git-ignored. From an sdist, Common/data is there too.
+DUAL_ENERGY_DATA = ("dual_energy_calibrations.json", "NIST_material_attenuation.json")
+os.makedirs(pjoin("Python", "tigre", "plugins", "dual_energy", "data"), exist_ok=True)
+for name in DUAL_ENERGY_DATA:
+    shutil.copyfile(pjoin("Common", "data", name), pjoin("Python", "tigre", "plugins", "dual_energy", "data", name))
+
 setup(
     # Packages and package data are listed in pyproject.toml.
     include_package_data=True,

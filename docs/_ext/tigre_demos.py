@@ -38,7 +38,7 @@ def _m_path(m: str) -> str:
 # Demos that need data, hardware or packages a website build does not have
 # (d24 is a template: it needs your own curved-detector projections; pRad_demo
 # needs the proton CT plugin, which is not built by default).
-NOT_RUN = {"d21_ScannerDataLoader.py", "d24_CurvedDetector.py", "d25_Pytorch.py", "pRad_demo.py"}
+NOT_RUN = {"d21_ScannerDataLoader.py", "d23_DualEnergy.py", "d24_CurvedDetector.py", "d25_Pytorch.py", "pRad_demo.py"}
 
 # (folder, heading, intro, [(python file or None, MATLAB file or None, title, description)])
 CATALOGUE = [
@@ -130,8 +130,9 @@ CATALOGUE = [
              "See :doc:`/user-guide/gpus`."),
             ("d25_Pytorch.py", None, "Use TIGRE from PyTorch",
              "Differentiable TIGRE operators inside a learned reconstruction network."),
-            (None, "Plugins/DualEnergy/Demos/d23_DualEnergy.m", "Dual-energy CBCT",
-             "Material decomposition from two scans at different tube voltages."),
+            ("d23_DualEnergy.py", "Plugins/DualEnergy/Demos/d23_DualEnergy.m", "Dual-energy CBCT",
+             "Material decomposition from two scans at different tube voltages. "
+             "See :doc:`/user-guide/dual-energy`."),
             (None, "SophiaBeads_demo.m", "Real micro-CT data: SophiaBeads",
              "Reconstruct the SophiaBeads dataset, a tube of glass beads."),
             ("pRad_demo.py", "Plugins/pCT/Demos/pRad_demo.m", "Proton radiography",
