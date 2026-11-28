@@ -1,218 +1,166 @@
-function [material1_proj,material2_proj, angles_out] = DeDecompose(proj_l, angles_l , proj_h, angles_h, varargin)
-%DEDECOMPSE Maps CBCT projections taken at two kVp settings to equivalent
+function [material1_proj, material2_proj, angles_out] = DeDecompose(proj_l, angles_l, proj_h, angles_h, varargin)
+%DEDECOMPOSE Maps CBCT projections taken at two kVp settings to equivalent
 %thicknesses of material1 and material2 using precalibrated transfer functions.
-%   Coefficients C and D are the coefficients for the third-degree transfer
-%   functions (may need to be modified for different systems)
 %
-%   Other basis materials and kV settings can be employed by adding
-%   additional calibration data to "de_cal.mat"
+%   [m1, m2, angles] = DeDecompose(proj_l, angles_l, proj_h, angles_h, ...)
 %
-%   Proj_l and angles_l are the projection and angle data for the low-kV
-%   scan
+%   proj_l and angles_l are the projections and angles (radians) of the
+%   low-kV scan; proj_h and angles_h those of the high-kV scan. Both scans
+%   must have the same detector size. For each high-kV projection, the
+%   low-kV projection at the same angle is found (see 'interpolation'), and
+%   every pixel pair (L, H) is mapped to two thicknesses with third-degree
+%   transfer functions whose coefficients come from the scanner's
+%   calibration (Common/data/dual_energy_calibrations.json). Other
+%   scanners, kV pairs or basis materials need calibration data added there.
 %
-%   Proj_h and angles_h are the projection and angle data for the high-kV
-%   scan
+%   m1 and m2 are the thicknesses of material1 and material2, projection by
+%   projection, at the angles in angles (the high-kV angles, minus any
+%   skipped with 'skip').
 %
-%   Optional Arguments
-%       scanner - default VarianTrueVeam
+%   Optional arguments (name-value pairs, names not case sensitive):
+%       'scanner'        calibration to use. Default 'VarianTrueBeam' (with
+%                        a warning: results are only quantitative with your
+%                        own scanner's calibration).
+%       'kVl', 'kVh'     kV of the low- and high-kV scans. Default 80, 140.
+%       'material1'      default 'Al'
+%       'material2'      default 'PMMA'
+%       'interpolation'  how to get the low-kV projection at a high-kV angle:
+%           'nearest'  the low-kV projection with the closest angle (default)
+%           'linear'   linear interpolation between the two low-kV
+%                      projections either side of the angle
+%           'skip'     like 'nearest', but high-kV projections with no
+%                      low-kV projection within 'tolerance' are skipped
+%       'tolerance'      for 'skip', the largest angle difference in
+%                        radians. Default: half the low-kV angular step.
 %
-%       kVl, kVh - the kV settings for the low- and high-kV scans,
-%       respectively.  defaults: 80, 140
-%
-%       interp_model - model for sinogram interpolation
-%
-%           'nearest' - nearest neighbor (default).
-%
-%           'skip' - same as 'nearest, but skips projections without close
-%           matches.  Requires setting 'tolerance' value.
-%
-%           'linear' - linear interpolation (unreliable for large
-%           projection separations)
+%   Method: Keeler A. et al., Technical note: TIGRE-DE for the creation of
+%   virtual monoenergetic images from dual-energy cone-beam CT, Med Phys
+%   2024, https://doi.org/10.1002/mp.17002 (citeme('TIGRE-DE')).
 %
 %   Coded by: Andrew Keeler
 %   Contact: akeeler@luc.edu
 %   Date: February 28, 2024
 
-% Load calibrated coefficients for transfer functions
+opts = parse_inputs(varargin);
 
-
-[scanner, calibration_pair, model, tolerance, material1, material2] = parse_inputs(varargin);
-
-% read NIST database (values in TIGRE)
-% relative to this file, not to the current folder
-tigreroot = fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))));
-fid = fopen(fullfile(tigreroot, 'Common', 'data', 'dual_energy_calibrations.json'));
-raw = fread(fid,inf);
-str = char(raw');
-fclose(fid);
-calibration_data = jsondecode(str);
-
-if ~isfield(calibration_data, scanner)
-    error(['Scanner: ', scanner, ' has no calibration data'])
+calibration_data = jsondecode(fileread(data_file('dual_energy_calibrations.json')));
+if ~isfield(calibration_data, opts.scanner)
+    error('TIGRE:DeDecompose:InvalidInput', 'Scanner %s has no calibration data. Scanners with calibration data: %s', ...
+        opts.scanner, strjoin(fieldnames(calibration_data)', ', '));
 end
-if ~isfield(calibration_data.(scanner),calibration_pair)
-    error(['Calibration pair of energies: ', calibration_pair, ' not found in the scanner data'])
+scanner_data = calibration_data.(opts.scanner);
+calibration_pair = sprintf('V_%d_%d', round(opts.kVl), round(opts.kVh));
+if ~isfield(scanner_data, calibration_pair)
+    error('TIGRE:DeDecompose:InvalidInput', 'No calibration for %d and %d kV for scanner %s. Calibrated kV pairs: %s', ...
+        round(opts.kVl), round(opts.kVh), opts.scanner, strrep(strjoin(fieldnames(scanner_data)', ', '), 'V_', ''));
 end
-materials = fieldnames(calibration_data.(scanner).(calibration_pair));
-
-if ~isfield(calibration_data.(scanner).(calibration_pair),material1)
-    disp([material1, ' not a (yet) supported material in the scanner at the given energies'])
-    disp("Supported materials:")
-    for i=1:len(materials)
-        disp(materials{i})
-    end
-    error("")
-end
-if ~isfield(calibration_data.(scanner).(calibration_pair),material2)
-    disp([material2, ' not a (yet) supported material in the scanner at the given energies'])
-    disp("Supported materials:")
-    for i=1:len(materials)
-        disp(materials{i})
-    end
-    error("")
-end
-
-c = calibration_data.(scanner).(calibration_pair).(material1);
-d = calibration_data.(scanner).(calibration_pair).(material2);
-
-%% check that the projections are the same size
-for n = 1:2
-    if size(proj_h,n) ~= size(proj_l,n)
-        fprintf('High- and low-energy projections are not the same size!\n')
-        return;
+pair_data = scanner_data.(calibration_pair);
+for material = {opts.material1, opts.material2}
+    if ~isfield(pair_data, material{1})
+        error('TIGRE:DeDecompose:InvalidInput', '%s is not (yet) a supported material for scanner %s at %d and %d kV. Supported materials: %s', ...
+            material{1}, opts.scanner, round(opts.kVl), round(opts.kVh), strjoin(fieldnames(pair_data)', ', '));
     end
 end
+c = pair_data.(opts.material1);
+d = pair_data.(opts.material2);
 
-% initialize skip counter for unmatched projections
-skipcount = 0;
+if size(proj_h,1) ~= size(proj_l,1) || size(proj_h,2) ~= size(proj_l,2)
+    error('TIGRE:DeDecompose:SizeMismatch', 'High- and low-kV projections must have the same size (got %dx%d and %dx%d).', ...
+        size(proj_h,1), size(proj_h,2), size(proj_l,1), size(proj_l,2));
+end
+if numel(angles_h) ~= size(proj_h,3) || numel(angles_l) ~= size(proj_l,3)
+    error('TIGRE:DeDecompose:SizeMismatch', 'There must be one angle per projection in each scan.');
+end
+tolerance = opts.tolerance;
+if isempty(tolerance)
+    tolerance = angular_step(angles_l)/2;
+end
 
+material1_proj = zeros(size(proj_h), 'like', proj_h);
+material2_proj = zeros(size(proj_h), 'like', proj_h);
+angles_out = zeros(1, numel(angles_h), 'like', angles_h);
+kept = 0;
 for k = 1:size(proj_h,3)
-    if (~mod(k,50))
-        fprintf("Decomposing: projection %d/%d\n", k, size(proj_h,3));
-    end
-
-    L_array = proj_interp(proj_l, angles_l, angles_h(k), model, tolerance);
-
-    if(isnan(L_array))
-        fprintf("No matches for projection %d.  Skipping.\n", k);
-        skipcount = skipcount+1;
+    L = proj_interp(proj_l, angles_l, angles_h(k), opts.interpolation, tolerance);
+    if isempty(L)
+        fprintf('No low-kV projection within %g rad of high-kV projection %d. Skipping.\n', tolerance, k);
         continue;
     end
+    H = proj_h(:,:,k);
+    kept = kept + 1;
+    % map each pixel pair (L, H) to equivalent thicknesses
+    material1_proj(:,:,kept) = c(1)*L + c(2)*H + c(3)*L.^2 + c(4)*L.*H + c(5)*H.^2 + c(6)*L.^3 + c(7)*H.*L.^2 + c(8)*L.*H.^2 + c(9)*H.^3;
+    material2_proj(:,:,kept) = d(1)*L + d(2)*H + d(3)*L.^2 + d(4)*L.*H + d(5)*H.^2 + d(6)*L.^3 + d(7)*H.*L.^2 + d(8)*L.*H.^2 + d(9)*H.^3;
+    angles_out(kept) = angles_h(k);
+end
+material1_proj = material1_proj(:,:,1:kept);
+material2_proj = material2_proj(:,:,1:kept);
+angles_out = angles_out(1:kept);
+end
 
-    % map pixels from H and L to equivalent thicknesses
-    for j = 1:size(proj_h,2)
-        for i = 1:size(proj_h,1)
-            H = proj_h(i,j,k);
-            L = L_array(i,j);
-            material1_proj(i,j,k-skipcount) = c(1)*L + c(2)*H + c(3)*(L.^2) + c(4)*L.*H + c(5)*(H.^2) + c(6)*(L.^3) + c(7)*(H.*(L.^2)) + c(8)*(L.*(H.^2)) + c(9)*(H.^3);
-            material2_proj(i,j,k-skipcount) = d(1)*L + d(2)*H + d(3)*(L.^2) + d(4)*L.*H + d(5)*(H.^2) + d(6)*(L.^3) + d(7)*(H.*(L.^2)) + d(8)*(L.*(H.^2)) + d(9)*(H.^3);
-            angles_out(k-skipcount) = angles_h(k);
-        end
-    end
+function file = data_file(name)
+% Common/data, found from this file's location (works from any current folder)
+file = fullfile(fileparts(mfilename('fullpath')), '..', '..', '..', 'Common', 'data', name);
+if ~exist(file, 'file')
+    error('TIGRE:DeDecompose:MissingData', 'Calibration data not found: %s', file);
 end
 end
 
-function [scanner,calibration_pair, model, tolerance, material1, material2] = parse_inputs(argin)
-opts = {'scanner','kVl', 'kVh', 'interpolation', 'tolerance','material1','material2'};
-defaults=ones(length(opts),1);
-
-% check if option has been passed as input
-nVarargs = length(argin);
-for ii=1:2:nVarargs
-    ind=find(ismember(opts,lower(argin{ii})));
-    if ~isempty(ind)
-        defaults(ind)=0;
-    end
+function step = angular_step(angles)
+a = sort(mod(angles(:), 2*pi));
+if numel(a) < 2
+    step = 2*pi;
+else
+    step = median(diff(a));
+end
 end
 
-for ii=1:length(opts)
-    opt=opts{ii};
-    default=defaults(ii);
-    % if one option is not default, then extract value from input
-    if default==0
-        ind=double.empty(0,1);jj=1;
-        while isempty(ind)
-            ind=find(isequal(opt,lower(argin{jj})));
-            jj=jj+1;
-        end
-
-        if isempty(ind)
-            error('TIGRE:DEDecompose:InvalidInput',['Optional parameter "' argin{jj} '" does not exist' ]);
-        end
-        val=argin{jj};
+function opts = parse_inputs(argin)
+if mod(numel(argin), 2)
+    error('TIGRE:DeDecompose:InvalidInput', 'Optional arguments must be name-value pairs.');
+end
+opts = struct('scanner', '', 'kVl', 80, 'kVh', 140, 'interpolation', 'nearest', ...
+              'tolerance', [], 'material1', '', 'material2', '');
+names = fieldnames(opts);
+for ii = 1:2:numel(argin)
+    if ~ischar(argin{ii}) && ~isstring(argin{ii})
+        error('TIGRE:DeDecompose:InvalidInput', 'Option names must be text.');
     end
-
-    switch opt
-        case 'scanner'
-            if default
-                warning("You have not given a scanner for DE calibration.\n Dual Energy Calibration is strictly dependant on scanner calibration, so do not use the results here for quantitative analysis.\n Assuming VarianTrueBeam")
-                scanner='VarianTrueBeam';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','Scanner must be a string')
-                end
-                scanner=val;
-            end
-        case 'kVl'
-            if default
-                kVl=80;
-            else
-                if ~isscalar(val)
-                    error('TIGRE:DEDecompose:InvalidInput','KVl must be a scalar')
-                end
-                kVl=val;
-            end
-        case 'kVh'
-            if default
-                kVh=140;
-            else
-                if ~isscalar(val)
-                    error('TIGRE:DEDecompose:InvalidInput','KVh must be a scalar')
-                end
-                kVh=val;
-            end
-        case 'interpolation'
-             if default
-                model='nearest';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','Interpolation must be a string')
-                end
-                model=val;
-             end
-        case 'tolerance'
-            if default
-                tolerance=1;
-            else
-                if ~isnumeric(val)
-                    error('TIGRE:DEDecompose:InvalidInput','tolerance must be a number')
-                end
-                tolerance=val;
-            end
-                case 'material1'
-            if default
-                warning('Assuming Al for material1')
-                material1='Al';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','material1 must be a string')
-                end
-                material1=val;
-             end
-        case 'material2'
-            if default
-                warning('Assuming PMMA for material2')
-                material2='PMMA';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','material2 must be a string')
-                end
-                material2=val;
-             end
-              
-        otherwise
-            error('TIGRE:DEDecompose:InvalidInput',['Invalid input name:', num2str(opt),'\n No such option in DEDecompose()']);
+    match = strcmpi(names, argin{ii});
+    if ~any(match)
+        error('TIGRE:DeDecompose:InvalidInput', 'Invalid option "%s". Options: %s', char(argin{ii}), strjoin(names', ', '));
+    end
+    opts.(names{match}) = argin{ii+1};
+end
+for name = {'scanner', 'interpolation', 'material1', 'material2'}
+    if ~ischar(opts.(name{1})) && ~isstring(opts.(name{1}))
+        error('TIGRE:DeDecompose:InvalidInput', '%s must be text.', name{1});
+    end
+    opts.(name{1}) = char(opts.(name{1}));
+end
+for name = {'kVl', 'kVh'}
+    if ~isnumeric(opts.(name{1})) || ~isscalar(opts.(name{1}))
+        error('TIGRE:DeDecompose:InvalidInput', '%s must be a number.', name{1});
     end
 end
-calibration_pair=['V_', int2str(kVl), '_' , int2str(kVh)];
+if ~isempty(opts.tolerance) && (~isnumeric(opts.tolerance) || ~isscalar(opts.tolerance) || opts.tolerance < 0)
+    error('TIGRE:DeDecompose:InvalidInput', 'tolerance must be a non-negative number (radians).');
+end
+opts.interpolation = lower(opts.interpolation);
+if ~any(strcmp(opts.interpolation, {'nearest', 'linear', 'skip'}))
+    error('TIGRE:DeDecompose:InvalidInput', 'interpolation must be ''nearest'', ''linear'' or ''skip''.');
+end
+if isempty(opts.scanner)
+    warning(['You have not given a scanner for DE calibration. Dual Energy Calibration is strictly dependant on scanner calibration, ' ...
+             'so do not use the results here for quantitative analysis. Assuming VarianTrueBeam']);
+    opts.scanner = 'VarianTrueBeam';
+end
+if isempty(opts.material1)
+    warning('Assuming Al for material1');
+    opts.material1 = 'Al';
+end
+if isempty(opts.material2)
+    warning('Assuming PMMA for material2');
+    opts.material2 = 'PMMA';
+end
 end

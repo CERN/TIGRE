@@ -1,74 +1,49 @@
 function proj_out = proj_interp(proj_in, angles_in, target_angle, model, tolerance)
-%PROJ_INTERP Performs sinogram interpolation of the input projections
-% according to the specified interpolation model
-%   proj_out is the interpolated projection at target_angle
+%PROJ_INTERP Low-kV projection at target_angle, from the projections proj_in
+% taken at angles_in (radians), for DeDecompose.
 %
-%   proj_in is the list of projections to be interpolated, given
-%   at angles listed in angles_in 
+%   model 'nearest': the projection with the closest angle.
+%         'linear':  linear interpolation between the closest projection on
+%                    each side of target_angle (the nearest one if there is
+%                    none within two angular steps on the other side).
+%         'skip':    like 'nearest', but returns [] if the closest angle is
+%                    more than tolerance (radians) away.
+%   Angles are compared modulo 2*pi, so 0 and 2*pi are the same angle.
 %
-%   model specifies the interpolation model to be used.
-%       'linear' uses a linear interpolation model
-%       'nearest' uses a nearest-neighbor interpolation model
-%       'skip' is the same as 'nearest' but will skip projections without
-%       sufficiently close matches. Requires setting 'tolerance.'
-%   
 %   Coded by: Andrew Keeler
 %   Contact: akeeler@luc.edu
 %   Date: February 28, 2024
 
-[delta, idx, idx_next] = angle_align(target_angle, angles_in);
+% signed angle differences, wrapped to (-pi, pi]
+delta = mod(angles_in(:) - target_angle + pi, 2*pi) - pi;
+[dmin, idx] = min(abs(delta));
 
 switch model
-    case 'linear'
-        dy = proj_in(:,:,idx) - proj_in(:,:,idx_next);
-        proj_out = proj_in(:,:,idx) + dy*delta;
     case 'nearest'
-        proj_out = squeeze(proj_in(:,:,idx));
+        proj_out = proj_in(:,:,idx);
     case 'skip'
-        if delta > tolerance
-            proj_out = NaN;
-            return;
+        if dmin > tolerance
+            proj_out = [];
+        else
+            proj_out = proj_in(:,:,idx);
         end
-        proj_out = squeeze(proj_in(:,:,idx));
-end
-
-end
-
-function [weight, idx, idx_next] = angle_align(target, angle_array)
-
-angle_diff = angle_array - target;
-last = length(angle_diff);
-[~, idx] = min(abs(angle_diff));
-
-if (angle_diff(idx) == 0)
-    idx_next = idx;
-    weight = 1;
-    return
-end
-
-if (idx == 1 && sign(angle_diff(1)) == sign(angle_diff(2)))
-    idx_next = idx;
-    weight = 1;
-    return
-elseif (idx == 1 && sign(angle_diff(1)) ~= sign(angle_diff(2)))
-    idx_next = 2;
-    weight = angle_diff(idx)/(abs(angle_array(idx) - angle_array(idx_next)));
-    return
-end
-
-
-
-if (idx == last && sign(angle_diff(last)) == sign(angle_diff(last-1)))
-    idx_next = idx;
-    weight = 1;
-    return
-end
-
-if (sign(angle_diff(idx)) ~= sign(angle_diff(idx-1)))
-    idx_next = idx - 1;
-    weight = angle_diff(idx)/(abs(angle_array(idx) - angle_array(idx_next)));
-else
-    idx_next = idx + 1;
-    weight = angle_diff(idx)/(abs(angle_array(idx) - angle_array(idx_next)));
+    case 'linear'
+        proj_out = proj_in(:,:,idx);
+        if dmin == 0
+            return
+        end
+        other = find(sign(delta) == -sign(delta(idx)));
+        if isempty(other)
+            return
+        end
+        [dother, j] = min(abs(delta(other)));
+        a = sort(mod(angles_in(:), 2*pi));
+        step = median(diff(a));
+        if numel(a) > 1 && dmin + dother <= 2*step
+            w = dmin/(dmin + dother);   % weight of the projection on the other side
+            proj_out = (1 - w)*proj_in(:,:,idx) + w*proj_in(:,:,other(j));
+        end
+    otherwise
+        error('TIGRE:DeDecompose:InvalidInput', 'Unknown interpolation model: %s', model);
 end
 end

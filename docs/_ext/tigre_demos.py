@@ -130,7 +130,7 @@ CATALOGUE = [
              "See :doc:`/user-guide/gpus`."),
             ("d25_Pytorch.py", None, "Use TIGRE from PyTorch",
              "Differentiable TIGRE operators inside a learned reconstruction network."),
-            (None, "d23_DualEnergy.m", "Dual-energy CBCT",
+            (None, "Plugins/DualEnergy/Demos/d23_DualEnergy.m", "Dual-energy CBCT",
              "Material decomposition from two scans at different tube voltages."),
             (None, "SophiaBeads_demo.m", "Real micro-CT data: SophiaBeads",
              "Reconstruct the SophiaBeads dataset, a tube of glass beads."),

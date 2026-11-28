@@ -1,41 +1,45 @@
 function [VM_proj] = MakeVMproj(material1_proj, material2_proj, energy, varargin)
-%MAKEVMPROJ Synthesizes VM projections from basis material thickness
-%projections.
-%   
+%MAKEVMPROJ Synthesizes virtual monoenergetic (VM) projections from basis
+%material thickness projections.
+%
+%   VM_proj = MakeVMproj(m1, m2, energy, 'material1', 'Al', 'material2', 'PMMA')
+%
+%   m1 and m2 are the thickness projections from DeDecompose, energy is in
+%   keV. VM_proj = mu1(energy)*m1 + mu2(energy)*m2, with the attenuation
+%   coefficients mu from Common/data/NIST_material_attenuation.json,
+%   interpolated with a cubic spline. Reconstruct VM_proj with any TIGRE
+%   algorithm to get a VM image.
+%
+%   Optional arguments (name-value pairs, names not case sensitive):
+%       'material1'  default 'Al'
+%       'material2'  default 'PMMA'
+%
+%   Method: Keeler A. et al., Technical note: TIGRE-DE for the creation of
+%   virtual monoenergetic images from dual-energy cone-beam CT, Med Phys
+%   2024, https://doi.org/10.1002/mp.17002 (citeme('TIGRE-DE')).
+%
 %   Coded by: Andrew Keeler
 %   Contact: akeeler@luc.edu
 %   Date: February 28, 2024
 
 [material1, material2] = parse_inputs(varargin);
 
-% read NIST database (values in TIGRE)
-% relative to this file, not to the current folder
-tigreroot = fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))));
-fid = fopen(fullfile(tigreroot, 'Common', 'data', 'NIST_material_attenuation.json'));
-raw = fread(fid,inf);
-str = char(raw');
-fclose(fid);
-NIST = jsondecode(str);
-
-materials = fieldnames(NIST);
-
-if ~isfield(NIST,material1)
-    disp([material1, ' not a (yet) supported material in NIST dataset'])
-    disp("Supported materials:")
-    for i=1:len(materials)
-        disp(materials{i})
-    end
-    error("")
+file = fullfile(fileparts(mfilename('fullpath')), '..', '..', '..', 'Common', 'data', 'NIST_material_attenuation.json');
+if ~exist(file, 'file')
+    error('TIGRE:MakeVMproj:MissingData', 'Attenuation data not found: %s', file);
 end
-if ~isfield(NIST,material2)
-    disp([material2, ' not a (yet) supported material in NIST dataset'])
-    disp("Supported materials:")
-    for i=1:len(materials)
-        disp(materials{i})
+NIST = jsondecode(fileread(file));
+
+for material = {material1, material2}
+    if ~isfield(NIST, material{1})
+        error('TIGRE:MakeVMproj:InvalidInput', '%s is not (yet) a supported material in the NIST data. Supported materials: %s', ...
+            material{1}, strjoin(fieldnames(NIST)', ', '));
     end
-    error("")
 end
 
+if ~isnumeric(energy) || ~isscalar(energy)
+    error('TIGRE:MakeVMproj:InvalidInput', 'energy must be a number (keV).');
+end
 if (energy < max(min(NIST.(material1).energy),min(NIST.(material2).energy)) || energy > min(max(NIST.(material1).energy),max(NIST.(material2).energy)))
     warning('Requested energy is outside of expected range.  Results may be unreliable.')
 end
@@ -48,67 +52,32 @@ VM_proj = material1_att*material1_proj + material2_att*material2_proj;
 end
 
 
-
-function [material1, material2]=parse_inputs(argin)
-
-opts =  {'material1','material2'};
-defaults=ones(length(opts),1);
-
-% Check inputs
-nVarargs = length(argin);
-if mod(nVarargs,2)
-    error('TIGRE:MakeVMproj:InvalidInput','Invalid number of inputs')
+function [material1, material2] = parse_inputs(argin)
+if mod(numel(argin), 2)
+    error('TIGRE:MakeVMproj:InvalidInput', 'Optional arguments must be name-value pairs.');
 end
-
-% check if option has been passed as input
-for ii=1:2:nVarargs
-    ind=find(ismember(opts,lower(argin{ii})));
-    if ~isempty(ind)
-        defaults(ind)=0;
+material1 = '';
+material2 = '';
+for ii = 1:2:numel(argin)
+    name = argin{ii};
+    val = argin{ii+1};
+    if ~ischar(val) && ~isstring(val)
+        error('TIGRE:MakeVMproj:InvalidInput', '%s must be text.', char(name));
+    end
+    if strcmpi(name, 'material1')
+        material1 = char(val);
+    elseif strcmpi(name, 'material2')
+        material2 = char(val);
+    else
+        error('TIGRE:MakeVMproj:InvalidInput', 'Invalid option "%s". Options: material1, material2', char(name));
     end
 end
-
-for ii=1:length(opts)
-    opt=opts{ii};
-    default=defaults(ii);
-    % if one option is not default, then extract value from input
-    if default==0
-        ind=double.empty(0,1);jj=1;
-        while isempty(ind)
-            ind=find(isequal(opt,lower(argin{jj})));
-            jj=jj+1;
-        end
-
-        if isempty(ind)
-            error('CBCT:MakeVMproj:InvalidInput',['Optional parameter "' argin{jj} '" does not exist' ]); 
-        end
-        val=argin{jj};
-    end
-    
-    switch opt
-        case 'material1'
-            if default
-                warning('Assuming Al for material1')
-                material1='Al';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','material1 must be a string')
-                end
-                material1=val;
-             end
-        case 'material2'
-            if default
-                warning('Assuming PMMA for material2')
-                material2='PMMA';
-            else
-                if ~ischar( val)
-                    error('TIGRE:DEDecompose:InvalidInput','material2 must be a string')
-                end
-                material2=val;
-             end
-              
-        otherwise
-            error('TIGRE:MakeVMproj:InvalidInput',['Invalid input name:', num2str(opt),'\n No such option in MakeVMproj()']);
-    end
+if isempty(material1)
+    warning('Assuming Al for material1');
+    material1 = 'Al';
+end
+if isempty(material2)
+    warning('Assuming PMMA for material2');
+    material2 = 'PMMA';
 end
 end
