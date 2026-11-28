@@ -12,6 +12,7 @@ thank you.
   with `Compile pCT` (or `Compile all` for TIGRE and every plugin); plain `Compile` still builds core TIGRE only. The
   intercept vector lengths are set with `Compile('pCT','-pct_pixel',0.5)` or `-pct_intercepts`, instead of
   questions that rewrote a source file. `pRad_demo` and `pCTdata` moved with it and work from any folder.
+  `CompilePCT` is removed: use `Compile pCT`.
 - MATLAB: `ASD_POCS`, `OS_ASD_POCS`, `AwASD_POCS`, `OS_AwASD_POCS`, `B_ASD_POCS_beta`, `PICCS`, `PCSD` and `MLEM`
   return their data error as the second output, before `qualMeas`, like every other iterative algorithm
   (`[img,resL2,qualMeas] = ...`). Code that asked for `[img,qualMeas]` now gets the data error there and a warning
@@ -78,6 +79,9 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Proton CT: protons that leave the radiography just below its first pixel are no longer counted in the first pixel
+  (pixel indices were truncated towards zero instead of rounded down). A CUDA error during `pCTCubicSpline` no longer
+  leaves its GPU memory allocated, and cone-beam radiographies no longer leak a little GPU memory on every call.
 - Python: messages from TIGRE's C++/CUDA code (for example CUDA errors) no longer start with
   `Common/CUDA/TIGRE_common.cpp (9):`, which gave the location of TIGRE's print function, not of the message.
 - MATLAB proton CT (`pCTCubicSpline_mex`): the last protons of every data set (up to 255, the remainder of a
@@ -134,7 +138,6 @@ thank you.
   with a square detector and a size error otherwise. It is now the norm of `proj - Ax(img)`.
 
 ### Deprecated
-- MATLAB: `CompilePCT`. It now calls `Compile('pCT')` with a deprecation warning, and no longer asks questions.
 - MATLAB: the `'lambda'` and `'lambda_red'` options of `OSEM`. They never changed the result, as the
   OSEM update has no step size. Passing them now gives a `TIGRE:deprecated` warning; they will be
   removed in TIGRE 4.

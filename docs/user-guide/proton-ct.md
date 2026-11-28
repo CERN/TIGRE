@@ -66,8 +66,8 @@ When the code runs, it reports how many protons it rejected because the
 intercept vectors were too short. In Python, `tigre.plugins.pct.INTERCEPTS`
 gives the lengths it was compiled with.
 
-`CompilePCT`, used in earlier versions of MATLAB TIGRE, still works but is
-deprecated: it now calls `Compile('pCT')` and no longer asks questions.
+`CompilePCT`, used in earlier versions of MATLAB TIGRE, has been replaced by
+`Compile pCT`.
 
 ## Input data
 
