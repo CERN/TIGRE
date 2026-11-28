@@ -78,6 +78,8 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Python: messages from TIGRE's C++/CUDA code (for example CUDA errors) no longer start with
+  `Common/CUDA/TIGRE_common.cpp (9):`, which gave the location of TIGRE's print function, not of the message.
 - MATLAB proton CT (`pCTCubicSpline_mex`): the last protons of every data set (up to 255, the remainder of a
   division by 256) were ignored, and fewer than 256 protons failed with "Kernel fail". The number of inputs was never
   checked, and non-`single` inputs gave wrong results silently; both now give clear errors, as do missing `geo`
