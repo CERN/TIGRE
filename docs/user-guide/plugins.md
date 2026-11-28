@@ -15,6 +15,7 @@ both Python and MATLAB, with the same function names, like the rest of TIGRE.
 | Plugin | What it does | Compiled | Page |
 |---|---|---|---|
 | `pct` (Python), `pCT` (MATLAB) | Optimised proton radiographies from single-proton data | Yes (CUDA, NVIDIA GPUs) | [](proton-ct.md) |
+| `dual_energy` (Python), `DualEnergy` (MATLAB) | Virtual monoenergetic images from dual-energy CBCT | No | [](dual-energy.md) |
 
 ## Building plugins
 
@@ -75,6 +76,9 @@ A plugin can have its own build options; see its page.
 
 Data a plugin's demos need stays in the source folder (for proton CT,
 `MATLAB/Plugins/pCT/data/`) and is not installed.
+Data the plugin itself needs at run time goes in `Common/data/`, read by
+both languages; `setup.py` copies it into the Python package (as for the
+dual-energy plugin's calibration tables).
 
 ## Adding a plugin
 

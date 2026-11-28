@@ -8,6 +8,8 @@ thank you.
 ## Unreleased
 
 ### Changed
+- MATLAB dual energy (`DeDecompose`, `MakeVMproj`, demo `d23_DualEnergy`) is now a plugin in
+  `MATLAB/Plugins/DualEnergy`, always on the path after `InitTIGRE` (nothing to compile).
 - MATLAB proton CT is now a plugin in `MATLAB/Plugins/pCT` (CUDA code in `Common/CUDA/plugins/pCT`). Compile it
   with `Compile pCT` (or `Compile all` for TIGRE and every plugin); plain `Compile` still builds core TIGRE only. The
   intercept vector lengths are set with `Compile('pCT','-pct_pixel',0.5)` or `-pct_intercepts`, instead of
@@ -39,6 +41,10 @@ thank you.
   them directly, e.g. `from _minTV import minTV`, now needs `from tigre.utilities.cuda_interface._minTV import minTV`.
 
 ### Added
+- Python dual energy: `tigre.plugins.dual_energy.DeDecompose` and `MakeVMproj`, the same functions and options as in
+  MATLAB, with demo `d23_DualEnergy.py`, and a user-guide page for the plugin (#522). Always installed (pure Python);
+  the calibration and NIST tables stay in `Common/data` and are copied into the package when it is built. Its paper is
+  in the Python `TIGRE.bib` too (`TIGRE-DE`; the MATLAB entry was missing its closing brace).
 - Docs: a Plugins section in the user guide (what plugins are, how to build them, how to add one) and the proton CT
   plugin in the Python and MATLAB API reference. Its papers are in `TIGRE.bib` (`citeme('pCTCubicSpline')` in MATLAB).
 - Python proton CT: `tigre.plugins.pct.pCTCubicSpline`, the optimised proton radiographies MATLAB already had.
@@ -81,6 +87,13 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- MATLAB dual energy: `MakeVMproj` used 10 keV instead of 100 keV for one point of the NIST attenuation table, so
+  virtual monoenergetic images at energies between the table's points were off by up to about 7% (at tabulated
+  energies, such as 60 keV, they were right). `DeDecompose` ignored the `kVl`/`kVh` options (always 80/140 kV),
+  `'linear'` interpolation went the wrong way for half the angles, and `'skip'` compared its tolerance with a
+  fraction of the angular step instead of an angle (it is now in radians, default half the low-kV angular step).
+  Unknown options, mismatched projection sizes and unsupported materials now give clear errors, and the
+  decomposition is vectorised (much faster).
 - Proton CT (parallel beam): each proton's path is now split between the pixels it really crosses. The crossings
   were found with `int()` of position/pixel size, which undercounted them (a path from 0.9 to 2.1 pixels was given one
   crossing, not two), rounded negative positions the wrong way, and assumed an even number of pixels. In a CPU check
