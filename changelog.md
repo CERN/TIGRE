@@ -87,6 +87,16 @@ thank you.
   (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Parallel beam: `Atb(..., 'matched')` (MATLAB) and `tigre.Atb(..., "matched")` (Python, also with GPU arrays and the
+  PyTorch bindings) are now multiplied by the voxel volume over the detector pixel area,
+  `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`, as the cone beam matched backprojector always was. Before, the two
+  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was `dVoxelX*dVoxelY/dDetecU` instead of
+  `dDetecV/dVoxelZ` (1 when the detector rows are as tall as the voxels). Code that called the parallel matched
+  backprojector directly sees a constant factor change; with 1 mm voxels and pixels nothing changes. `'FDK'`, and
+  so FBP, SIRT and OS-SART, is unchanged. Of the algorithms that use `'matched'`, MLEM/OSEM and FISTA with the
+  estimated `hyper` give the same results (the factor cancels). CGLS, LSQR, LSMR, the hybrid, GMRES and IRN methods,
+  and FISTA with a `hyper` you set yourself, change in parallel beam when the voxel volume is not the pixel area: their
+  steps assume `Atb` is the transpose of `Ax`, which it now is (up to `dDetecV/dVoxelZ`).
 - MATLAB dual energy: `MakeVMproj` used 10 keV instead of 100 keV for one point of the NIST attenuation table, so
   virtual monoenergetic images at energies between the table's points were off by up to about 7% (at tabulated
   energies, such as 60 keV, they were right). `DeDecompose` ignored the `kVl`/`kVh` options (always 80/140 kV),

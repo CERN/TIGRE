@@ -2,10 +2,11 @@
 
 TIGRE's projector pairs are not exact adjoints of each other (the default "FDK"
 backprojector is not meant to be, and "matched" is only approximately matched),
-so these tests do not check <Ax, y> == <x, A^T y>. They check properties every
+so most tests do not check <Ax, y> == <x, A^T y>. They check properties every
 pair must have: shapes, linearity, non-negativity, determinism, known line
 integrals, agreement between the two forward projectors, and that splitting the
-work over several GPUs does not change the result.
+work over several GPUs does not change the result. One test checks the scale of
+the "matched" pair, <Ax, y> / <x, A^T y>, in cone and parallel beam.
 
 Run them locally on a machine with a GPU:  pytest -m gpu Python/tests
 """
@@ -215,3 +216,50 @@ def test_backward_multi_gpu_matches_single_gpu(geo, btype):
     single = tigre.Atb(p, geo, a, btype, gpuids=GpuIds()[0])
     multi = tigre.Atb(p, geo, a, btype, gpuids=GpuIds())
     np.testing.assert_allclose(multi, single, rtol=1e-6, atol=1e-6 * np.abs(single).max())
+
+
+# --- scale of the "matched" backprojector ---------------------------------------------------
+
+def _anisotropic_geometry(mode):
+    # One 64x64 slice of 0.5 x 0.5 mm voxels, 1 mm thick, and one row of 96 pixels of 1.5 x 2 mm (u x v).
+    # default=True: without it, mode="cone" gives an empty geometry (ignored for "parallel").
+    geo = tigre.geometry(mode=mode, nVoxel=np.array([1, 64, 64]), default=True)
+    geo.nVoxel = np.array([1, 64, 64])
+    geo.DSO, geo.DSD = 200.0, 400.0  # magnification 2 (cone beam)
+    geo.dVoxel = np.array([1.0, 0.5, 0.5])
+    geo.sVoxel = geo.nVoxel * geo.dVoxel
+    geo.nDetector = np.array([1, 96])
+    geo.dDetector = np.array([2.0, 1.5])
+    geo.sDetector = geo.nDetector * geo.dDetector
+    geo.offOrigin = np.zeros(3)
+    geo.offDetector = np.zeros(2)
+    geo.rotDetector = np.zeros(3)
+    return geo
+
+
+@pytest.mark.parametrize("mode", ["cone", "parallel"])
+def test_matched_adjoint_scale(mode):
+    # <Ax, y> / <x, Atb y> with "matched" is dDetecV / (magnification * dVoxelZ) in cone beam and
+    # dDetecV / dVoxelZ in parallel beam, as astra's. Parallel beam was dVoxelX * dVoxelY / dDetecU before
+    # its matched backprojector was scaled like the cone beam one (0.17 here, instead of 2).
+    geo = _anisotropic_geometry(mode)
+    a = angles(90)
+    x = random_volume(geo, seed=0)
+    y = random_projections(geo, len(a), seed=1)
+    ax_y = np.vdot(tigre.Ax(x, geo, a, "interpolated").astype(np.float64), y)
+    x_aty = np.vdot(x.astype(np.float64), tigre.Atb(y, geo, a, "matched"))
+    mag = geo.DSD / geo.DSO if mode == "cone" else 1.0
+    expected = geo.dDetector[0] / (mag * geo.dVoxel[0])
+    assert ax_y / x_aty == pytest.approx(expected, rel=0.01)
+
+
+def test_parallel_backprojection_scale():
+    # "FDK" (used by FBP) is unscaled: backprojecting ones adds 1 per angle to every voxel the detector sees.
+    # "matched" is the same times the voxel volume over the pixel area.
+    geo = _anisotropic_geometry("parallel")
+    a = angles(90)
+    ones = np.ones((len(a), 1, 96), dtype=np.float32)
+    fdk = tigre.Atb(ones, geo, a, "FDK")
+    np.testing.assert_allclose(fdk, len(a), rtol=1e-5)
+    scale = np.prod(geo.dVoxel) / np.prod(geo.dDetector)
+    np.testing.assert_allclose(tigre.Atb(ones, geo, a, "matched"), fdk * scale, rtol=1e-5)
