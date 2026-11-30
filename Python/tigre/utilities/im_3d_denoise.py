@@ -32,8 +32,10 @@ def im3ddenoise(img, iter=50, lmbda=15.0, gpuids=None):
     imgmin = np.amin(img.ravel())
     img = img - imgmin
     imgmax = np.amax(img.ravel())
-    # As MATLAB's im3DDenoise: a constant image gives 0/0 otherwise
-    img = img / (imgmax + 2 * np.finfo(np.float64).eps)
+    # As MATLAB's im3DDenoise: a constant image gives 0/0 otherwise. The scale
+    # is a float32 scalar: a float64 one would make the image float64 (NumPy 2),
+    # which the CUDA denoiser does not take.
+    img = img / np.float32(imgmax + 2 * np.finfo(np.float64).eps)
 
     if gpuids is None:
         gpuids = GpuIds()
