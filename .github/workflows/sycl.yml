@@ -4,7 +4,7 @@ name: SYCL tests
 # Runs only when the GPU code, the build or this workflow change.
 on:
   push:
-    branches: [master]
+    branches: [master, sycl]
     paths:
       - "Common/**"
       - "setup.py"
@@ -19,6 +19,11 @@ on:
       - "Python/tigre/utilities/cuda_interface/**"
       - ".github/workflows/sycl.yml"
   workflow_dispatch:
+
+# A new push to the same PR cancels the run still going for the old push.
+concurrency:
+  group: sycl-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   sycl-tests:
