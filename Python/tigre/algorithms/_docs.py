@@ -24,9 +24,10 @@ Returns
 img : numpy.ndarray
     The reconstruction, float32, shape ``geo.nVoxel``.
 errors : numpy.ndarray
-    Only returned when ``computel2=True`` or ``Quameasopts`` is given: one row
-    per measure (the data residual norm first, if requested) and one column per
-    iteration."""
+    Only returned when ``computel2=True``, ``Quameasopts`` or ``groundTruth``
+    is given: one row per measure (the data residual norm first, if
+    requested, then the quality measures, then ``error_norm`` for
+    ``groundTruth``) and one column per iteration."""
 
 _COMMON = """\
 init : {None, "FDK", "multigrid"} or numpy.ndarray, optional
@@ -39,6 +40,12 @@ Quameasopts : str or list of str, optional
     Image quality measures to record at every iteration, comparing each
     iterate with the previous one, for example ``["RMSE", "CC"]``. See
     :func:`tigre.utilities.Measure_Quality.Measure_Quality`.
+groundTruth : numpy.ndarray, optional
+    A known image, shape ``geo.nVoxel``, for example the phantom of a
+    simulation. The quality measures then compare each iterate with it
+    instead of with the previous iterate, and its error norm
+    :math:`\\|x - x_{true}\\|_2` is recorded at every iteration, as the last
+    row of the errors.
 computel2 : bool, optional
     Also record the data residual norm :math:`\\|Ax - b\\|_2` at every
     iteration. Default False.
@@ -86,6 +93,17 @@ maxl2err : float, optional
 tviter : int, optional
     TV gradient-descent steps per iteration. Default 20."""
 
+_BREGMAN = """\
+beta : float, optional
+    Weight of the residual added back to the data (:math:`\\beta` in the
+    paper). Default 1.
+beta_red : float, optional
+    Factor by which ``beta`` is multiplied after every Bregman update
+    (:math:`c` in the paper). Default 0.75.
+bregman_iter : int, optional
+    Iterations between Bregman updates (:math:`N_P` in the paper). Keep it
+    smaller than ``niter``. Default 5."""
+
 _PCSD = """\
 lmbda : float, optional
     Step size of the data (SART-type) step. Default 1.
@@ -112,6 +130,23 @@ _RESTART = """\
 restart : bool, optional
     When the residual grows (loss of orthogonality), restart from the current
     image instead of stopping. Default True."""
+
+_CHECK_RESIDUAL = """\
+check_residual : bool, optional
+    Compute the residual :math:`\\|Ax - b\\|` every iteration, which costs one
+    extra forward projection, and restart or stop when it grows (loss of
+    orthogonality). ``False`` skips both, for speed; the residual is still
+    computed if ``computel2=True``. Default True."""
+
+_IRN_OUTER = """\
+outer_restart : str, optional
+    What each reweighting step starts from: ``"warm"``, the image of the
+    previous one (default), or ``"cold"``, the initial image, as MATLAB's
+    default.
+weights : numpy.ndarray, optional
+    TV weights for the first reweighting step, shape ``geo.nVoxel``,
+    instead of computing them from the initial image (for example from a
+    previous solve)."""
 
 _HYBRID = """\
 lmbda : float, optional
@@ -155,7 +190,9 @@ def _build(summary, *, extra=(), notes="", see_also="", references=""):
 _SART_ONE = _SART.format(lmbda_red=1)
 _LSQR_REF = "- C. C. Paige and M. A. Saunders, \"LSQR: An algorithm for sparse linear equations and sparse least squares\", ACM Trans. Math. Softw. 8 (1982). https://doi.org/10.1145/355984.355989"
 _LSMR_REF = "- D. C.-L. Fong and M. A. Saunders, \"LSMR: An iterative algorithm for sparse least-squares problems\", SIAM J. Sci. Comput. 33 (2011). https://doi.org/10.1137/10079687X"
+_IRN_PICCS_REF = "- F. Hastings, S. M. R. S. Islam, M. Sabaté Landman, S. Hatamikia, C.-B. Schönlieb and A. Biguri, \"Real-time CBCT reconstructions using Krylov solvers in repeated scanning procedures\", Phys. Med. Biol. 71 (2026) 105019. https://doi.org/10.1088/1361-6560/ae676e"
 _ASD_REF = "- E. Y. Sidky and X. Pan, \"Image reconstruction in circular cone-beam computed tomography by constrained, total-variation minimization\", Phys. Med. Biol. 53 (2008). https://doi.org/10.1088/0031-9155/53/17/021"
+_XUE_REF = "- H. Xue, L. Zhang, Z. Cheng, Y. Xing and Y. Xiao, \"An improved TV minimization algorithm for incomplete data problem in computer tomography\", IEEE NSS/MIC (2010). https://doi.org/10.1109/NSSMIC.2010.5874264"
 _FISTA_REF = "- A. Beck and M. Teboulle, \"A fast iterative shrinkage-thresholding algorithm for linear inverse problems\", SIAM J. Imaging Sci. 2 (2009). https://doi.org/10.1137/080716542"
 
 DOCS = {
@@ -196,7 +233,7 @@ DOCS = {
     "cgls": _build(
         "CGLS: conjugate gradient for least squares.\n\n"
         "Solves :math:`\\min_x \\|Ax - b\\|_2`.",
-        extra=(_RESTART,),
+        extra=(_RESTART, _CHECK_RESIDUAL,),
         notes=_KRYLOV_NOTE,
         see_also="lsqr, lsmr, hybrid_lsqr",
     ),
@@ -204,7 +241,7 @@ DOCS = {
         "LSQR: least squares by Golub-Kahan bidiagonalisation.\n\n"
         "Solves :math:`\\min_x \\|Ax - b\\|_2`. Mathematically the same as CGLS, "
         "numerically more stable.",
-        extra=(_RESTART,),
+        extra=(_RESTART, _CHECK_RESIDUAL,),
         notes=_KRYLOV_NOTE,
         see_also="cgls, lsmr, hybrid_lsqr",
         references=_LSQR_REF,
@@ -216,6 +253,7 @@ DOCS = {
         extra=(
             "lmbda : float, optional\n    Damping (Tikhonov) parameter :math:`\\lambda`. Default 0: plain least squares.",
             _RESTART,
+            _CHECK_RESIDUAL,
         ),
         notes=_KRYLOV_NOTE,
         see_also="lsqr, hybrid_lsqr",
@@ -227,7 +265,7 @@ DOCS = {
         "Krylov subspace, choosing :math:`\\lambda` as it goes, which makes it much "
         "less sensitive to the number of iterations than LSQR. Keeps one image "
         "and one set of projections per iteration in memory.",
-        extra=(_HYBRID,),
+        extra=(_HYBRID, _CHECK_RESIDUAL,),
         notes=_KRYLOV_NOTE + "\n\nIt stops early if the residual grows, which signals a loss of orthogonality.",
         see_also="lsqr, hybrid_flsqr_tv",
     ),
@@ -238,6 +276,7 @@ DOCS = {
         extra=(
             "backprojector : {\"matched\", \"FDK\"}, optional\n    Backprojection used as the preconditioner: the matched "
             "backprojector (default) or the full FDK algorithm, filtering included.",
+            _CHECK_RESIDUAL,
         ),
         see_also="ba_gmres, cgls",
     ),
@@ -248,6 +287,7 @@ DOCS = {
         extra=(
             "backprojector : {\"matched\", \"FDK\"}, optional\n    Backprojection used as the preconditioner: the matched "
             "backprojector (default) or the full FDK algorithm, filtering included.",
+            _CHECK_RESIDUAL,
         ),
         see_also="ab_gmres, cgls",
     ),
@@ -259,15 +299,42 @@ DOCS = {
         extra=(
             "lmbda : float, optional\n    Weight of the TV term :math:`\\lambda`. Default 10.",
             "niter_outer : int, optional\n    Number of reweighting steps. Default 4.",
+            _IRN_OUTER,
             _RESTART,
+            _CHECK_RESIDUAL,
         ),
-        see_also="hybrid_flsqr_tv, asd_pocs",
+        see_also="irn_piccs_cgls, hybrid_flsqr_tv, asd_pocs",
+    ),
+    "irn_piccs_cgls": _build(
+        "IRN-PICCS-CGLS: prior image constrained compressed sensing by iteratively reweighted norms.\n\n"
+        "Approximates :math:`\\min_x \\|Ax - b\\|_2^2 + \\lambda\\, \\mathrm{TV}(x) + "
+        "\\lambda_p\\, \\mathrm{TV}(x - x_p)`, with :math:`x_p` an earlier image of the "
+        "same object (for example from a previous, fully sampled scan), as IRN-TV-CGLS does: a "
+        "sequence of weighted least-squares problems, each solved with CGLS. Useful for repeated, "
+        "under-sampled scans of an object that changes only locally. The total number of CGLS "
+        "iterations is ``niter * niter_outer``.",
+        extra=(
+            "prior : numpy.ndarray\n    The prior image :math:`x_p`, shape ``geo.nVoxel``. Required.",
+            "lmbda : float, optional\n    Weight of the TV term :math:`\\lambda`. Default 10.",
+            "lmbda_prior : float, optional\n    Weight of the prior term :math:`\\lambda_p`. Default 10.",
+            "prior_norm : str, optional\n    Norm of the prior term: ``\"tv\"`` (PICCS, default), "
+            "``\"l2\"`` (:math:`\\|x - x_p\\|_2^2`, as in PIPLE) or ``\"l1\"`` "
+            "(:math:`\\|x - x_p\\|_1`).",
+            "niter_outer : int, optional\n    Number of reweighting steps. Default 4.",
+            _IRN_OUTER,
+            "weights_prior : numpy.ndarray, optional\n    Same as ``weights``, for the prior term "
+            "(``\"tv\"`` and ``\"l1\"``).",
+            _RESTART,
+            _CHECK_RESIDUAL,
+        ),
+        references=_IRN_PICCS_REF,
+        see_also="irn_tv_cgls, piccs",
     ),
     "hybrid_flsqr_tv": _build(
         "Hybrid flexible LSQR with total variation regularisation.\n\n"
         "A flexible Krylov method in which the TV regularisation acts as a "
         "preconditioner, with the regularisation parameter chosen as it goes.",
-        extra=(_HYBRID,),
+        extra=(_HYBRID, _CHECK_RESIDUAL,),
         notes="It stops early if the residual grows.",
         see_also="hybrid_lsqr, irn_tv_cgls",
     ),
@@ -281,6 +348,17 @@ DOCS = {
         notes=_POCS_NOTE,
         see_also="os_asd_pocs, awasd_pocs, pcsd",
         references=_ASD_REF,
+    ),
+    "b_asd_pocs_beta": _build(
+        "B-ASD-POCS-beta: ASD-POCS with Bregman iterations on the data (B-POCS-TV-beta).\n\n"
+        "Every ``bregman_iter`` iterations, the part of the measured data :math:`b` that the "
+        "image does not fit yet is added back to the projections the algorithm fits, "
+        ":math:`b_{k+1} = b_k + \\beta_k (b - Ax_k)`, and ``beta`` is reduced. This converges "
+        "faster than ASD-POCS on few-view and limited-angle data.",
+        extra=(_BREGMAN, _POCS),
+        notes=_POCS_NOTE,
+        see_also="asd_pocs",
+        references=_XUE_REF + "\n" + _ASD_REF,
     ),
     "os_asd_pocs": _build(
         "OS-ASD-POCS: ASD-POCS with ordered subsets of projections in the data step.",
@@ -372,6 +450,11 @@ DOCS = {
         "Models the measurements as Poisson-distributed, which suits low-count "
         "data. The image stays non-negative. Starts from an image of ones unless "
         "``init`` is given.",
+        notes="With ``computel2=True`` the recorded data error is the Kullback-Leibler "
+        "divergence of :math:`Ax` from the data :math:`b`, "
+        ":math:`\\sum_i b_i \\log(b_i/(Ax)_i) - b_i + (Ax)_i`, the Poisson data error "
+        "that MLEM decreases, instead of the L2 residual norm. Pixels with "
+        ":math:`b_i \\le 0` count as :math:`(Ax)_i`; rays with :math:`(Ax)_i = 0` are left out.",
         see_also="ossart",
     ),
 }

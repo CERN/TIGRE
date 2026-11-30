@@ -56,6 +56,12 @@ Your NVIDIA driver is older than the CUDA that TIGRE uses. Update the driver;
 the prebuilt wheels need version 570 or newer on Linux, 572.61 or newer on
 Windows (`nvidia-smi` shows yours).
 
+**MATLAB says a TIGRE mex file is missing or invalid right after compiling
+(Windows).**
+Antivirus software, including Windows Defender, sometimes quarantines newly
+compiled `.mexw64` files. Check its protection history, restore the files in
+`MATLAB/Mex_files/win64`, and allow that folder.
+
 **There are many warnings during compilation.**
 They are expected and do not affect results or speed.
 
@@ -125,6 +131,12 @@ it does not recognise. Check the spelling: for example the step size is
 Yes. TIGRE is released under the permissive
 [BSD 3-clause licence](https://github.com/CERN/TIGRE/blob/master/LICENSE.txt).
 If you publish work that uses it, please [cite TIGRE](../citing.md).
+
+**Can I get help with industrial or confidential data?**
+Yes. If your data or your problem cannot be shared in a public issue or
+discussion (for example industrial parts, or data under a non-disclosure
+agreement), you can contact Ander Biguri, TIGRE's main developer and
+maintainer, directly at [ander.biguri@gmail.com](mailto:ander.biguri@gmail.com).
 
 **How can I contribute?**
 See the [contributing guide](https://github.com/CERN/TIGRE/blob/master/contributing.md).

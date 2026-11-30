@@ -1,6 +1,6 @@
 function [ f,resL2,qualMeasOut] = OS_AwPCSD(proj,geo,angles,maxiter,varargin)
-%OS_AwPCSD solves the reconstruction problem using adaptive-weighted
-%projection-controlled steepest descent method
+%OS_AwPCSD solves the reconstruction problem using PCSD with
+% adaptive-weighted total variation and ordered subsets of projections.
 %
 %   OS_AwPCSD(PROJ,GEO,ALPHA,NITER) solves the reconstruction problem using
 %   the projection data PROJ taken over ALPHA angles, corresponding to the
@@ -27,7 +27,7 @@ function [ f,resL2,qualMeasOut] = OS_AwPCSD(proj,geo,angles,maxiter,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 %   'delta'        Defines Parameter to control the amount of smoothing
@@ -54,6 +54,15 @@ function [ f,resL2,qualMeasOut] = OS_AwPCSD(proj,geo,angles,maxiter,varargin)
 %  'groundTruth'  an image as ground truth, to be used if quality measures
 %                 are requested, to plot their change w.r.t. this known
 %                 data.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after each iteration.
+%                                When it is asked for, the algorithm stops
+%                                early if it grows.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -139,7 +148,7 @@ DSD=geo.DSD;
 DSO=geo.DSO;
 while ~stop_criteria %POCS
     % If quality is going to be measured, then we need to save previous image
-    if measurequality && ~strcmp(QualMeasOpts,'error_norm')
+    if measurequality && ~any(strcmp(QualMeasOpts,'error_norm'))
         res_prev = f; % only store if necessary
     end
     if (iter==0 && verbose==1);tic;end
@@ -363,7 +372,7 @@ for ii=1:length(opts)
             %  =========================================================================
         case 'maxl2err'
             if default
-                epsilon=im3Dnorm(FDK(proj,geo,angles),'L2')*0.2; %heuristic
+                epsilon=im3Dnorm(Ax(FDK(proj,geo,angles),geo,angles)-proj,'L2')*0.2; %heuristic: 20% of the data error of FDK
             else
                 epsilon=val;
             end

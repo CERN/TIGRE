@@ -284,23 +284,13 @@ html {
   text-decoration: underline;
 }
 .tigre-why p:first-child { color: var(--pst-color-text-base); }
-
-/* Get started: the only cards on the page, because they are actions. */
-.tigre-start .sd-card {
-  border: 1px solid var(--pst-color-border);
-  border-top: 3px solid var(--pst-color-accent);
-  border-radius: 0.4rem;
-  box-shadow: none;
+/* Get started: the same layout, but these are actions, so the headings look
+   like the links they are. */
+.tigre-start p strong a {
+  color: var(--pst-color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
-.tigre-start .sd-card:hover,
-.tigre-start .sd-card:focus-within {
-  border-color: var(--pst-color-accent);
-}
-.tigre-start .sd-card-title {
-  font-stretch: 112%;
-  font-size: 1.1rem;
-}
-.tigre-start .sd-card-text { color: var(--pst-color-text-muted); }
 
 /* The landing page gets a wider column than the docs pages. */
 .bd-main .bd-content .bd-article-container:has(.tigre-band) {
@@ -314,10 +304,6 @@ html[data-theme="dark"] .tigre-band img.tigre-hero-logo,
 /* The theme dims images in dark mode; these are the same in both modes. */
 html[data-theme="dark"] .tigre-band img {
   filter: none !important;
-}
-.tigre-start .sd-card.sd-shadow-sm,
-.tigre-start .sd-card {
-  box-shadow: none !important;
 }
 
 @media (max-width: 600px) {
@@ -352,6 +338,16 @@ html[data-theme="dark"] .tigre-band img {
   outline: 2px solid #FFFFFF;
   outline-offset: 2px;
 }
+/* Phones: four tabs do not fit on one line, so two rows of two. */
+@media (max-width: 480px) {
+  .tigre-compare-tabs {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    justify-items: start;
+    column-gap: 0.5rem;
+  }
+}
 .tigre-compare-caption { font-size: 0.85rem; color: #BDBDBD; margin-bottom: 0; }
 .tigre-compare-caption a { color: #FF9A33; }
 .tigre-compare-hint { margin-top: 0.35rem !important; padding: 0 !important; }
@@ -365,8 +361,7 @@ html[data-theme="dark"] .tigre-band img {
 
 /* Home page grids line up with the headings above them (sphinx-design pads
    its containers by half a gutter). */
-.sd-container-fluid.tigre-why,
-.sd-container-fluid.tigre-start {
+.sd-container-fluid.tigre-why {
   padding-left: 0;
   padding-right: 0;
 }
@@ -387,3 +382,12 @@ html[data-theme="dark"] .tigre-band img {
   color: var(--pst-color-text-base);
   text-decoration: none;
 }
+
+/* The MATLAB/Python axis table on the geometry page: keep each index
+   expression on one line. */
+table.tigre-axes td code { white-space: nowrap; }
+
+/* API reference: the family labels above the summary tables, and the MATLAB
+   summary tables without a header row, like the Python autosummary ones. */
+.bd-content p.rubric { border-bottom: none; margin-bottom: 0.25rem; }
+table.tigre-summary thead { display: none; }

@@ -1,6 +1,6 @@
-function [ f,qualMeasOut ] = PICCS(proj,geo,angles,maxiter,prior,varargin)
-%PICCS Solves the PICCS total variation constrained image in 3D
-% tomography.
+function [f,resL2,qualMeasOut] = PICCS(proj,geo,angles,maxiter,prior,varargin)
+%PICCS solves the reconstruction problem using prior image constrained
+% compressed sensing (PICCS), with total variation and a prior image.
 %
 %   PICCS(PROJ,GEO,ALPHA,NITER) solves the reconstruction problem
 %   using the projection data PROJ taken over ALPHA angles, corresponding
@@ -33,7 +33,7 @@ function [ f,qualMeasOut ] = PICCS(proj,geo,angles,maxiter,prior,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 %
@@ -42,6 +42,15 @@ function [ f,qualMeasOut ] = PICCS(proj,geo,angles,maxiter,prior,varargin)
 %                  'random'  : orders them randomply
 %                  'angularDistance': chooses the next subset with the
 %                                     biggest angular distance with the ones used.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after the data step of
+%                                each iteration: the value the algorithm
+%                                compares with 'maxL2err'.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -70,9 +79,12 @@ measurequality=~isempty(QualMeasOpts);
 angles_reorder=cell2mat(alphablocks);
 index_angles=cell2mat(orig_index);
 
-if measurequality
-    qualMeasOut=zeros(length(QualMeasOpts),maxiter);
+if nargout<3 && measurequality
+    warning("Image metrics requested but none caught as output. Call the algorithm with 3 outputs to store them")
+    measurequality=false;
 end
+qualMeasOut=zeros(length(QualMeasOpts),maxiter);
+resL2=zeros(1,maxiter);
 
 % does detector rotation exists?
 if ~isfield(geo,'rotDetector')
@@ -146,6 +158,7 @@ while ~stop_criteria %POCS
     end
     % compute L2 error of actual image. Ax-b
     dd=im3Dnorm(Ax(f,geo,angles,'gpuids',gpuids)-proj,'L2');
+    resL2(iter)=dd;
     % compute change in the image after last SART iteration
     dp_vec=(f-f0);
     dp=im3Dnorm(dp_vec,'L2');
@@ -326,7 +339,7 @@ for ii=1:length(opts)
         %  =========================================================================
         case 'maxl2err'
             if default
-                epsilon=im3Dnorm(FDK(proj,geo,angles),'L2')*0.2; %heuristic
+                epsilon=im3Dnorm(Ax(FDK(proj,geo,angles),geo,angles)-proj,'L2')*0.2; %heuristic: 20% of the data error of FDK
             else
                 epsilon=val;
             end

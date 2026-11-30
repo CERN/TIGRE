@@ -1,8 +1,6 @@
-function [f,qualMeasOut]= OS_AwASD_POCS(proj,geo,angles,maxiter,varargin)
-%OS_AwASD_POCS Solves the 3D tomography problem using the adaptive-weighted
-%OS_ASD_POCS algorithm which extends from the method OS_ASD_POCS available in the
-%TIGRE toolbox by adding weight equation to better preserve the edge of the
-%reconstructed image
+function [f,resL2,qualMeasOut]= OS_AwASD_POCS(proj,geo,angles,maxiter,varargin)
+%OS_AwASD_POCS solves the reconstruction problem using ASD-POCS with
+% adaptive-weighted total variation and ordered subsets of projections.
 %
 %   OS_AwASD_POCS(PROJ,GEO,ALPHA,NITER) added adaptive-weighted solves the reconstruction problem
 %   using the projection data PROJ taken over ALPHA angles, corresponding
@@ -35,7 +33,7 @@ function [f,qualMeasOut]= OS_AwASD_POCS(proj,geo,angles,maxiter,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 %   'delta'        Defines Parameter to control the amount of smoothing
@@ -62,6 +60,15 @@ function [f,qualMeasOut]= OS_AwASD_POCS(proj,geo,angles,maxiter,varargin)
 %  'groundTruth'  an image as ground truth, to be used if quality measures
 %                 are requested, to plot their change w.r.t. this known
 %                 data.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after the data step of
+%                                each iteration: the value the algorithm
+%                                compares with 'maxL2err'.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -86,11 +93,12 @@ if ~any(isnan(gt(:)))
     res_prev=gt;
     clear gt
 end
-if nargout<2 && measurequality
+if nargout<3 && measurequality
     warning("Image metrics requested but none catched as output. Call the algorithm with 3 outputs to store them")
     measurequality=false;
 end
 qualMeasOut=zeros(length(QualMeasOpts),maxiter);
+resL2=zeros(1,maxiter);
 
 [alphablocks,orig_index]=order_subsets(angles,blocksize,OrderStrategy);
 % does detector rotation exists?
@@ -138,7 +146,7 @@ DSO=geo.DSO;
 
 while ~stop_criteria %POCS
     % If quality is going to be measured, then we need to save previous image
-    if measurequality && ~strcmp(QualMeasOpts,'error_norm')
+    if measurequality && ~any(strcmp(QualMeasOpts,'error_norm'))
         res_prev = f; % only store if necessary
     end
     f0=f;
@@ -178,6 +186,7 @@ while ~stop_criteria %POCS
     
     % compute L2 error of actual image. Ax-b
     dd=im3Dnorm(Ax(f,geo,angles,'gpuids',gpuids)-proj,'L2');
+    resL2(iter)=dd;
     % compute change in the image after last SART iteration
     dp_vec=(f-f0);
     dp=im3Dnorm(dp_vec,'L2');
@@ -360,7 +369,7 @@ for ii=1:length(opts)
             %  =========================================================================
         case 'maxl2err'
             if default
-                epsilon=im3Dnorm(FDK(proj,geo,angles),'L2')*0.2; %heuristic
+                epsilon=im3Dnorm(Ax(FDK(proj,geo,angles),geo,angles)-proj,'L2')*0.2; %heuristic: 20% of the data error of FDK
             else
                 epsilon=val;
             end

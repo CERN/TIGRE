@@ -41,7 +41,7 @@ data = pCTdata();
 
 %% Binning the data into an optimized pRad
 % Finally, the single proton data are binned into an optimized pRad.
-proj = pCTCubicSpline_mex(data.posIn, data.posOut, data.dirIn, ...
+proj = pCTCubicSpline(data.posIn, data.posOut, data.dirIn, ...
     data.dirOut, data.Wepl, eIn, geo);
 % We are only creating one test pRad here. Creating pRads at multiple 
 % rotation angles would allow to use the collection as input for TIGRE's 

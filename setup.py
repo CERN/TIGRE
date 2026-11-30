@@ -621,10 +621,93 @@ RandomNumberGenerator_ext = Extension(
     include_dirs=[NUMPY_INCLUDE, CUDA["include"], "Common/CUDA/"],
 )
 
+# Plugins: optional parts of TIGRE (Python/tigre/plugins), not built by default.
+# TIGRE_PLUGINS=pct (a comma-separated list) or TIGRE_PLUGINS=all builds them,
+# like Compile pCT / Compile all in MATLAB.
+PLUGINS = ("pct",)
+
+
+def selected_plugins():
+    requested = [p.strip().lower() for p in os.environ.get("TIGRE_PLUGINS", "").split(",") if p.strip()]
+    if "all" in requested:
+        return list(PLUGINS)
+    unknown = [p for p in requested if p not in PLUGINS]
+    if unknown:
+        raise RuntimeError(
+            "TIGRE_PLUGINS: unknown plugin(s) " + ", ".join(unknown) + ". Known: " + ", ".join(PLUGINS) + ", or all."
+        )
+    return [p for p in PLUGINS if p in requested]
+
+
+def pct_intercepts():
+    """Intercept vector lengths for the proton CT plugin, as in MATLAB Compile('pCT', ...).
+
+    Defaults (10, 220, 100) suit 0.25 mm pixels. TIGRE_PCT_PIXEL=0.5 scales the first two for
+    another pixel size in mm; TIGRE_PCT_INTERCEPTS=10,220,100 sets all three.
+    """
+    sizes = [10, 220, 100]
+    pixel = os.environ.get("TIGRE_PCT_PIXEL", "").strip()
+    if pixel:
+        try:
+            scale = float(pixel) / 0.25
+            if not scale > 0:
+                raise ValueError
+        except ValueError:
+            raise RuntimeError("TIGRE_PCT_PIXEL must be a positive pixel size in mm, e.g. 0.5") from None
+        # Rounded half up, like MATLAB's round (Python's round() rounds half to even).
+        sizes[0] = max(1, int(10 / scale + 0.5))
+        sizes[1] = max(1, int(220 / scale + 0.5))
+    intercepts = os.environ.get("TIGRE_PCT_INTERCEPTS", "").strip()
+    if intercepts:
+        try:
+            values = [int(v) for v in intercepts.split(",")]
+        except ValueError:
+            values = []
+        if len(values) != 3 or min(values) < 1:
+            raise RuntimeError("TIGRE_PCT_INTERCEPTS must be 3 positive integers, e.g. 10,220,100")
+        sizes = values
+    return sizes
+
+
+plugin_exts = []
+for plugin in selected_plugins():
+    if plugin == "pct":
+        if BACKEND != "cuda":
+            print("TIGRE: the proton CT plugin is CUDA only; not building it for the " + BACKEND + " backend.")
+            continue
+        sizes = pct_intercepts()
+        print("TIGRE: building the proton CT plugin (intercept vectors: %d in, %d in hull, %d out)." % tuple(sizes))
+        plugin_exts.append(
+            Extension(
+                "tigre.plugins.pct._pct",
+                sources=[
+                    "Common/CUDA/TIGRE_common.cpp",
+                    "Common/CUDA/plugins/pCT/improvedForwardProjections.cu",
+                    "Common/CUDA/plugins/pCT/improvedForwardProjections_cone.cu",
+                    "Python/tigre/plugins/pct/_pct.pyx",
+                ],
+                define_macros=define_macros
+                + [("vecSizeIn", str(sizes[0])), ("vecSizeCS", str(sizes[1])), ("vecSizeOut", str(sizes[2]))],
+                library_dirs=[CUDA["lib64"]],
+                libraries=["cudart"],
+                language="c++",
+                runtime_library_dirs=[CUDA["lib64"]] if not IS_WINDOWS else None,
+                include_dirs=[NUMPY_INCLUDE, CUDA["include"], "Common/CUDA/", "Common/CUDA/plugins/pCT/"],
+            )
+        )
+
+# Dual-energy plugin data: the single copy is in Common/data (MATLAB reads it there); copy it into
+# the package so it is installed. The copies are git-ignored. From an sdist, Common/data is there too.
+DUAL_ENERGY_DATA = ("dual_energy_calibrations.json", "NIST_material_attenuation.json")
+os.makedirs(pjoin("Python", "tigre", "plugins", "dual_energy", "data"), exist_ok=True)
+for name in DUAL_ENERGY_DATA:
+    shutil.copyfile(pjoin("Common", "data", name), pjoin("Python", "tigre", "plugins", "dual_energy", "data", name))
+
 setup(
     # Packages and package data are listed in pyproject.toml.
     include_package_data=True,
-    ext_modules=[minPICCS_ext, Ax_ext, Atb_ext, tv_proximal_ext, minTV_ext, AwminTV_ext, gpuUtils_ext, RandomNumberGenerator_ext],
+    ext_modules=[minPICCS_ext, Ax_ext, Atb_ext, tv_proximal_ext, minTV_ext, AwminTV_ext, gpuUtils_ext, RandomNumberGenerator_ext]
+    + plugin_exts,
     cmdclass={"build_ext": BuildExtension},
     # since the package has c code, the egg cannot be zipped
     zip_safe=False,

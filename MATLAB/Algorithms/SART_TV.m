@@ -1,6 +1,6 @@
 function [res,resL2,qualMeasOut]=SART_TV(proj,geo,angles,niter,varargin)
-% SART_TV solves Cone Beam CT image reconstruction using Oriented Subsets
-%              Simultaneous Algebraic Reconstruction Technique algorithm
+% SART_TV solves Cone Beam CT image reconstruction using SART with a total
+% variation denoising step after every iteration.
 %
 %   SART_TV(PROJ,GEO,ALPHA,NITER) solves the reconstruction problem
 %   using the projection data PROJ taken over ALPHA angles, corresponding
@@ -128,7 +128,7 @@ for ii=1:niter
     if (ii==1 && verbose==1);tic;end
     % If quality is going to be measured, then we need to save previous image
     % THIS TAKES MEMORY!
-    if measurequality && ~strcmp(QualMeasOpts,'error_norm')
+    if measurequality && ~any(strcmp(QualMeasOpts,'error_norm'))
         res_prev = res; % only store if necessary
     end
     

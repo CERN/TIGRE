@@ -82,6 +82,31 @@ jobs:
           name: cibw-sdist
           path: dist/*.tar.gz
 
+  # Plugins (Python/tigre/plugins, MATLAB/Plugins) are not in the wheels and
+  # not built on pull requests, because building takes long. This checks at
+  # each release that every compiled plugin still builds and imports. It does
+  # not block the release: a broken plugin shows here as a failed job.
+  plugins:
+    name: Build and import the plugins
+    needs: check_version
+    runs-on: ubuntu-latest
+    container: nvidia/cuda:12.8.1-devel-ubuntu24.04
+    env:
+      TIGRE_PLUGINS: all
+      # No GPU here, so compile for one architecture only (much faster).
+      TIGRE_CUDA_ARCH: "75"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: 0.13.10
+      - name: Build and install TIGRE with every plugin
+        run: |
+          uv venv --python 3.14
+          uv pip install --python .venv/bin/python .
+      - name: Import the plugins
+        run: .venv/bin/python -c "import tigre.plugins.pct as pct; print('proton CT plugin built, intercepts', pct.INTERCEPTS)"
+
   # TIGRE is not published to PyPI: the `tigre` name there belongs to an
   # unrelated project. Wheels and the sdist are attached to the GitHub Release.
   github_release:

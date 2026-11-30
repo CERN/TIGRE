@@ -59,6 +59,8 @@ include = ["tigre*"]
 [tool.setuptools.package-data]
 "tigre" = ["data/*.mat"]
 "tigre.utilities.cuda_interface" = ["*.pyx", "*.pxd", "*.pxi", "*.cpp"]
+"tigre.plugins.pct" = ["*.pyx"]
+"tigre.plugins.dual_energy" = ["data/*.json"]
 
 [tool.cibuildwheel]
 build-frontend = "build[uv]"

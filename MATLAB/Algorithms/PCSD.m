@@ -1,5 +1,6 @@
-function [ f,qualMeasOut] = PCSD(proj,geo,angles,maxiter,varargin)
-%PCSD solves the reconstruction problem using projection-controlled steepest descent method
+function [f,resL2,qualMeasOut] = PCSD(proj,geo,angles,maxiter,varargin)
+%PCSD solves the reconstruction problem using projection-controlled
+% steepest descent (PCSD).
 %
 %   PCSD(PROJ,GEO,ALPHA,NITER) solves the reconstruction problem using
 %   the projection data PROJ taken over ALPHA angles, corresponding to the
@@ -25,7 +26,7 @@ function [ f,qualMeasOut] = PCSD(proj,geo,angles,maxiter,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 % 'redundancy_weighting': true or false. Default is true. Applies data
@@ -34,6 +35,15 @@ function [ f,qualMeasOut] = PCSD(proj,geo,angles,maxiter,varargin)
 %  'groundTruth'  an image as ground truth, to be used if quality measures
 %                 are requested, to plot their change w.r.t. this known
 %                 data.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after each iteration.
+%                                When it is asked for, the algorithm stops
+%                                early if it grows.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -55,5 +65,5 @@ function [ f,qualMeasOut] = PCSD(proj,geo,angles,maxiter,varargin)
     if nargin < 4
         error('TIGRE:PCSD:InvalidInput','Not enough inputs')
     end
-    [ f,qualMeasOut] = OS_PCSD(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
+    [f,resL2,qualMeasOut] = OS_PCSD(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
 end
