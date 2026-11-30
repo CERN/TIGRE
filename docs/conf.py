@@ -2,14 +2,20 @@
 
 import datetime
 import os
+import importlib.util
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "_ext"))
-# the tigre package, for the API reference (its CUDA modules are mocked below)
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "Python"))
+# The tigre package, for the API reference. Where TIGRE is not installed (the
+# docs CI), use the source tree; its CUDA modules are mocked below. Where it is
+# installed (rendering the demos, docs/tools/build_demos.py), use the installed
+# one: the compiled modules live inside the package, so the source tree would
+# hide them and every demo would fail to import tigre.
+if importlib.util.find_spec("tigre") is None:
+    sys.path.insert(0, str(ROOT / "Python"))
 
 # -- Project information -----------------------------------------------------
 
