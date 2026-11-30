@@ -83,7 +83,8 @@ thank you.
   the versions of TIGRE, Python or MATLAB, the OS and the GPUs, for bug reports.
 - Python build: `TIGRE_BACKEND=hip` builds for AMD GPUs with ROCm. `ROCM_PATH` locates ROCm and
   `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
-  `sycl` and `metal` are still pending (#747).
+  `sycl` and `metal` are still pending (#747). Needs an AMD GPU with texture hardware: Instinct MI300 and
+  MI350 are not supported yet (#1000).
 - Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
   NVIDIA driver, not the CUDA toolkit.
 - Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option

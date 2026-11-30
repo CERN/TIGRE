@@ -10,27 +10,21 @@
  * software lerp where it is not. On NVIDIA the header is a thin passthrough to
  * the CUDA runtime, so the CUDA build is unchanged.
  *
- * fp32 element-read (cudaReadModeElementType) hardware linear filtering is not
- * available on every ROCm / hardware combination: some reject creation of a
- * cudaFilterModeLinear texture, others accept it but silently point-sample.
- * tigre_hw_linear_supported() (in gpuUtils.cu) decides at runtime with a
- * verified self-test -- it creates tiny Linear ramp textures (a 3D one and a
- * layered 2D one) and confirms a known sample of each actually interpolates --
- * caches the verdict per device. On CUDA it returns
- * true without testing.
- *
- * The backprojection kernels and the interpolated forward projector pick their
- * texture filterMode from that verdict (Linear when supported, else Point), and
- * tex3D_TIGRE (3D arrays) and tex2DLayered_TIGRE (layered 2D arrays, bilinear
- * within a layer) mirror it through the per-TU device flag tigre_hw_linear_filter:
- * when supported each forwards to the hardware fetch (tex3D<float> or
- * tex2DLayered<float>); otherwise it point-samples the 8 (3D) or 4 (within the
- * layer) neighbours through the point-filtered texture (border addressing
- * returns 0 outside the array, matching cudaAddressModeBorder) and lerps with
- * CUDA's unnormalized -0.5 texel-center convention. The texture's creation mode
- * and the sampling path are both driven from the single cached verdict so they
- * never disagree. tigre_sync_hw_linear() copies the verdict into this TU's
- * device flag and must be called once after the texture is created.
+ * fp32 element-read (cudaReadModeElementType) hardware linear filtering of 3D
+ * and layered 2D textures is not available on every AMD GPU. The HIP runtime
+ * refuses a cudaFilterModeLinear texture on such an array on gfx90a (Instinct
+ * MI200) and on no other architecture that has textures, so the choice is made
+ * at compile time: TIGRE_HIP_HW_LINEAR is 0 in the device code compiled for
+ * gfx90a and 1 otherwise, and tigre_hw_linear_supported() (gpuUtils.cu) gives
+ * the host the same answer from the device's gcnArchName. The backprojection
+ * kernels and the interpolated forward projector create their textures Linear
+ * when it is true, else Point, and tex3D_TIGRE (3D arrays) and
+ * tex2DLayered_TIGRE (layered 2D arrays, bilinear within a layer) either
+ * forward to the hardware fetch or point-sample the 8 (3D) or 4 (within the
+ * layer) neighbours and interpolate in software (border addressing returns 0
+ * outside the array, matching cudaAddressModeBorder), with CUDA's unnormalized
+ * -0.5 texel-centre convention. gfx942/gfx950 (MI300/MI350) have no texture
+ * hardware at all; setup.py refuses to build for them (see issue #1000).
  *
  * CODE by       Jeff Daily <jeff.daily@amd.com>
  * ---------------------------------------------------------------------------
@@ -205,52 +199,25 @@ static inline hipError_t cudaMalloc3DArray(hipArray_t* array, const hipChannelFo
 #define curand_poisson                  hiprand_poisson
 
 /*
- * Runtime verdict for fp32 hardware linear texture filtering on the current device (defined in
- * gpuUtils.cu). Cached per device.
+ * Whether the current device does hardware linear filtering of the textures
+ * TIGRE uses (false on gfx90a). Defined in gpuUtils.cu.
  */
 bool tigre_hw_linear_supported();
 
-/*
- * Per-TU device flag mirroring the verdict, and the host helper that loads it.
- * Both are header-local (static), so each translation unit binds to its own
- * copy and no -fgpu-rdc is required: tex3D_TIGRE reads the flag in the same TU
- * whose host code called tigre_sync_hw_linear() after creating the texture.
- * Only emitted when a .cu is compiled by hipcc; plain-C++ TUs that include this
- * shim (e.g. GpuIds.cpp) never touch the texture path.
- */
-#if defined(__HIPCC__)
-static __constant__ int tigre_hw_linear_filter = 0;
-
-/*
- * These are host helpers (called only from host code), but they must stay
- * declared in the device-compilation pass too: HIP single-source parses the
- * whole TU in both passes, so a host call site has to resolve the name even
- * though the host body is codegen'd only in the host pass.
- *
- * tex3D_TIGRE forwards to a single hardware tex3D<float> fetch when the flag is
- * set, and does the software 8-tap lerp when it is clear. So the flag is set
- * (1) for a Linear texture (hardware trilinear) AND for a deliberately Point
- * texture that the caller wants point-sampled as-is (matching CUDA, whose
- * tex3D_TIGRE is always the hardware fetch); it is cleared (0) only for the
- * Point fallback texture that needs software trilinear.
- */
-__host__ static inline void tigre_set_hw_linear(int v) {
-    hipMemcpyToSymbol(HIP_SYMBOL(tigre_hw_linear_filter), &v, sizeof(int));
-}
-__host__ static inline void tigre_sync_hw_linear() {
-    tigre_set_hw_linear(tigre_hw_linear_supported() ? 1 : 0);
-}
-#endif /* __HIPCC__ */
+/* Device-code counterpart, fixed per architecture at compile time. */
+#if defined(__gfx90a__)
+#define TIGRE_HIP_HW_LINEAR 0
+#else
+#define TIGRE_HIP_HW_LINEAR 1
+#endif
 
 #else /* CUDA */
 
 #include <cuda_runtime_api.h>
 #include <cuda.h>
 
-/* On CUDA hardware linear filtering is always used; no self-test, no flag. */
+/* On CUDA hardware linear filtering is always used. */
 static inline bool tigre_hw_linear_supported() { return true; }
-static inline void tigre_sync_hw_linear() {}
-static inline void tigre_set_hw_linear(int) {}
 
 #endif /* USE_HIP */
 
@@ -258,10 +225,9 @@ static inline void tigre_set_hw_linear(int) {}
  * tex3D_TIGRE: replacement for the interpolated tex3D<float> reads.
  *
  * CUDA: forward to the hardware trilinear filter (the texture is created
- * cudaFilterModeLinear). HIP: when tigre_hw_linear_filter is set (the runtime
- * self-test confirmed hardware linear works and the texture was created
- * cudaFilterModeLinear) forward to the hardware fetch as well; otherwise the
- * texture is cudaFilterModePoint and we trilinearly interpolate in software.
+ * cudaFilterModeLinear). HIP: the same where TIGRE_HIP_HW_LINEAR is 1; on
+ * gfx90a the texture is cudaFilterModePoint and we trilinearly interpolate in
+ * software.
  * CUDA's unnormalized texture
  * coordinate c samples between texels floor(c-0.5) and floor(c-0.5)+1 with
  * weight frac(c-0.5); a point sample of texel i is read at coordinate i+0.5.
@@ -272,8 +238,9 @@ static inline void tigre_set_hw_linear(int) {}
 __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, float y, float z)
 {
 #if defined(USE_HIP)
-    if (tigre_hw_linear_filter)
-        return tex3D<float>(tex, x, y, z);
+#if TIGRE_HIP_HW_LINEAR
+    return tex3D<float>(tex, x, y, z);
+#else
 
     const float xb = x - 0.5f, yb = y - 0.5f, zb = z - 0.5f;
     const float fx = floorf(xb), fy = floorf(yb), fz = floorf(zb);
@@ -297,6 +264,7 @@ __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, f
     const float c1 = c01 * (1.0f - dy) + c11 * dy;
 
     return c0 * (1.0f - dz) + c1 * dz;
+#endif
 #else
     return tex3D<float>(tex, x, y, z);
 #endif
@@ -310,8 +278,9 @@ __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, f
 __device__ __forceinline__ float tex2DLayered_TIGRE(cudaTextureObject_t tex, float x, float y, int layer)
 {
 #if defined(USE_HIP)
-    if (tigre_hw_linear_filter)
-        return tex2DLayered<float>(tex, x, y, layer);
+#if TIGRE_HIP_HW_LINEAR
+    return tex2DLayered<float>(tex, x, y, layer);
+#else
 
     const float xb = x - 0.5f, yb = y - 0.5f;
     const float fx = floorf(xb), fy = floorf(yb);
@@ -326,6 +295,7 @@ __device__ __forceinline__ float tex2DLayered_TIGRE(cudaTextureObject_t tex, flo
     const float c1 = c01 * (1.0f - dx) + c11 * dx;
 
     return c0 * (1.0f - dy) + c1 * dy;
+#endif
 #else
     return tex2DLayered<float>(tex, x, y, layer);
 #endif

@@ -706,10 +706,6 @@ void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry ge
         if (texImage[dev]) cudaDestroyTextureObject(texImage[dev]);
         cudaCreateTextureObject(&texImage[dev], &texRes, &texDescr, NULL);
         cudaCheckErrors("Texture object creation fail");
-        // tex3D_TIGRE follows this verdict: hardware fetch when supported, else
-        // software trilinear. The accuracy>1 kernel path samples through the raw
-        // tex3D<float> (point) above and never consults the flag.
-        tigre_sync_hw_linear();
     }
 }
 

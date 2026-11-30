@@ -580,6 +580,5 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         if (texImage[0]) cudaDestroyTextureObject(texImage[0]);
         cudaCreateTextureObject(&texImage[0], &texRes, &texDescr, NULL);
         cudaCheckErrors("Texture object creation fail");
-        tigre_sync_hw_linear();
     
 }

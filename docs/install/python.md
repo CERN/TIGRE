@@ -166,7 +166,14 @@ The `hip` backend builds TIGRE for Python on AMD GPUs (the MATLAB build is
 CUDA only). There are no prebuilt AMD wheels yet: build from source as below.
 It compiles the same `.cu` sources with `hipcc` from
 [ROCm](https://rocm.docs.amd.com/) and links the HIP runtime (`amdhip64`)
-instead of `cudart`. You need ROCm 7.2 or newer and a supported AMD GPU.
+instead of `cudart`. You need ROCm 7.2 or newer and an AMD GPU with texture
+hardware: Radeon RX 6000, 7000 and 9000 (and their PRO versions), Ryzen AI, and
+Instinct MI100 and MI200. Instinct MI300 and MI350 have no texture hardware and
+are not supported yet
+([#1000](https://github.com/CERN/TIGRE/issues/1000)). On Instinct MI200 the
+interpolated projector and the backprojectors interpolate in software, because
+the GPU cannot do it in hardware for 3D textures: results match to within
+float rounding, but are slower.
 
 ```sh
 export TIGRE_BACKEND=hip

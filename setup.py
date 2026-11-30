@@ -214,6 +214,11 @@ def _is_cuda_file(path):
     return os.path.splitext(path)[1] in [".cu", ".cuh"]
 
 
+# AMD architectures without texture/image hardware (comgr ISA metadata ImageSupport=0): TIGRE's projectors cannot
+# run on them.
+HIP_ARCHS_WITHOUT_TEXTURES = {"gfx942", "gfx950", "gfx9-4-generic", "gfx1250", "gfx1251"}
+
+
 def detect_amd_gpus(rocm_home):
     """Return the architectures (gfx...) of the AMD GPUs in this machine, or [] if none are found."""
     # rocm_agent_enumerator lists every agent, gfx000 being the CPU; amdgpu-arch lists only GPUs.
@@ -262,6 +267,13 @@ def locate_rocm():
             )
         hip_arch = ",".join(found)
         arch_source = "found in this machine; set HIP_ARCH to choose others"
+    no_textures = [a for a in hip_arch.split(",") if a.split(":")[0].strip() in HIP_ARCHS_WITHOUT_TEXTURES]
+    if no_textures:
+        raise EnvironmentError(
+            "TIGRE cannot be built for " + ", ".join(no_textures) + ": these AMD GPUs (Instinct MI300 and MI350 "
+            "among them) have no texture hardware, which every TIGRE projector uses (see "
+            "https://github.com/CERN/TIGRE/issues/1000). Set HIP_ARCH to other architectures to build for those."
+        )
     include = pjoin(rocm_home, "include")
     lib = pjoin(rocm_home, "lib")
     if not os.path.isdir(pjoin(include, "hip")):

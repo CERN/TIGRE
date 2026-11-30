@@ -662,7 +662,6 @@ void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geomet
         // kernels that used it have finished.
         if (texImage[dev]) cudaDestroyTextureObject(texImage[dev]);
         cudaCreateTextureObject(&texImage[dev], &texRes, &texDescr, NULL);
-        tigre_sync_hw_linear();
     }
     cudaCheckErrors("Texture object creation fail");
 }

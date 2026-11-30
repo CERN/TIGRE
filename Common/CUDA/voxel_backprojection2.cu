@@ -729,7 +729,6 @@ void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cud
         // that used it have finished: its array has just been overwritten above.
         if (texImage[dev]) cudaDestroyTextureObject(texImage[dev]);
         cudaCreateTextureObject(&texImage[dev], &texRes, &texDescr, NULL);
-        tigre_sync_hw_linear();
     }
 }
 //______________________________________________________________________________
