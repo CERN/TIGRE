@@ -388,7 +388,7 @@ void mexFunction(int  nlhs , mxArray *plhs[],
             voxel_backprojection(projections,geo,result,angles,nangles, gpuids, gpuData);
         }
     }else{
-        voxel_backprojection_parallel(projections,geo,result,angles,nangles, gpuids, gpuData);
+        voxel_backprojection_parallel(projections,geo,result,angles,nangles, gpuids, gpuData, pseudo_matched);
     }
 #ifdef TIGRE_GPUARRAY
     if (gpuData) {

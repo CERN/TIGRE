@@ -205,7 +205,13 @@ __global__ void kernelPixelBackprojection_parallel(const Geometry geo, float* im
 //      Description:    Main host function for FDK backprojection (invokes the kernel)
 //______________________________________________________________________________
 
-int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas, int nalpha, const GpuIds& gpuids, bool gpuData)
+// Multiplies the n values of image by constant (the "matched" scaling).
+static __global__ void scaleImageParallel(float* image, size_t n, float constant){
+    for (size_t idx = threadIdx.x + (size_t)blockIdx.x * blockDim.x; idx < n; idx += (size_t)gridDim.x * blockDim.x)
+        image[idx] *= constant;
+}
+
+int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas, int nalpha, const GpuIds& gpuids, bool gpuData, bool matched)
 {
     // The image is split in z between the GPUs (and, if a GPU cannot hold its part, in more pieces, done one after
     // the other). Each GPU backprojects all the projections into its piece, PROJ_PER_KERNEL projections at a time
@@ -412,11 +418,14 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
             }
             cudaCheckErrors("Kernel fail");
         }
-        // Copy the pieces out.
+        // Copy the pieces out ("matched": scaled first, on the kernels' stream, as voxel_backprojection2 does).
+        const float matchedScale=(float)((double)geo.dVoxelX*geo.dVoxelY*geo.dVoxelZ/((double)geo.dDetecU*geo.dDetecV));
         for (dev = 0; dev < deviceCount; dev++){
             const unsigned int p=sp*deviceCount+dev;
             if (geoArray[p].nVoxelZ<=0) continue;
             cudaSetDevice(devIds[dev]);
+            if (matched)
+                scaleImageParallel<<<60,MAXTREADS,0,stream[dev*2]>>>(dimage[dev], mem_slice/sizeof(float)*(size_t)geoArray[p].nVoxelZ, matchedScale);
             if (!directOut)
                 cudaMemcpyAsync(&result[mem_slice/sizeof(float)*(size_t)p*(size_t)geoArray[0].nVoxelZ], dimage[dev], mem_slice*(size_t)geoArray[p].nVoxelZ, kindOut, stream[dev*2]);
         }
