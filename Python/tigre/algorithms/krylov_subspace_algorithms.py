@@ -1064,7 +1064,8 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
                 v = v.ravel() - self.__T__[i,j]*self.__V__[j]
             v=np.reshape(v,self.res.shape)
             self.__T__[i,i] = l2norm(v.ravel())
-            v=v/self.__T__[i,i]
+            # T and M are float64 (as MATLAB), which would make v and u float64
+            v=(v/self.__T__[i,i]).astype(np.float32)
 
             z=self.mvT(k_aux,v)
 
@@ -1085,7 +1086,7 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
                 self.__M__[i,j] = inner(self.__U__[j],u)
                 u = u.ravel() - np.dot(self.__M__[i,j],self.__U__[j])
             self.__M__[i,i+1]=l2norm(u.ravel())
-            u=u/self.__M__[i,i+1]
+            u=(u/self.__M__[i,i+1]).astype(np.float32)
             u=np.reshape(u,self.proj.shape)
             self.__U__[i+1]=u.ravel()
 
