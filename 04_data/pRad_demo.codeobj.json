@@ -1,0 +1,74 @@
+{
+ "np.array": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "array"
+  }
+ ],
+ "pCTCubicSpline": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.plugins.pct",
+   "module_short": "tigre.plugins.pct",
+   "name": "pCTCubicSpline"
+  }
+ ],
+ "pathlib.Path": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "pathlib",
+   "module_short": "pathlib",
+   "name": "Path"
+  }
+ ],
+ "plt.colorbar": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "matplotlib.pyplot",
+   "module_short": "matplotlib.pyplot",
+   "name": "colorbar"
+  }
+ ],
+ "plt.imshow": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "matplotlib.pyplot",
+   "module_short": "matplotlib.pyplot",
+   "name": "imshow"
+  }
+ ],
+ "plt.show": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "matplotlib.pyplot",
+   "module_short": "matplotlib.pyplot",
+   "name": "show"
+  }
+ ],
+ "scipy.io.loadmat": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "scipy.io",
+   "module_short": "scipy.io",
+   "name": "loadmat"
+  }
+ ],
+ "types.SimpleNamespace": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "types",
+   "module_short": "types",
+   "name": "SimpleNamespace"
+  }
+ ]
+}
