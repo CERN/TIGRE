@@ -222,7 +222,9 @@ def test_backward_multi_gpu_matches_single_gpu(geo, btype):
 
 def _anisotropic_geometry(mode):
     # One 64x64 slice of 0.5 x 0.5 mm voxels, 1 mm thick, and one row of 96 pixels of 1.5 x 2 mm (u x v).
-    geo = tigre.geometry(mode=mode, nVoxel=np.array([1, 64, 64]))
+    # default=True: without it, mode="cone" gives an empty geometry (ignored for "parallel").
+    geo = tigre.geometry(mode=mode, nVoxel=np.array([1, 64, 64]), default=True)
+    geo.nVoxel = np.array([1, 64, 64])
     geo.DSO, geo.DSD = 200.0, 400.0  # magnification 2 (cone beam)
     geo.dVoxel = np.array([1.0, 0.5, 0.5])
     geo.sVoxel = geo.nVoxel * geo.dVoxel
