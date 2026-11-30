@@ -68,6 +68,7 @@ backprojectors on one and several GPUs. Read the
 <button type="button" role="tab" id="tab-micro" aria-controls="panel-micro" aria-selected="true">Micro-CT</button>
 <button type="button" role="tab" id="tab-synchrotron" aria-controls="panel-synchrotron" aria-selected="false" tabindex="-1">Synchrotron</button>
 <button type="button" role="tab" id="tab-clinical" aria-controls="panel-clinical" aria-selected="false" tabindex="-1">Clinical CBCT</button>
+<button type="button" role="tab" id="tab-neutron" aria-controls="panel-neutron" aria-selected="false" tabindex="-1">Neutron CT</button>
 </div>
 <div class="tigre-compare-panel" role="tabpanel" id="panel-micro" aria-labelledby="tab-micro">
 <div class="tigre-compare-frame" style="--pos: 82%">
@@ -79,7 +80,7 @@ backprojectors on one and several GPUs. Read the
 </div>
 <span class="tigre-compare-name tigre-compare-left" aria-hidden="true">FDK</span>
 <span class="tigre-compare-name tigre-compare-right" aria-hidden="true">CGLS</span>
-<input class="tigre-compare-range" type="range" min="0" max="100" value="82" step="1" aria-label="Move the divider between FDK (left) and CGLS (right)">
+<input class="tigre-compare-range" type="range" min="0" max="100" value="82" data-narrow-value="70" step="1" aria-label="Move the divider between FDK (left) and CGLS (right)">
 <span class="tigre-compare-handle" aria-hidden="true"></span>
 </div>
 <p class="tigre-compare-caption">A coffee bean: 3340 × 3340 × 900 voxels from 2134 projections, larger than GPU memory. FDK against 15 iterations of CGLS. The box at the top right magnifies the marked area, and grows while you drag.</p>
@@ -106,7 +107,18 @@ backprojectors on one and several GPUs. Read the
 </div>
 <p class="tigre-compare-caption">Low-dose cone-beam CT of a lung cancer patient for image-guided radiotherapy. FDK against AwPCSD, an edge-preserving iterative method. From <a href="https://doi.org/10.1088/1361-6560/aa7675">Biguri et al. (2017)</a>, Physics in Medicine &amp; Biology.</p>
 </div>
-<figcaption class="tigre-compare-hint">Each method is named on its side of the orange divider. Drag it, or use the arrow keys, to compare.</figcaption>
+<div class="tigre-compare-panel" role="tabpanel" id="panel-neutron" aria-labelledby="tab-neutron" hidden>
+<div class="tigre-compare-frame" style="--pos: 50%; aspect-ratio: 740 / 748">
+<img class="dark-light" src="_static/hero/neutron-sirt.webp" width="740" height="748" alt="A padlock imaged with neutrons, reconstructed with SIRT: the lock body, pins and spring are clear" loading="lazy">
+<img class="tigre-compare-left-img dark-light" src="_static/hero/neutron-fdk.webp" width="740" height="748" alt="The same padlock reconstructed with FDK: the same parts under heavy noise and streaks" loading="lazy">
+<span class="tigre-compare-name tigre-compare-left" aria-hidden="true">FDK</span>
+<span class="tigre-compare-name tigre-compare-right" aria-hidden="true">SIRT</span>
+<input class="tigre-compare-range" type="range" min="0" max="100" value="50" step="1" aria-label="Move the divider between FDK (left) and SIRT (right)">
+<span class="tigre-compare-handle" aria-hidden="true"></span>
+</div>
+<p class="tigre-compare-caption">A padlock imaged with neutrons at the Thailand Institute of Nuclear Technology. FDK against 100 iterations of SIRT. From <a href="https://doi.org/10.1088/2631-8695/adbb3a">Biguri et al. (2025)</a>, CC BY 4.0.</p>
+</div>
+<figcaption class="tigre-compare-hint">Drag the orange divider, or use the arrow keys, to compare.</figcaption>
 </figure>
 
 </div>
@@ -207,37 +219,37 @@ industrial imaging, particle therapy and reconstruction research.
 ## From real scans
 
 <div class="tigre-strip">
-<a href="gallery/index.html#a-clinical-scanner-varian-edge"><img src="_static/home/clinical-cbct.webp" width="640" height="480" alt="Head scanned on a clinical Varian cone-beam CT" loading="lazy"><span>Clinical cone-beam CT</span></a>
-<a href="gallery/index.html#synchrotron-in-situ-settings"><img src="_static/home/synchrotron.webp" width="640" height="480" alt="Synchrotron scan reconstructed with several algorithms" loading="lazy"><span>Synchrotron</span></a>
-<a href="gallery/index.html#micro-ct-a-helical-scan"><img src="_static/home/helical-micro-ct.webp" width="640" height="480" alt="Helical micro-CT scan of a battery" loading="lazy"><span>Helical micro-CT</span></a>
-<a href="gallery/index.html#neutron-tomography"><img src="_static/home/neutron.webp" width="640" height="480" alt="Neutron tomography of a padlock" loading="lazy"><span>Neutron tomography</span></a>
+<a href="gallery/index.html#a-clinical-scanner-varian-edge"><img src="_static/home/clinical-cbct.webp" width="640" height="480" alt="A head slice from a clinical Varian cone-beam CT scan: FDK on the left half, OS-SART on the right" loading="lazy"><span>Clinical cone-beam CT</span><span class="tigre-strip-methods">FDK and OS-SART</span></a>
+<a href="gallery/index.html#synchrotron-in-situ-settings"><img src="_static/home/synchrotron.webp" width="640" height="480" alt="A slice of a low-dose synchrotron scan: FBP on the left half, OS-ASD-POCS on the right" loading="lazy"><span>Synchrotron</span><span class="tigre-strip-methods">FBP and OS-ASD-POCS</span></a>
+<a href="gallery/index.html#micro-ct-a-helical-scan"><img src="_static/home/helical-micro-ct.webp" width="640" height="480" alt="A battery scanned with helical micro-CT: FDK on the left half, FISTA with total variation on the right" loading="lazy"><span>Helical micro-CT</span><span class="tigre-strip-methods">FDK and FISTA-TV</span></a>
+<a href="gallery/index.html#neutron-tomography"><img src="_static/home/neutron.webp" width="640" height="480" alt="A padlock imaged with neutrons: FDK on the left half, SIRT on the right" loading="lazy"><span>Neutron tomography</span><span class="tigre-strip-methods">FDK and SIRT</span></a>
 </div>
 
 [More in the Gallery](gallery/index.md)
 
 ## Get started
 
-::::{grid} 1 1 3 3
-:gutter: 3
-:class-container: tigre-start
+::::{grid} 1 2 2 3
+:gutter: 4
+:class-container: tigre-why tigre-start
 
-:::{grid-item-card} Install
-:link: install/index
-:link-type: doc
+:::{grid-item}
+**[Install TIGRE](install/index.md)**
+
 Prebuilt wheels for Python on Linux, or build TIGRE for MATLAB and Python
 from source.
 :::
 
-:::{grid-item-card} Learn
-:link: user-guide/index
-:link-type: doc
-The user guide: geometry, algorithms, real data, and what to check when a
-reconstruction looks wrong.
+:::{grid-item}
+**[Read the user guide](user-guide/index.md)**
+
+Geometry, algorithms, real data, and what to check when a reconstruction
+looks wrong.
 :::
 
-:::{grid-item-card} Reference
-:link: api/index
-:link-type: doc
+:::{grid-item}
+**[Look up a function](api/index.md)**
+
 Every function and option, in Python and MATLAB.
 :::
 ::::
@@ -250,8 +262,6 @@ The copyright and the licence are held by the University of Bath and CERN,
 where TIGRE was first developed. Ander Biguri has led its development since,
 at the University of Southampton and now at the University of Cambridge, with
 [contributions from many people](https://github.com/CERN/TIGRE#contributors-).
-The Universities of Southampton and Cambridge do not hold the copyright or
-the licence.
 
 TIGRE has been funded by CERN, the EPSRC, the European Metrology Research
 Programme and the Accelerate Programme for Scientific Discovery; see the

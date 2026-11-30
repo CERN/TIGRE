@@ -20,4 +20,5 @@ Geometry <geometry>
 Algorithms <algorithms>
 Utilities <utilities>
 Scanner data loaders <io>
+Plugins <plugins>
 ```

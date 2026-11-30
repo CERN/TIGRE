@@ -53,7 +53,10 @@ Codes  : https://github.com/CERN/TIGRE
 // gpuData = true: the image and projection pointers are GPU memory on
 // gpuids[0] (single GPU only), e.g. from a PyTorch or CuPy array. Default:
 // host memory, as always.
-int  voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas,int nalpha, const GpuIds& gpuids, bool gpuData = false);
+// matched = true: the "matched" backprojector, scaled by the voxel volume over the detector pixel area
+// (dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)), as the cone beam one (voxel_backprojection2), so that it is the
+// transpose of Ax up to dDetecV/dVoxelZ. false: the "FDK" backprojector, unscaled, which FBP relies on.
+int  voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas,int nalpha, const GpuIds& gpuids, bool gpuData = false, bool matched = false);
 void computeDeltasCubeParallel(Geometry geo, int i, Point3D* xyzorigin, Point3D* deltaX, Point3D* deltaY, Point3D* deltaZ,Point3D *S);
 void createGeoArrayParallel(unsigned int image_splits, Geometry geo,Geometry* geoArray, unsigned int nangles);
 //  void computeDeltasCube(Geometry geo, float alpha,int i, Point3D* xyzorigin, Point3D* deltaX, Point3D* deltaY, Point3D* deltaZ);

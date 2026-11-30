@@ -62,6 +62,10 @@ from .utilities.common_geometry import (
     staticDetectorGeo,
     staticDetLinearSourceGeo,
     ArbitrarySourceDetMoveGeo,
+    tiltedAxisGeo,
+    spotDriftGeo,
+    computeImageGeo,
+    changeResolution,
 )
 
 from . import algorithms

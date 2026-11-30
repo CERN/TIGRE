@@ -30,36 +30,9 @@ addpath('./Utilities/IO/YXLON');
 addpath('./Utilities/IO/Diondo');
 addpath('./Utilities/IO/DXChange');
 addpath('./Utilities/GPU');
-addpath('./Utilities/DE');
 
 addpath(genpath('./Test_data'));
 
-% different arch versions
-if ispc
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/win64');
-        addpath('./pCTMexFiles/win64');
-    else
-        addpath('./Mex_files/win32');
-        addpath('./pCTMexFiles/win32');
-    end
-elseif ismac
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/mac64');
-        addpath('./pCTMexFiles/mac64');
-    else
-        addpath('./Mex_files/mac32');
-        addpath('./pCTMexFiles/mac32');
-    end
-else
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/linux64');
-        addpath('./pCTMexFiles/linux64');
-    else
-        addpath('./Mex_files/linux32');
-        addpath('./pCTMexFiles/linux32');
-    end
-end
     
 addpath('./Demos');
 
@@ -71,31 +44,43 @@ addpath('./Third_party_tools/sec2hours');
 addpath('./Third_party_tools/readMHD');
 addpath('./Third_party_tools/Inpaint_nans/');
 
+% Compiled mex files, added last so they come first on the path
 if ispc
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/win64');
-        addpath('./pCTMexFiles/win64');
-    else
-        addpath('./Mex_files/win32');
-        addpath('./pCTMexFiles/win32');
-    end
+    archdir='win';
 elseif ismac
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/mac64');
-        addpath('./pCTMexFiles/mac64');
-    else
-        addpath('./Mex_files/mac32');
-        addpath('./pCTMexFiles/mac32');
-    end
+    archdir='mac';
 else
-    if ~isempty(strfind(computer('arch'),'64'))
-        addpath('./Mex_files/linux64');
-        addpath('./pCTMexFiles/linux64');
-    else
-        addpath('./Mex_files/linux32');
-        addpath('./pCTMexFiles/linux32');
+    archdir='linux';
+end
+if ~isempty(strfind(computer('arch'),'64'))
+    archdir=[archdir '64'];
+else
+    archdir=[archdir '32'];
+end
+addpath(['./Mex_files/' archdir]);
+
+% Plugins (MATLAB/Plugins/<name>): optional parts of TIGRE. Their code and
+% demos are always on the path; compiled plugins (e.g. Compile pCT) also have
+% their own Mex_files folder, there only once they have been compiled.
+plugin_dirs=dir('./Plugins');
+plugin_dirs=plugin_dirs([plugin_dirs.isdir] & ~startsWith({plugin_dirs.name},'.'));
+for ip=1:numel(plugin_dirs)
+    plugin=['./Plugins/' plugin_dirs(ip).name];
+    addpath(plugin);
+    if exist([plugin '/Demos'],'dir')
+        addpath([plugin '/Demos']);
+    end
+    if exist([plugin '/Mex_files/' archdir],'dir')
+        addpath([plugin '/Mex_files/' archdir]);
     end
 end
+clear plugin_dirs plugin ip
+% Proton CT compiled with the old CompilePCT (before it became a plugin)
+if ~exist(['./Plugins/pCT/Mex_files/' archdir],'dir') && exist(['./pCTMexFiles/' archdir],'dir')
+    addpath(['./pCTMexFiles/' archdir]);
+end
+clear archdir
+
 
 if ispc
     [user, sys]=memory;

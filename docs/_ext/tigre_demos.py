@@ -25,11 +25,20 @@ import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PY_DEMOS = ROOT / "Python" / "demos"
-M_DEMOS = ROOT / "MATLAB" / "Demos"
+
+
+def _m_path(m: str) -> str:
+    """Path of a MATLAB demo relative to the repository root.
+
+    A bare file name is in MATLAB/Demos; a plugin demo is given relative to
+    MATLAB/, e.g. "Plugins/pCT/Demos/pRad_demo.m".
+    """
+    return f"MATLAB/{m}" if "/" in m else f"MATLAB/Demos/{m}"
 
 # Demos that need data, hardware or packages a website build does not have
-# (d24 is a template: it needs your own curved-detector projections).
-NOT_RUN = {"d21_ScannerDataLoader.py", "d24_CurvedDetector.py", "d25_Pytorch.py"}
+# (d24 is a template: it needs your own curved-detector projections; pRad_demo
+# needs the proton CT plugin, which is not built by default).
+NOT_RUN = {"d21_ScannerDataLoader.py", "d23_DualEnergy.py", "d24_CurvedDetector.py", "d25_Pytorch.py", "pRad_demo.py"}
 
 # (folder, heading, intro, [(python file or None, MATLAB file or None, title, description)])
 CATALOGUE = [
@@ -121,11 +130,12 @@ CATALOGUE = [
              "See :doc:`/user-guide/gpus`."),
             ("d25_Pytorch.py", None, "Use TIGRE from PyTorch",
              "Differentiable TIGRE operators inside a learned reconstruction network."),
-            (None, "d23_DualEnergy.m", "Dual-energy CBCT",
-             "Material decomposition from two scans at different tube voltages."),
+            ("d23_DualEnergy.py", "Plugins/DualEnergy/Demos/d23_DualEnergy.m", "Dual-energy CBCT",
+             "Material decomposition from two scans at different tube voltages. "
+             "See :doc:`/user-guide/dual-energy`."),
             (None, "SophiaBeads_demo.m", "Real micro-CT data: SophiaBeads",
              "Reconstruct the SophiaBeads dataset, a tube of glass beads."),
-            (None, "pRad_demo.m", "Proton radiography",
+            ("pRad_demo.py", "Plugins/pCT/Demos/pRad_demo.m", "Proton radiography",
              "Compute an optimised proton radiography. See :doc:`/user-guide/proton-ct`."),
         ],
     ),
@@ -202,7 +212,7 @@ def _matlab_dropdown(m_file: str) -> str:
         .. dropdown:: MATLAB version of this demo
            :icon: code
 
-           .. literalinclude:: /../MATLAB/Demos/{m_file}
+           .. literalinclude:: /../{_m_path(m_file)}
               :language: matlab
         """
     )
@@ -212,7 +222,7 @@ def _python_example(py: str, m: str | None, title: str, description: str) -> str
     doc = f"{_heading(title)}\n\n{description}\n"
     doc += f"\nSource: `Python/demos/{py} <https://github.com/CERN/TIGRE/blob/master/Python/demos/{py}>`__"
     if m:
-        doc += f" · `MATLAB/Demos/{m} <https://github.com/CERN/TIGRE/blob/master/MATLAB/Demos/{m}>`__\n"
+        doc += f" and `{_m_path(m)} <https://github.com/CERN/TIGRE/blob/master/{_m_path(m)}>`__\n"
         doc += _matlab_dropdown(m)
     else:
         doc += "\n\nThis demo is only available in Python.\n"
@@ -225,11 +235,11 @@ def _python_example(py: str, m: str | None, title: str, description: str) -> str
 def _matlab_example(m: str, title: str, description: str) -> str:
     doc = (
         f"{_heading(title)}\n\n{description}\n\n"
-        f"Source: `MATLAB/Demos/{m} <https://github.com/CERN/TIGRE/blob/master/MATLAB/Demos/{m}>`__\n\n"
+        f"Source: `{_m_path(m)} <https://github.com/CERN/TIGRE/blob/master/{_m_path(m)}>`__\n\n"
         "This demo is only available in MATLAB, so it is shown without output."
     )
     header = "\n".join("% " + line if line else "%" for line in doc.split("\n"))
-    body = _convert_body(_strip_header(_read(M_DEMOS / m), "%"), "matlab")
+    body = _convert_body(_strip_header(_read(ROOT / _m_path(m)), "%"), "matlab")
     return f"{header}\n\n{body}"
 
 
@@ -260,7 +270,7 @@ def generate(out_dir: pathlib.Path) -> pathlib.Path:
                     _python_example(py, m, title, description), encoding="utf-8", newline="\n"
                 )
             else:
-                (section / m).write_text(
+                (section / pathlib.PurePosixPath(m).name).write_text(
                     _matlab_example(m, title, description), encoding="utf-8", newline="\n"
                 )
     return out_dir
@@ -280,7 +290,7 @@ class CatalogueOrder:
         self.order = {}
         for _, _, _, demos in CATALOGUE:
             for i, (py, m, *_) in enumerate(demos):
-                self.order[py or m] = i
+                self.order[py or pathlib.PurePosixPath(m).name] = i
 
     def __call__(self, filename):
         return self.order.get(pathlib.Path(filename).name, len(self.order))

@@ -7,14 +7,163 @@ thank you.
 
 ## Unreleased
 
+### Changed
+- MATLAB dual energy (`DeDecompose`, `MakeVMproj`, demo `d23_DualEnergy`) is now a plugin in
+  `MATLAB/Plugins/DualEnergy`, always on the path after `InitTIGRE` (nothing to compile).
+- MATLAB proton CT is now a plugin in `MATLAB/Plugins/pCT` (CUDA code in `Common/CUDA/plugins/pCT`). Compile it
+  with `Compile pCT` (or `Compile all` for TIGRE and every plugin); plain `Compile` still builds core TIGRE only. The
+  intercept vector lengths are set with `Compile('pCT','-pct_pixel',0.5)` or `-pct_intercepts`, instead of
+  questions that rewrote a source file. `pRad_demo` and `pCTdata` moved with it and work from any folder.
+  `CompilePCT` is removed: use `Compile pCT`.
+- MATLAB: `ASD_POCS`, `OS_ASD_POCS`, `AwASD_POCS`, `OS_AwASD_POCS`, `B_ASD_POCS_beta`, `PICCS`, `PCSD` and `MLEM`
+  return their data error as the second output, before `qualMeas`, like every other iterative algorithm
+  (`[img,resL2,qualMeas] = ...`). Code that asked for `[img,qualMeas]` now gets the data error there and a warning
+  that the quality measures need a third output. For the POCS family it is the data error `||Ax-b||` the algorithm
+  already computes after its data step, so it costs nothing. `PCSD` already returned `resL2` second, mislabelled as
+  `qualMeasOut`, and could not return quality measures at all (#408).
+- `MLEM` and `OSEM` (MATLAB) and `tigre.algorithms.mlem` with `computel2=True` (Python) report the Kullback-Leibler
+  divergence of `Ax` from the data, the Poisson data error they decrease, instead of the L2 residual norm. MATLAB
+  `OSEM`'s early stop (when the data error grows) now uses it too (#408).
+- MATLAB ASD-POCS family (`ASD_POCS`, `OS_ASD_POCS`, `AwASD_POCS`, `OS_AwASD_POCS`, `PCSD`, `OS_PCSD`, `AwPCSD`,
+  `OS_AwPCSD`, `PICCS`, `B_ASD_POCS_beta`): the default `maxL2err` is now 20% of the data error of FDK,
+  `||A x_FDK - b||`, as in Python, instead of 20% of the L2 norm of the FDK image, which compared a data error with an
+  image norm. Results with the default change; pass `maxL2err` to choose it yourself (#283).
+- MATLAB `VarianDataLoader` with `bh`: no longer asks interactively whether to continue, and computes the path length
+  of each ray through the bowtie directly instead of building a ~6.5 GB voxelised bowtie and forward projecting it.
+- MATLAB: `checkGeo` casts geometry fields given as `single`, integer or logical arrays to `double`, instead
+  of failing with "is not double type" (#91).
+- Python: `check_geo` accepts geometry fields as lists, tuples or NumPy numbers of any numeric type (e.g.
+  `geo.DSO = np.int64(1000)` failed with "Data type not understood"), and rejects `nVoxel` / `nDetector` values
+  that are not whole numbers instead of truncating them (#91).
+- Python: the compiled CUDA modules (`_Ax`, `_Atb`, `_minTV`, `_AwminTV`, `_minPICCS`, `_tv_proximal`, `_gpuUtils`,
+  `_RandomNumberGenerator`) are now inside the package, in `tigre.utilities.cuda_interface`, instead of top-level
+  modules in `site-packages`. TIGRE's API (`tigre.Ax`, `tigre.algorithms`, ...) does not change; code that imported
+  them directly, e.g. `from _minTV import minTV`, now needs `from tigre.utilities.cuda_interface._minTV import minTV`.
+
 ### Added
+- Python dual energy: `tigre.plugins.dual_energy.DeDecompose` and `MakeVMproj`, the same functions and options as in
+  MATLAB, with demo `d23_DualEnergy.py`, and a user-guide page for the plugin (#522). Always installed (pure Python);
+  the calibration and NIST tables stay in `Common/data` and are copied into the package when it is built. Its paper is
+  in the Python `TIGRE.bib` too (`TIGRE-DE`; the MATLAB entry was missing its closing brace).
+- Docs: a Plugins section in the user guide (what plugins are, how to build them, how to add one) and the proton CT
+  plugin in the Python and MATLAB API reference. Its papers are in `TIGRE.bib` (`citeme('pCTCubicSpline')` in MATLAB).
+- Python proton CT: `tigre.plugins.pct.pCTCubicSpline`, the optimised proton radiographies MATLAB already had.
+  Not built by default: install with `TIGRE_PLUGINS=pct pip install .` (or `TIGRE_PLUGINS=all`); intercept vector
+  lengths with `TIGRE_PCT_PIXEL` / `TIGRE_PCT_INTERCEPTS`. Demo: `Python/demos/pRad_demo.py`.
+- MATLAB `pCTCubicSpline`, the same function as in Python: like `pCTCubicSpline_mex`, but takes any numeric type
+  and N-by-2 positions and directions.
+- `irn_piccs_cgls` (Python) / `IRN_PICCS_CGLS` (MATLAB): PICCS solved by iteratively reweighted norms and CGLS,
+  from Hastings et al., Phys. Med. Biol. 71 (2026) 105019. The prior term can be `TV(x - prior)` (default), an L2
+  norm (PIPLE) or an L1 norm. It and `irn_tv_cgls`/`IRN_TV_CGLS` gain `outer_restart`/`'outerRestart'` (start each
+  reweighting from the initial image, `cold`, or the previous one, `warm`; the defaults stay as they were, cold in
+  MATLAB and warm in Python) and `weights`/`'weights'` (TV weights for the first reweighting). MATLAB `IRN_TV_CGLS`
+  is now `IRN_PICCS_CGLS` without a prior, so there is one implementation (#616).
+- Krylov methods (CGLS, LSQR, LSMR, hybrid LSQR, hybrid fLSQR-TV, IRN-TV-CGLS, AB-/BA-GMRES), Python and MATLAB:
+  `check_residual=False` (Python) / `'checkResidual',false` (MATLAB) skips the true residual `||Ax-b||` computed every
+  iteration, one extra forward projection, and with it the restart/stop on loss of orthogonality. On by default, as
+  before; the residual is still computed when it is asked for. MATLAB AB-/BA-GMRES now check it by default too, as
+  Python did; they used to only when `resL2` was asked for (#445).
+- Python: `groundTruth` option for the iterative algorithms, as in MATLAB: the quality measures compare each
+  iterate with a known image, and the error norm `||x - groundTruth||` is recorded every iteration (#410).
+- `spotDriftGeo` (Python and MATLAB): geometry for a source focal spot that drifts during the scan, described
+  with the existing `offDetector`, `offOrigin`, `DSO` and `DSD` (#374).
+- `computeImageGeo` (Python and MATLAB): image size and voxel size from the detector, covering the field of view
+  (also with an offset detector). `changeResolution`: a coarser geometry with the same image size, and optionally the
+  projections binned to match (#359, #381).
+- MATLAB: `Ax` and `Atb` take `single` `gpuArray` inputs (Parallel Computing Toolbox) and return a `gpuArray` on the
+  same GPU, with no copies through host memory, as Python does for PyTorch and CuPy arrays. `Compile` builds it when
+  it finds the toolbox (#300).
+- Python: `tigre.algorithms.b_asd_pocs_beta`, ASD-POCS with Bregman iterations on the data, a port of MATLAB's
+  `B_ASD_POCS_beta` (#283).
+- Python: `tigre.utilities.io.DicomDataLoader`, a port of MATLAB's `dicomDataLoader` for DICOM C-arm CBCT (tested on Philips
+  Allura). Needs `pydicom` (#201).
+- `tiltedAxisGeo` (Python and MATLAB): describes a rotation axis tilted within the detector plane from two centre-of-rotation
+  values, at the top and at the bottom, using the existing `COR`, `rotDetector` and `offOrigin` fields (#98).
 - `tigre.__version__` and `tigre.show_versions()` (Python), and `tigreVersion` (MATLAB), which print
   the versions of TIGRE, Python or MATLAB, the OS and the GPUs, for bug reports.
 - Python build: `TIGRE_BACKEND=hip` builds for AMD GPUs with ROCm. `ROCM_PATH` locates ROCm and
   `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
   `sycl` and `metal` are still pending (#747).
+- Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
+  NVIDIA driver, not the CUDA toolkit.
+- Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option
+  (off by default, as in MATLAB) (#201).
 
 ### Fixed
+- Parallel beam: `Atb(..., 'matched')` (MATLAB) and `tigre.Atb(..., "matched")` (Python, also with GPU arrays and the
+  PyTorch bindings) are now multiplied by the voxel volume over the detector pixel area,
+  `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`, as the cone beam matched backprojector always was. Before, the two
+  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was `dVoxelX*dVoxelY/dDetecU` instead of
+  `dDetecV/dVoxelZ` (1 when the detector rows are as tall as the voxels). Code that called the parallel matched
+  backprojector directly sees a constant factor change; with 1 mm voxels and pixels nothing changes. `'FDK'`, and
+  so FBP, SIRT and OS-SART, is unchanged. Of the algorithms that use `'matched'`, MLEM/OSEM and FISTA with the
+  estimated `hyper` give the same results (the factor cancels). CGLS, LSQR, LSMR, the hybrid, GMRES and IRN methods,
+  and FISTA with a `hyper` you set yourself, change in parallel beam when the voxel volume is not the pixel area: their
+  steps assume `Atb` is the transpose of `Ax`, which it now is (up to `dDetecV/dVoxelZ`).
+- MATLAB dual energy: `MakeVMproj` used 10 keV instead of 100 keV for one point of the NIST attenuation table, so
+  virtual monoenergetic images at energies between the table's points were off by up to about 7% (at tabulated
+  energies, such as 60 keV, they were right). `DeDecompose` ignored the `kVl`/`kVh` options (always 80/140 kV),
+  `'linear'` interpolation went the wrong way for half the angles, and `'skip'` compared its tolerance with a
+  fraction of the angular step instead of an angle (it is now in radians, default half the low-kV angular step).
+  Unknown options, mismatched projection sizes and unsupported materials now give clear errors, and the
+  decomposition is vectorised (much faster).
+- Proton CT (parallel beam): each proton's path is now split between the pixels it really crosses. The crossings
+  were found with `int()` of position/pixel size, which undercounted them (a path from 0.9 to 2.1 pixels was given one
+  crossing, not two), rounded negative positions the wrong way, and assumed an even number of pixels. In a CPU check
+  of 4,000 random paths the old code got the number of crossings wrong for about 90% of them, the new code for one
+  near-tangent case. Each piece of a path is also binned into the pixel its middle is in: before, the point used was
+  `crossing - 1e-8`, which single precision rounds to the crossing itself, so pieces often landed in the next pixel.
+  Almost straight paths, whose cubic term is close to zero, no longer get wrong crossings. On the demo data the
+  radiography now agrees with an independent CPU calculation to 0.002 mm (before: 0.87 mm). Radiographies change
+  slightly. Cone-beam mode (`geo.mode = 'cone'`) had the same problems, and its first piece of each path was counted
+  twice; it is fixed the same way and agrees with its CPU calculation to 0.007 mm on the demo data.
+- Proton CT: protons that leave the radiography just below its first pixel are no longer counted in the first pixel
+  (pixel indices were truncated towards zero instead of rounded down). A CUDA error during `pCTCubicSpline` no longer
+  leaves its GPU memory allocated, and cone-beam radiographies no longer leak a little GPU memory on every call.
+- Python: messages from TIGRE's C++/CUDA code (for example CUDA errors) no longer start with
+  `Common/CUDA/TIGRE_common.cpp (9):`, which gave the location of TIGRE's print function, not of the message.
+- MATLAB proton CT (`pCTCubicSpline_mex`): the last protons of every data set (up to 255, the remainder of a
+  division by 256) were ignored, and fewer than 256 protons failed with "Kernel fail". The number of inputs was never
+  checked, and non-`single` inputs gave wrong results silently; both now give clear errors, as do missing `geo`
+  fields and a `geo.mode` other than `'parallel'` or `'cone'`.
+- MATLAB: the first line of `help` for 24 algorithms now says what each one does. Several described a
+  different algorithm: `SART`, `SIRT` and `SART_TV` said OS-SART, `OS_PCSD` said adaptive-weighted, and
+  `hybrid_fLSQR_TV` showed the help of `LSQR`.
+- TV denoising (`im3ddenoise` / `im3DDenoise`, and through it `ossart_tv`/`SART_TV` and `fista`/`FISTA`): the CUDA
+  solver's step sizes made the primal step negative for the first 15 iterations, so the denoiser amplified
+  differences and diverged when called repeatedly, as those algorithms do. The step sizes (Knoll et al. 2010, Zhu &
+  Chan's scheme for 3D) were designed for hundreds of iterations, not the 20-50 TIGRE uses; with the 3D factor
+  applied to the whole term they stay positive, and the denoiser is now a proper
+  TV proximal step: non-expansive and within the range of its input. Results of TV denoising change. Python's
+  `im3ddenoise` no longer gives NaN for a constant image, as MATLAB (#939).
+- `IRN_TV_CGLS` (MATLAB and Python): the loss-of-orthogonality check watched ||Ax-b||, which may rise legitimately
+  when the regularisation is strong, so it fired falsely and cut the iterations short. It now watches the residual of
+  the whole regularised system, which CGLS never lets grow, with a tolerance for single-precision rounding. In
+  MATLAB, restarting after such a stop also went back to the initial image (zeros by default) with cold restarts, and
+  could return it; it now restarts CGLS from the current image, then reweights. In the first reweighting step, a stop
+  errored (the output was never set) (#616).
+- MATLAB: `DeDecompose`, `MakeVMproj` and `HUMapping` found their data files only when MATLAB's current folder was
+  their own; the path is now relative to the file. `HUMapping` always used the demo calibration (a stray space in
+  the file name). `d23_DualEnergy` loaded the low-kV scan from an undefined variable. `InitTIGRE` warned about the
+  `pCTMexFiles` folder before `CompilePCT` was run, and `CompilePCT` needed MATLAB R2020b (`readlines`) (#546).
+- MATLAB on Linux: `Compile` failed on the Varian `.xim` reader (`mexReadXim`) with "requires ... -std=c++11" on gcc 9 and
+  later. The mex configuration passed `-ansi` (C++98) to the host compiler, which overrode `-std=c++14` (#470).
+- Python `irn_tv_cgls`: `computel2=True` crashed when returning the errors. The residual and the quality measures
+  are now both recorded per inner (CGLS) step, `niter * niter_outer` columns, as MATLAB records them per iteration (#445).
+- `hybrid_fLSQR_TV`/`hybrid_flsqr_tv`: MATLAB and Python now behave the same (#417). MATLAB: the stop when the
+  residual grows never fired (it tested an array that was never filled), asking for `QualMeas` failed on the first
+  iteration, and the discrepancy principle no longer errors when it has no root. Python: `Quameasopts` and
+  `groundTruth` were ignored, and the small projected matrices are now double precision, as in MATLAB.
+- MATLAB: asking for more than one quality measure, or for one together with `groundTruth`, errored in every iterative
+  algorithm (`Operands to the logical AND (&&) ... must be convertible to logical scalar values`) (#417).
+- MATLAB `B_ASD_POCS_beta`: the Bregman step added back the residual with respect to the already-updated projections
+  instead of the measured ones (Xue et al. 2010, Algorithm 2), so the data it fitted drifted away from the measurements (#283).
+- MATLAB `dicomDataLoader`: no longer errors on files with a `PositionerType` field (`strcmi` typo); reads
+  `ImagerPixelSpacing` in (u, v) order, which matters for non-square pixels; sets `offDetector` when it crops the
+  projections to an off-centre shutter (#201).
+- Python: the wheels no longer install the `tests` and `demos` folders as top-level packages (`import tests`
+  could pick up TIGRE's), and the head phantom is installed inside the package (`tigre/data/head.mat`) instead of
+  `<environment>/data/head.mat`. `tigre.utilities.sample_loader` finds both. The sdist still has the tests and demos.
 - Python: the iterative algorithms no longer change the `geo` passed to them. They expanded its fields
   to one value per angle, so reusing the same `geo` with a different number of angles failed with
   "offOrigin with shape (40, 3) not compatible". The PyTorch operators `A` and `At` no longer set
