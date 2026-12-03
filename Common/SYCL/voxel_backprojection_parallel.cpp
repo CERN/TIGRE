@@ -186,7 +186,6 @@ static inline void kernelPixelBackprojection_parallel(const Geometry& geo, float
         Point3D deltaY = projParamsArrayDevParallel[6*projNumber+1];
         Point3D deltaZ = projParamsArrayDevParallel[6*projNumber+2];
         Point3D xyzOrigin = projParamsArrayDevParallel[6*projNumber+3];
-        Point3D xyzOffset = projParamsArrayDevParallel[6*projNumber+4];
         Point3D S = projParamsArrayDevParallel[6*projNumber+5];
         
         float DSD = projSinCosArrayDevParallel[3*projNumber];     // 2*projNumber because we have 2 float (sin or cos angle) values per projection
