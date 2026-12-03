@@ -1,6 +1,7 @@
-function [ f,qualMeasOut ] = ASD_POCS(proj,geo,angles,maxiter,varargin)
-%ASD_POCS Solves the ASD_POCS total variation constrained image in 3D
-% tomography.
+function [f,resL2,qualMeasOut] = ASD_POCS(proj,geo,angles,maxiter,varargin)
+%ASD_POCS solves the total variation constrained reconstruction problem
+% using adaptive steepest descent and projection onto convex sets
+% (ASD-POCS).
 %
 %   ASD_POCS(PROJ,GEO,ALPHA,NITER) solves the reconstruction problem
 %   using the projection data PROJ taken over ALPHA angles, corresponding
@@ -33,7 +34,7 @@ function [ f,qualMeasOut ] = ASD_POCS(proj,geo,angles,maxiter,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 %
@@ -48,6 +49,15 @@ function [ f,qualMeasOut ] = ASD_POCS(proj,geo,angles,maxiter,varargin)
 %  'groundTruth'  an image as ground truth, to be used if quality measures
 %                 are requested, to plot their change w.r.t. this known
 %                 data.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after the data step of
+%                                each iteration: the value the algorithm
+%                                compares with 'maxL2err'.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -71,5 +81,5 @@ function [ f,qualMeasOut ] = ASD_POCS(proj,geo,angles,maxiter,varargin)
     if nargin < 4
         error('TIGRE:ASD_POCS:InvalidInput','Not enough inputs')
     end
-    [ f,qualMeasOut ] = OS_ASD_POCS(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
+    [f,resL2,qualMeasOut] = OS_ASD_POCS(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
 end

@@ -1,13 +1,13 @@
 function [x,errorL2, qualMeasOut,lambda_vec]= hybrid_fLSQR_TV(proj,geo,angles,niter,varargin)
 
-% LSQR solves the CBCT problem using LSQR. 
-% This is mathematically equivalent to CGLS.
+% hybrid_fLSQR_TV solves the CBCT problem using hybrid flexible LSQR with
+% total variation regularisation.
 % 
-%  LSQR(PROJ,GEO,ANGLES,NITER) solves the reconstruction problem
+%  hybrid_fLSQR_TV(PROJ,GEO,ANGLES,NITER) solves the reconstruction problem
 %   using the projection data PROJ taken over ANGLES angles, corresponding
 %   to the geometry described in GEO, using NITER iterations.
 % 
-%  LSQR(PROJ,GEO,ANGLES,NITER,OPT,VAL,...) uses options and values for solving. The
+%  hybrid_fLSQR_TV(PROJ,GEO,ANGLES,NITER,OPT,VAL,...) uses options and values for solving. The
 %   possible options in OPT are:
 % 
 % 
@@ -21,6 +21,11 @@ function [x,errorL2, qualMeasOut,lambda_vec]= hybrid_fLSQR_TV(proj,geo,angles,ni
 %                            image. Not recommended unless you really
 %                            know what you are doing.
 %  'InitImg'    an image for the 'image' initialization. Avoid.
+%  'checkResidual' true or false. By default the algorithm computes the
+%             residual ||Ax-b|| every iteration, which costs one extra
+%             forward projection, and restarts or stops when it grows (loss
+%             of orthogonality). false skips both, for speed; the residual
+%             is still computed if it is asked for as an output.
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -40,7 +45,8 @@ function [x,errorL2, qualMeasOut,lambda_vec]= hybrid_fLSQR_TV(proj,geo,angles,ni
 
 %%
 
-[verbose,x0,QualMeasOpts,gpuids, lambda, NoiseLevel,gt]=parse_inputs(proj,geo,angles,varargin);
+[verbose,x0,QualMeasOpts,gpuids, lambda, NoiseLevel,gt,checkResidual]=parse_inputs(proj,geo,angles,varargin);
+computeResidual=checkResidual || nargout>1;
 
 %%% PARAMETER CHOICE HIERARCHY: given lambda, DP, GCV
 
@@ -67,7 +73,6 @@ if nargout<3 && measurequality
     measurequality=false;
 end
 qualMeasOut=zeros(length(QualMeasOpts),niter);
-resL2 = zeros(1,niter);
 
 % Paige and Saunders //doi.org/10.1145/355984.355989
 
@@ -120,8 +125,12 @@ errorL2 = zeros(1,niter);
 
 % (2) Start iterations 
 for ii=1:niter
-    if measurequality && ~strcmp(QualMeasOpts,'error_norm')
-       x_prev = x; % only store if necessary
+    if measurequality && ~any(strcmp(QualMeasOpts,'error_norm'))
+        if ii==1
+            x_prev=x0;
+        else
+            x_prev = x; % only store if necessary
+        end
     end
     if (ii==1 && verbose);tic;end
 
@@ -136,8 +145,10 @@ for ii=1:niter
     % Choose if fixing a tolerance or a number of iterations of both
     % This should maybe be done in single precisions...
     z(:) = mvpE(k_aux, v(:), 'transp');
-    aux_z = lsqr(@(x,tflag) Ltx(W, x, tflag), z(:), [], 50);
-    z(:) = lsqr(@(x,tflag) Lx(W, x, tflag), aux_z, [], 50);
+    % Asking for the flag output keeps lsqr quiet when it stops at 50
+    % iterations, as Python's scipy lsqr is.
+    [aux_z,~] = lsqr(@(x,tflag) Ltx(W, x, tflag), z(:), [], 50);
+    [z(:),~] = lsqr(@(x,tflag) Lx(W, x, tflag), aux_z, [], 50);
     z(:) = mvpE(k_aux, z(:), 'notransp');
     z = single(z);
 
@@ -175,7 +186,9 @@ for ii=1:niter
     
     if strcmp(RegParam,'discrepit')
         eta = 1.01;
-        if discrepancy_Tik(0, Mk, ZRksq, rhsk, eta*NoiseLevel) > 0
+        f0 = discrepancy_Tik(0, Mk, ZRksq, rhsk, eta*NoiseLevel);
+        if f0 > 0 || f0*discrepancy_Tik(1e10, Mk, ZRksq, rhsk, eta*NoiseLevel) > 0
+            % no root in [0, 1e10]: fzero would error
             lambda = 0;
         else
             lambda = fzero(@(l)discrepancy_Tik(l, Mk, ZRksq, rhsk, eta*NoiseLevel), [0, 1e10]);
@@ -214,10 +227,12 @@ for ii=1:niter
     if measurequality
         qualMeasOut(:,ii)=Measure_Quality(x_prev,x,QualMeasOpts);
     end
-    aux=proj-Ax(x,geo,angles,'Siddon','gpuids',gpuids);
-    errorL2(ii)=im3Dnorm(aux,'L2');
-    if ii>1 && resL2(ii)>resL2(ii-1)
-        disp(['Algorithm stoped in iteration ', num2str(ii),' due to loss of orthogonality.'])
+    if computeResidual
+        aux=proj-Ax(x,geo,angles,'Siddon','gpuids',gpuids);
+        errorL2(ii)=im3Dnorm(aux,'L2');
+    end
+    if checkResidual && ii>1 && errorL2(ii)>errorL2(ii-1)
+        disp(['hybrid fLSQR-TV stopped at iteration ', num2str(ii),': the residual grew.'])
         return;
     end
     if (ii==1 && verbose)
@@ -388,8 +403,8 @@ end
 
 
 %% parse inputs'
-function [verbose,x,QualMeasOpts,gpuids, lambda, NoiseLevel,gt]=parse_inputs(proj,geo,angles,argin)
-opts=     {'init','initimg','verbose','qualmeas','gpuids','lambda','noiselevel','groundtruth'};
+function [verbose,x,QualMeasOpts,gpuids, lambda, NoiseLevel,gt,checkResidual]=parse_inputs(proj,geo,angles,argin)
+opts=     {'init','initimg','verbose','qualmeas','gpuids','lambda','noiselevel','groundtruth','checkresidual'};
 defaults=ones(length(opts),1);
 
 % Check inputs
@@ -503,6 +518,12 @@ for ii=1:length(opts)
                 gt=nan;
             else
                 gt=val;
+            end
+        case 'checkresidual'
+            if default
+                checkResidual=true;
+            else
+                checkResidual=val;
             end
         otherwise 
             error('TIGRE:LSQR:InvalidInput',['Invalid input name:', num2str(opt),'\n No such option in CGLS()']);

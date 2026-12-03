@@ -1,8 +1,6 @@
-function [ f,qualMeasOut]= AwASD_POCS(proj,geo,angles,maxiter,varargin)
-%AwASD_POCS Solves the 3D tomography problem using the adaptive-weighted
-%ASD_POCS algorithm which extends from the method ASD_POCS available in the
-%TIGRE toolbox by adding weight equation to better preserve the edge of the
-%reconstructed image
+function [f,resL2,qualMeasOut]= AwASD_POCS(proj,geo,angles,maxiter,varargin)
+%AwASD_POCS solves the reconstruction problem using ASD-POCS with
+% adaptive-weighted total variation, which better preserves edges.
 %
 %   AwASD_POCS(PROJ,GEO,ALPHA,NITER) added adaptive-weighted solves the reconstruction problem
 %   using the projection data PROJ taken over ALPHA angles, corresponding
@@ -36,7 +34,7 @@ function [ f,qualMeasOut]= AwASD_POCS(proj,geo,angles,maxiter,varargin)
 %   'maxL2err'     Maximum L2 error to accept an image as valid. This
 %                  parameter is crucial for the algorithm, determines at
 %                  what point an image should not be updated further.
-%                  Default is 20% of the FDK L2 norm.
+%                  Default is 20% of the data error of FDK, ||Ax_FDK - b||.
 %   'Verbose'      1 or 0. Default is 1. Gives information about the
 %                  progress of the algorithm.
 %   'delta'        Defines Parameter to control the amount of smoothing
@@ -56,6 +54,15 @@ function [ f,qualMeasOut]= AwASD_POCS(proj,geo,angles,maxiter,varargin)
 %  'groundTruth'  an image as ground truth, to be used if quality measures
 %                 are requested, to plot their change w.r.t. this known
 %                 data.
+% OUTPUTS:
+%
+%    [img]                       will output the reconstructed image
+%    [img,resL2]                 will also output the L2 norm of the data
+%                                error, ||Ax-b||, after the data step of
+%                                each iteration: the value the algorithm
+%                                compares with 'maxL2err'.
+%    [img,resL2,qualMeas]        will also output the quality measurements
+%                                asked by the input 'QualMeas'
 %--------------------------------------------------------------------------
 %--------------------------------------------------------------------------
 % This file is part of the TIGRE Toolbox
@@ -76,5 +83,5 @@ function [ f,qualMeasOut]= AwASD_POCS(proj,geo,angles,maxiter,varargin)
     if nargin < 4
         error('TIGRE:AwASD_POCS:InvalidInput','Not enough inputs')
     end
-    [ f,qualMeasOut] = OS_AwASD_POCS(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
+    [f,resL2,qualMeasOut] = OS_AwASD_POCS(proj,geo,angles,maxiter, varargin{:}, 'BlockSize', 1);
 end

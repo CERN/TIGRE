@@ -43,6 +43,260 @@ def staticDetectorGeo(geo,angles,rot=0) -> Geometry:
     
     return ngeo
 
+def tiltedAxisGeo(geo, cor_top, cor_bottom, height=None) -> Geometry:
+    """Geometry for a rotation axis tilted within the detector plane.
+
+    Describes a rotation axis that is not parallel to the detector columns:
+    its centre of rotation is ``cor_top`` at the top of the image volume (+z)
+    and ``cor_bottom`` at the bottom (-z), for example two values of
+    :func:`tigre.computeCOR` at two detector rows. The top is the end seen by
+    the last detector rows, ``proj[:, -1, :]``; row 0 is the bottom.
+
+    The tilt is described exactly with fields TIGRE already has: ``COR`` is
+    replaced, the tilt angle is added to the in-plane detector rotation
+    ``rotDetector[..., 0]``, and a small shift is added to the image offset
+    along the rotation axis, ``offOrigin[..., 0]``. The reconstructed image is
+    aligned with the rotation axis.
+
+    Iterative algorithms are exact. FDK filters along the detector rows, so it
+    is approximate for a tilted axis; for large tilts, rotate the projections
+    by the tilt angle instead and set only ``COR``.
+
+    Parameters
+    ----------
+    geo : Geometry
+        The scanner geometry (it is not modified).
+    cor_top, cor_bottom : float
+        Centre of rotation at the top and at the bottom, in mm at the rotation
+        axis, with the sign that ``geo.COR`` uses.
+    height : float, optional
+        Distance between the two measurements along the rotation axis, in mm.
+        Default ``geo.sVoxel[0]``, the height of the image volume.
+
+    Returns
+    -------
+    Geometry
+        A copy of ``geo`` with ``COR``, ``rotDetector`` and ``offOrigin`` set.
+
+    Examples
+    --------
+    >>> geo = tigre.tiltedAxisGeo(geo, cor_top=1.2, cor_bottom=-0.4)
+    """
+    geo = copy.deepcopy(geo)
+    if height is None:
+        height = float(np.asarray(geo.sVoxel)[0])
+    if not (np.isscalar(cor_top) and np.isscalar(cor_bottom) and np.isscalar(height)):
+        raise ValueError("cor_top, cor_bottom and height should be scalars")
+    if height <= 0:
+        raise ValueError("height should be positive")
+    s = (cor_bottom - cor_top) / height
+    if abs(s) >= 1:
+        raise ValueError("cor_top and cor_bottom differ by more than height")
+
+    phi = np.arcsin(s)  # tilt of the axis within the detector plane
+    cor_mid = (cor_top + cor_bottom) / 2  # centre of rotation half way between the two
+
+    geo.COR = cor_mid * np.cos(phi)
+    rot = getattr(geo, "rotDetector", None)
+    rot = np.zeros(3) if rot is None else np.array(rot, dtype=np.float64)
+    rot[..., 0] += phi
+    geo.rotDetector = rot
+    off = getattr(geo, "offOrigin", None)
+    off = np.zeros(3) if off is None else np.array(off, dtype=np.float64)
+    off[..., 0] -= cor_mid * np.sin(phi)  # Python order is (z, y, x)
+    geo.offOrigin = off
+    return geo
+
+
+def computeImageGeo(geo) -> Geometry:
+    """Image size and voxel size that suit the detector and the scan.
+
+    The voxels get the size of a detector pixel seen at the rotation axis,
+    ``dDetector * DSO / DSD`` (``dDetector`` for parallel beam), and there are
+    enough of them to cover the field of view: the circle that every
+    projection sees in the axial plane (larger with an offset, half-fan,
+    detector), and the detector's height at the axis. Useful for real data,
+    where the image size is not given.
+
+    Parameters
+    ----------
+    geo : Geometry
+        The scanner geometry, with the detector and distances set (it is not
+        modified). Per-projection ``DSO``, ``DSD`` and ``offDetector`` are
+        averaged / their largest offset is used.
+
+    Returns
+    -------
+    Geometry
+        A copy of ``geo`` with ``nVoxel``, ``dVoxel`` and ``sVoxel`` set.
+
+    Examples
+    --------
+    >>> geo = tigre.computeImageGeo(geo)
+    """
+    geo = copy.deepcopy(geo)
+    d_v, d_u = (float(x) for x in np.asarray(geo.dDetector, dtype=np.float64).ravel()[:2])
+    n_v, n_u = (float(x) for x in np.asarray(geo.nDetector, dtype=np.float64).ravel()[:2])
+    off = np.zeros(2) if getattr(geo, "offDetector", None) is None else np.asarray(geo.offDetector, dtype=np.float64).reshape(-1, 2)
+    off_v, off_u = np.abs(off).max(axis=0)
+    u_max = n_u * d_u / 2 + off_u  # furthest detector column from the central ray, mm
+    v_max = n_v * d_v / 2 + off_v
+    if getattr(geo, "mode", "cone") == "parallel":
+        mag = 1.0
+        radius = u_max
+    else:
+        DSO = float(np.mean(geo.DSO))
+        DSD = float(np.mean(geo.DSD))
+        mag = DSD / DSO
+        radius = DSO * u_max / np.hypot(DSD, u_max)  # distance of the outermost ray from the axis
+    d_xy = d_u / mag
+    d_z = d_v / mag
+    n_xy = int(np.ceil(2 * radius / d_xy))
+    n_z = int(np.ceil(2 * v_max / mag / d_z))
+    geo.nVoxel = np.array([n_z, n_xy, n_xy])
+    geo.dVoxel = np.array([d_z, d_xy, d_xy])
+    geo.sVoxel = geo.nVoxel * geo.dVoxel
+    return geo
+
+
+def changeResolution(geo, factor, proj=None):
+    """Coarser version of a geometry, and optionally of its projections.
+
+    The image keeps its physical size, ``sVoxel``, with ``factor`` times fewer
+    voxels along each axis. If ``proj`` is given, the projections are binned by
+    the same factor (the mean of each ``factor`` x ``factor`` block of pixels)
+    and the detector changes to match; pixels that do not fill a whole block,
+    at the end of each detector row or column, are dropped, and ``offDetector``
+    moves so that the binned pixels stay where they were. Useful to try
+    parameters on a small problem first.
+
+    Parameters
+    ----------
+    geo : Geometry
+        The scanner geometry (it is not modified).
+    factor : int
+        Reduction factor, 1 or more.
+    proj : numpy.ndarray, optional
+        Projections, shape ``(N, nDetector[0], nDetector[1])``.
+
+    Returns
+    -------
+    Geometry, or (Geometry, numpy.ndarray)
+        The new geometry; with ``proj``, also the binned projections, float32.
+
+    Examples
+    --------
+    >>> geo_small, proj_small = tigre.changeResolution(geo, 2, proj)
+    """
+    factor = int(factor)
+    if factor < 1:
+        raise ValueError("factor should be an integer, 1 or more")
+    geo = copy.deepcopy(geo)
+    n_voxel = np.asarray(geo.nVoxel)
+    geo.nVoxel = np.maximum(np.round(n_voxel / factor), 1).astype(int)
+    geo.dVoxel = np.asarray(geo.sVoxel, dtype=np.float64) / geo.nVoxel
+    if proj is None:
+        return geo
+
+    proj = np.asarray(proj)
+    n_det = np.asarray(geo.nDetector).astype(int)
+    if proj.ndim != 3 or tuple(proj.shape[1:]) != tuple(n_det):
+        raise ValueError("proj should have shape (N, nDetector[0], nDetector[1])")
+    n_new = n_det // factor
+    if (n_new < 1).any():
+        raise ValueError("factor is larger than the detector")
+    kept = n_new * factor
+    binned = proj[:, : kept[0], : kept[1]].reshape(proj.shape[0], n_new[0], factor, n_new[1], factor)
+    binned = binned.mean(axis=(2, 4), dtype=np.float64).astype(np.float32)
+    d_det = np.asarray(geo.dDetector, dtype=np.float64)
+    # The dropped pixels are at the high-index end; the kept ones are centred lower by half of them.
+    # u grows with the column and v with the row (row 0 is the -z end of the detector).
+    shift = (n_det - kept) * d_det / 2
+    if getattr(geo, "offDetector", None) is not None:
+        geo.offDetector = np.asarray(geo.offDetector, dtype=np.float64) - shift
+    else:
+        geo.offDetector = -shift
+    geo.nDetector = n_new
+    geo.dDetector = d_det * factor
+    geo.sDetector = geo.nDetector * geo.dDetector
+    return geo, binned
+
+
+def spotDriftGeo(geo, drift, angles) -> Geometry:
+    """Geometry for a source focal spot that drifts during the scan.
+
+    The drift is the movement of the source from its nominal position, in mm,
+    measured in the frame that rotates with the scanner: along the detector
+    ``u`` and ``v`` directions, and optionally along the central ray. It is
+    described exactly with fields TIGRE already has: the source and the
+    detector are moved back together, so the source returns to its nominal
+    place, the detector offset ``offDetector`` takes the opposite shift, and
+    the image offset ``offOrigin`` takes it too, rotated with each angle. A
+    drift along the central ray changes ``DSO`` and ``DSD``. All of these
+    become per-projection values.
+
+    Parameters
+    ----------
+    geo : Geometry
+        A cone-beam geometry (it is not modified).
+    drift : numpy.ndarray
+        Shape ``(N, 2)`` or ``(N, 3)``, one row per projection, or a single
+        row for a constant offset. Columns, in mm: drift along ``v`` (same
+        direction as ``offDetector[..., 0]``, +z for a standard scan), along
+        ``u`` (same direction as ``offDetector[..., 1]``) and, optionally,
+        along the central ray towards the detector.
+    angles : numpy.ndarray
+        The projection angles, shape ``(N,)`` or ``(N, 3)``, as given to the
+        operators and algorithms.
+
+    Returns
+    -------
+    Geometry
+        A copy of ``geo`` with per-projection ``offOrigin``, ``offDetector``,
+        ``DSO`` and ``DSD``.
+
+    Examples
+    --------
+    >>> geo = tigre.spotDriftGeo(geo, drift, angles)  # drift: (N, 2), mm
+    """
+    if getattr(geo, "mode", "cone") == "parallel":
+        raise ValueError("spotDriftGeo needs a cone-beam geometry; a parallel beam has no source position")
+    geo = copy.deepcopy(geo)
+    angles = np.asarray(angles, dtype=np.float64)
+    if angles.ndim == 1:
+        angles = np.stack([angles, 0 * angles, 0 * angles], axis=1)
+    if angles.ndim != 2 or angles.shape[1] != 3:
+        raise ValueError("angles should have shape (N,) or (N, 3)")
+    n = angles.shape[0]
+    drift = np.atleast_2d(np.asarray(drift, dtype=np.float64))
+    if drift.ndim != 2 or drift.shape[1] not in (2, 3) or drift.shape[0] not in (1, n):
+        raise ValueError("drift should have shape (N, 2) or (N, 3), or a single row, with N = number of angles")
+    drift = np.broadcast_to(drift, (n, drift.shape[1]))
+    d_v, d_u = drift[:, 0], drift[:, 1]
+    d_w = drift[:, 2] if drift.shape[1] == 3 else np.zeros(n)
+
+    def per_angle(value, width):
+        value = np.zeros(width) if value is None else np.asarray(value, dtype=np.float64)
+        return np.array(np.broadcast_to(value, (n, width) if width else (n,)))
+
+    # Moving source and detector by -drift brings the source back; the image moves with them.
+    # The rotating frame's u and v axes in world coordinates (columns 2 and 3 of the Euler ZYZ
+    # rotation the projectors use).
+    a, t, p = angles[:, 0], angles[:, 1], angles[:, 2]
+    ax_u = np.stack([-np.cos(a) * np.cos(t) * np.sin(p) - np.sin(a) * np.cos(p),
+                     -np.sin(a) * np.cos(t) * np.sin(p) + np.cos(a) * np.cos(p),
+                     np.sin(t) * np.sin(p)], axis=1)  # (x, y, z)
+    ax_v = np.stack([np.cos(a) * np.sin(t), np.sin(a) * np.sin(t), np.cos(t)], axis=1)
+    shift_xyz = d_u[:, None] * ax_u + d_v[:, None] * ax_v
+    off_origin = per_angle(getattr(geo, "offOrigin", None), 3)
+    geo.offOrigin = off_origin - shift_xyz[:, ::-1]  # Python order is (z, y, x)
+    off_det = per_angle(getattr(geo, "offDetector", None), 2)
+    geo.offDetector = off_det - np.stack([d_v, d_u], axis=1)
+    geo.DSO = per_angle(geo.DSO, 0) - d_w
+    geo.DSD = per_angle(geo.DSD, 0) - d_w
+    return geo
+
+
 # Linear scan of source
 def staticDetLinearSourceGeo(geo,s_pos,s_rot=0,rot=0) -> Geometry:
     """Geometry for a fixed detector and a source that moves along a line.

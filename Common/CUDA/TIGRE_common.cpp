@@ -5,8 +5,9 @@
 #include <string>
 #include <vector>
 #include "TIGRE_common.hpp"
+// Prints like MATLAB's mexPrintf. It used to prefix every message with
+// "Common/CUDA/TIGRE_common.cpp (9): ", the location of this line, not the caller.
 void mexPrintf(const char* format, ...) {
-    PRINT_HERE("");
     va_list argpointer;
     va_start(argpointer, format);
     vprintf(format, argpointer);

@@ -2,14 +2,20 @@
 
 import datetime
 import os
+import importlib.util
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "_ext"))
-# the tigre package, for the API reference (its CUDA modules are mocked below)
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "Python"))
+# The tigre package, for the API reference. Where TIGRE is not installed (the
+# docs CI), use the source tree; its CUDA modules are mocked below. Where it is
+# installed (rendering the demos, docs/tools/build_demos.py), use the installed
+# one: the compiled modules live inside the package, so the source tree would
+# hide them and every demo would fail to import tigre.
+if importlib.util.find_spec("tigre") is None:
+    sys.path.insert(0, str(ROOT / "Python"))
 
 # -- Project information -----------------------------------------------------
 
@@ -52,6 +58,7 @@ extensions = [
 autodoc_mock_imports = [
     *("tigre.utilities.cuda_interface." + m for m in (
         "_Ax", "_Atb", "_AwminTV", "_minTV", "_minPICCS", "_tv_proximal", "_gpuUtils", "_RandomNumberGenerator")),
+    "tigre.plugins.pct._pct",
     "h5py", "tqdm", "torch",
 ]
 autodoc_typehints = "none"
@@ -95,23 +102,30 @@ def _changelog():
 
 latest_version, latest_date = _changelog()
 
-# Wheels attached to each GitHub release: their platform tag comes from the
-# cibuildwheel image (manylinux_2_28 since #827). If a release changes it, update
-# _WHEEL_PLATFORM, or the install commands on the Python install page will 404.
+# Wheels attached to each GitHub release: the Linux platform tag comes from the
+# cibuildwheel image (manylinux_2_28 since #827), the Windows one is win_amd64
+# (Windows wheels since #948). If a release changes them, update them here, or
+# the install commands on the Python install page will 404.
 _WHEEL_PYTHONS = ["311", "312", "313", "314"]
-_WHEEL_PLATFORM = "manylinux_2_24_x86_64.manylinux_2_28_x86_64"
+_WHEEL_PLATFORM = "manylinux_2_24_x86_64.manylinux_2_28_x86_64"  # Linux (also used on Colab)
+_WHEEL_PLATFORMS = {"Linux": (_WHEEL_PLATFORM, "sh"), "Windows": ("win_amd64", "bat")}
 
 
 def _wheel_commands():
-    """Write the copy-paste pip commands for the latest release's wheels."""
+    """Write the copy-paste pip commands for the latest release's wheels: a tab per
+    operating system, and in each a tab per Python version."""
     base = f"https://github.com/CERN/TIGRE/releases/download/v{latest_version}"
-    lines = ["::::{tab-set}", ":sync-group: python", ""]
-    for py in _WHEEL_PYTHONS:
-        tag = f"cp{py}"
-        wheel = f"tigre-{latest_version}-{tag}-{tag}-{_WHEEL_PLATFORM}.whl"
-        lines += [f":::{{tab-item}} Python 3.{py[1:]}", f":sync: py3{py[1:]}", "",
-                  "```sh", f"pip install {base}/{wheel}", "```", ":::", ""]
-    lines.append("::::")
+    lines = ["::::::{tab-set}", ":sync-group: os", ""]
+    for os_name, (platform, lexer) in _WHEEL_PLATFORMS.items():
+        lines += [f":::::{{tab-item}} {os_name}", f":sync: {os_name.lower()}", "",
+                  "::::{tab-set}", ":sync-group: python", ""]
+        for py in _WHEEL_PYTHONS:
+            tag = f"cp{py}"
+            wheel = f"tigre-{latest_version}-{tag}-{tag}-{platform}.whl"
+            lines += [f":::{{tab-item}} Python 3.{py[1:]}", f":sync: py3{py[1:]}", "",
+                      f"```{lexer}", f"pip install {base}/{wheel}", "```", ":::", ""]
+        lines += ["::::", ":::::", ""]
+    lines.append("::::::")
     out = pathlib.Path(__file__).resolve().parent / "_generated" / "wheels.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -165,6 +179,9 @@ sphinx_gallery_conf = {
     "show_memory": False,
     "write_computation_times": False,
     "image_scrapers": ("tigre_demos.scraper",),
+    # Thumbnail for demos shown without output (they need data or hardware the
+    # website build does not have): a grey TIGRE icon.
+    "default_thumb_file": str(pathlib.Path(__file__).parent / "_static" / "demo-no-output.png"),
     # Notebooks open in Google Colab (see _colab_button below): their first cell
     # installs the latest release's wheel there, and does nothing elsewhere.
     "first_notebook_cell": (
@@ -219,6 +236,8 @@ notfound_context = {
     ),
 }
 templates_path = ["_templates"]
+
+html_show_sourcelink = False  # "Edit on GitHub" covers contributors
 
 html_theme_options = {
     "github_url": "https://github.com/CERN/TIGRE",
@@ -316,6 +335,55 @@ def _thumbnail_alt(app, exception):
             page.write_text(new, encoding="utf-8")
 
 
+def _demo_thumbnails(app, exception):
+    """Tidy the demo thumbnails on the demos index.
+
+    - Animated thumbnails become still. Demos that animate a volume get an
+      animated GIF thumbnail, so the index had a dozen images moving at once;
+      the animations stay on the demo pages. The kept frame is the one with
+      most mid-grey pixels, which shows most of the object (the first and last
+      slices are often empty).
+    - Demos shown without output get a grey TIGRE icon instead of
+      sphinx-gallery's blue and yellow placeholder. (``default_thumb_file``
+      does the same for newly rendered demos; this covers the stored ones.)
+    """
+    if exception is not None or app.builder.format != "html":
+        return
+    import numpy as np
+    from PIL import Image
+
+    images = pathlib.Path(app.outdir, "_images")
+    placeholder = pathlib.Path(app.confdir, "_static", "demo-no-output.png")
+
+    def mid_grey(frame):
+        grey = np.asarray(frame.convert("L"))
+        return int(((grey > 40) & (grey < 220)).sum())
+
+    for thumb in images.glob("sphx_glr_*_thumb.gif"):
+        with Image.open(thumb) as im:
+            frames = getattr(im, "n_frames", 1)
+            if frames < 2:
+                continue
+            scores = []
+            for k in range(frames):
+                im.seek(k)
+                scores.append(mid_grey(im))
+            im.seek(int(np.argmax(scores)))
+            still = im.convert("RGB")
+        still.save(thumb)
+
+    for thumb in images.glob("sphx_glr_*_thumb.png"):
+        with Image.open(thumb) as im:
+            rgb = np.asarray(im.convert("RGB")).astype(int)
+            size = im.size
+        blue = (np.abs(rgb - [173, 216, 230]).sum(-1) < 40).mean()
+        yellow = (np.abs(rgb - [255, 228, 181]).sum(-1) < 40).mean()
+        if blue > 0.005 and yellow > 0.1:
+            with Image.open(placeholder) as ph:
+                ph.convert("RGB").resize(size).save(thumb)
+
+
 def setup(app):
     app.connect("source-read", _colab_button)
     app.connect("build-finished", _thumbnail_alt)
+    app.connect("build-finished", _demo_thumbnails)

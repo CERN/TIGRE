@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/CERN/TIGRE"
 url: "https://cern.github.io/TIGRE/"
 license: BSD-3-Clause
-version: "3.3.1"
+version: "3.3.2"
 keywords:
   - computed tomography
   - CT reconstruction

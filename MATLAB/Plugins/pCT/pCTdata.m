@@ -18,11 +18,9 @@ function data=pCTdata()
 % Coded by:           Stefanie Kaser 
 %--------------------------------------------------------------------------
 
-% Load pCT test data (method as in ../MRheadbrain/headPhantom.m by 
-% Kyungsang Kim & Ander Biguri )
-curr_path=mfilename('fullpath');
-data_path=curr_path(1:end-length('/MATLAB/Test_data/pCT_test_data/pCTdata'));
-data_path=[data_path '/Common/data/'];
-data=load([data_path 'pCT_data.mat']);
+% Load the pCT test data set (MATLAB/Plugins/pCT/data/pCT_data.mat), from
+% wherever MATLAB's current folder is.
+data_file=fullfile(fileparts(mfilename('fullpath')),'data','pCT_data.mat');
+data=load(data_file);
 
 end

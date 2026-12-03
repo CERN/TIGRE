@@ -24,7 +24,7 @@ Nikon scan, from download to the final image.
 | Diondo | `DiondoDataLoader` | `DiondoDataLoader` |
 | Varian TrueBeam on-board CBCT | `VarianDataLoader` | `VarianDataLoader` |
 | DXchange (HDF5, used at synchrotrons) | `DXChangeDataLoader` | `DXChangeDataLoader` |
-| DICOM (tested on Philips Allura only) | | `dicomDataLoader` |
+| DICOM C-arm CBCT (tested on Philips Allura only) | `DicomDataLoader` | `dicomDataLoader` |
 
 ::::{tab-set}
 :sync-group: lang
@@ -72,8 +72,23 @@ Bruker folders sometimes hold more than one dataset; choose one with
 By default it also applies an acceleration-deceleration correction (`acdc`),
 detector point-scatter correction (`dps`) and kernel-based scatter
 correction (`sc`); each can be switched off with the option of the same name.
-It has been tested on clinical data from TrueBeam 2.7. The MATLAB version
-has further options, including beam-hardening correction.
+It has been tested on clinical data from TrueBeam 2.7. Beam-hardening
+correction (`bh` in both languages) is off by default: it is slow and
+only worth it if the images show cupping. It needs the factory calibration in
+`Calibrations/ASC/Factory/Calibration.xml`. The Python version is a new port
+that has not been tested on real data yet: if it fails or the result looks
+wrong, please [open an issue](https://github.com/CERN/TIGRE/issues).
+
+### DICOM C-arm CBCT
+
+`DicomDataLoader` (Python) and `dicomDataLoader` (MATLAB) read every `.dcm`
+file in a folder: either one multi-frame file (a standard scan) or one file
+per projection. In Python it needs the `pydicom` package
+(`pip install pydicom`), and it returns the DICOM headers as a fourth output.
+The MATLAB version has been tested on Philips Allura C-arm data only and
+warns for other scanners. The Python version is a new port that has not been
+tested on real scanner data yet: if it fails or the result looks wrong, please
+[open an issue](https://github.com/CERN/TIGRE/issues).
 
 ## Other scanners
 

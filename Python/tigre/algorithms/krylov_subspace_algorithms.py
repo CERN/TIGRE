@@ -152,14 +152,15 @@ class CGLS(IterativeReconAlg):  # noqa: D101
                 # proj - Ax(res), then r and p, in the arrays already there rather than in new full-size
                 # temporaries (each a fresh allocation; on host arrays these vector passes took longer than the
                 # projector calls). The same values.
-                resid = tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
-                if resid.dtype == np.result_type(self.proj, resid):
-                    np.subtract(self.proj, resid, out=resid)
-                else:
-                    resid = self.proj - resid
-                self.l2l[0, i] = l2norm(resid)
-                del resid
-                if i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
+                if self.check_residual or self.computel2:
+                    resid = tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
+                    if resid.dtype == np.result_type(self.proj, resid):
+                        np.subtract(self.proj, resid, out=resid)
+                    else:
+                        resid = self.proj - resid
+                    self.l2l[0, i] = l2norm(resid)
+                    del resid
+                if self.check_residual and i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
                     # Undo the step that lost orthogonality.
                     self.res -= alpha * self.__p__
 
@@ -287,8 +288,9 @@ class LSQR(IterativeReconAlg):
                 if self.Quameasopts is not None:
                     self.error_measurement(res_prev, i)
 
-                self.l2l[0, i] = l2norm(self.proj - tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
-                if i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
+                if self.check_residual or self.computel2:
+                    self.l2l[0, i] = l2norm(self.proj - tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
+                if self.check_residual and i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
                     self.res -= (phi / rho) * (self.__v__-self.__w__)/((theta / rho))
                     if self.verbose:
                         print("re-initilization of LSQR called at iteration:" + str(i))
@@ -402,8 +404,9 @@ class hybrid_LSQR(IterativeReconAlg):
             if self.Quameasopts is not None:
                 self.error_measurement(res_prev, i)
 
-            self.l2l[0, i] = l2norm(self.proj - Ax(x, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
-            if i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
+            if self.check_residual or self.computel2:
+                self.l2l[0, i] = l2norm(self.proj - Ax(x, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
+            if self.check_residual and i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
                 print("hybrid LSQR stopped at iteration " + str(i) + " due to loss of orthogonality.")
                 return self.res
         return self.res
@@ -547,8 +550,9 @@ class LSMR(IterativeReconAlg):
                 if self.Quameasopts is not None:
                     self.error_measurement(res_prev, i)
 
-                self.l2l[0, i] = l2norm(self.proj - tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
-                if i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
+                if self.check_residual or self.computel2:
+                    self.l2l[0, i] = l2norm(self.proj - tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids))
+                if self.check_residual and i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
                     self.res -= (self.__zeta__ / (self.__rho__*self.__rhobar__)) * self.__hbar__ 
                     if self.verbose:
                         print("re-initilization of LSMR called at iteration:" + str(i))
@@ -562,6 +566,14 @@ class LSMR(IterativeReconAlg):
             if not restarted:
                 break
 lsmr = decorator(LSMR, name="lsmr")
+
+def _sumsq(q):
+    """Squared L2 norm; a 4D q (a stack of gradient components) summed per component."""
+    q = np.asarray(q)
+    if q.ndim == 4:
+        return float(sum(l2norm(q[k].ravel()) ** 2 for k in range(q.shape[0])))
+    return float(l2norm(q.ravel()) ** 2)
+
 
 class IRN_TV_CGLS(IterativeReconAlg):
     __doc__ = (
@@ -578,7 +590,32 @@ class IRN_TV_CGLS(IterativeReconAlg):
         self.re_init_at_iteration = 0
         # lmbda weights the TV term; MATLAB's default is 10.
         kwargs.setdefault("lmbda", 10)
+        # A prior term (irn_piccs_cgls) and the outer-iteration options, as MATLAB's
+        # IRN_PICCS_CGLS. Taken out before the base class sees the keywords.
+        prior = kwargs.pop("prior", None)
+        self.lmbda_prior = float(kwargs.pop("lmbda_prior", 0))
+        self.prior_norm = str(kwargs.pop("prior_norm", "tv")).lower()
+        self.outer_restart = str(kwargs.pop("outer_restart", "warm")).lower()
+        weights = kwargs.pop("weights", None)
+        weights_prior = kwargs.pop("weights_prior", None)
+        if self.prior_norm not in ("tv", "l2", "l1"):
+            raise ValueError("prior_norm should be 'tv', 'l2' or 'l1'")
+        if self.outer_restart not in ("warm", "cold"):
+            raise ValueError("outer_restart should be 'warm' or 'cold'")
         IterativeReconAlg.__init__(self, proj, geo, angles, niter, **kwargs)
+        shape = tuple(self.res.shape)
+
+        def image(value, name):
+            if value is None:
+                return None
+            value = np.asarray(value, dtype=np.float32)
+            if value.shape != shape:
+                raise ValueError(name + " should have the image's shape, " + str(shape) + ", got " + str(value.shape))
+            return value
+
+        self.prior = image(prior, "prior")
+        self.weights_init = image(weights, "weights")
+        self.weights_prior_init = image(weights_prior, "weights_prior")
 
     
     # The forward difference D and its EXACT adjoint. CGLS is applied to the
@@ -601,10 +638,11 @@ class IRN_TV_CGLS(IterativeReconAlg):
     def __Dt__(self, y, axis):
         return _forward_difference_adjoint(y, axis)
 
-    def __build_weights__(self):
-        Dxx = self.__D__(self.res, 0)
-        Dyx = self.__D__(self.res, 1)
-        Dzx = self.__D__(self.res, 2)
+    def __build_weights__(self, img=None):
+        img = self.res if img is None else img
+        Dxx = self.__D__(img, 0)
+        Dyx = self.__D__(img, 1)
+        Dzx = self.__D__(img, 2)
         # W^2 = 1/sqrt(|grad u|^2 + eps) is the half-quadratic weight that makes
         # ||W grad u||^2 a surrogate for the TV seminorm.
         return (Dxx**2+Dyx**2+Dzx**2+1e-6)**np.float32(-1/4)
@@ -619,12 +657,35 @@ class IRN_TV_CGLS(IterativeReconAlg):
                 + self.__Dt__(W * img3[1], 1)
                 + self.__Dt__(W * img3[2], 2))
 
+    # The weighted operator of the prior term and its transpose: W D for TV, W for
+    # the (reweighted) L1 norm, the identity for the L2 norm.
+    def Px(self, W, img):
+        if self.prior_norm == "tv":
+            return self.Lx(W, img)
+        if self.prior_norm == "l1":
+            return W * img
+        return img
+
+    def Ptx(self, W, y):
+        if self.prior_norm == "tv":
+            return self.Ltx(W, y)
+        if self.prior_norm == "l1":
+            return W * y
+        return y
+
     def run_main_iter(self):
+        # One column per inner (CGLS) step, for the residual and the quality
+        # measures alike, as MATLAB records them per iteration. (lq had niter
+        # columns, filled once per outer iteration, so computel2 together
+        # with the measures could not be returned.)
         self.l2l = np.zeros((1, self.niter*self.niter_outer), dtype=np.float32)
+        self.lq = np.zeros((self.lq.shape[0], self.niter*self.niter_outer))
         avgtime = []
 
         res0=self.res
-        best_res = np.float32(np.inf)
+        x0 = self.res.copy()  # what a cold outer restart goes back to
+        use_prior = self.prior is not None and self.lmbda_prior > 0
+        slp = np.sqrt(self.lmbda_prior, dtype=np.float32)
    
         for outer in range(self.niter_outer):
             if self.verbose:
@@ -632,93 +693,128 @@ class IRN_TV_CGLS(IterativeReconAlg):
                 self.niter=self.niter_outer
                 self._estimate_time_until_completion(outer)
                 self.niter=niter
-            if self.Quameasopts is not None:
-                res_prev = copy.deepcopy(self.res)
             avgtic = default_timer()    
 
 
-            W=self.__build_weights__()
-            res_prev_inner = np.float32(np.inf)
-            res_now = np.float32(np.inf)
-    
-            prox_aux_1 =Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
-            prox_aux_2 = self.Lx(W,self.res)*np.sqrt(self.lmbda, dtype=np.float32)
-    
-            r_aux_1 = self.proj - prox_aux_1
-            r_aux_2 = -prox_aux_2
-            #% Malena: changed the format, r_aux_2 is 3
-            #% r = cat(3,r_aux_1, r_aux_2); % Malena: size guide, erase later, N x N x (100 + N-1)
-            p_aux_1 = tigre.Atb(r_aux_1, self.geo, self.angles, backprojection_type="matched", gpuids=self.gpuids)
-            p_aux_2 = np.sqrt(self.lmbda, dtype=np.float32)*self.Ltx(W, r_aux_2)
-            p = p_aux_1 + p_aux_2
-            
-            gamma=np.float32(l2norm(p.ravel())**2)
+            # Weights from the current image (or the ones given, the first time)
+            if self.weights_init is not None:
+                W, self.weights_init = self.weights_init, None
+            else:
+                W=self.__build_weights__()
+            if use_prior and self.prior_norm != "l2":
+                if self.weights_prior_init is not None:
+                    W2, self.weights_prior_init = self.weights_prior_init, None
+                elif self.prior_norm == "tv":
+                    W2 = self.__build_weights__(self.res - self.prior)
+                else:  # ||W2 * v||^2 is a surrogate of ||v||_1
+                    W2 = ((self.res - self.prior) ** 2 + 1e-6) ** np.float32(-1 / 4)
+            else:
+                W2 = None
+            if self.outer_restart == "cold":
+                self.res = x0.copy()
+            sl = np.sqrt(self.lmbda, dtype=np.float32)
 
-            for i in range(self.niter):
-                res0=self.res
+            # CGLS on the stacked system [A; sl*W*D; slp*P] x = [b; 0; slp*P*prior].
+            # Loss of orthogonality is detected on the residual of that whole
+            # system, which CGLS keeps non-increasing in exact arithmetic.
+            # ||Ax-b|| alone may rise legitimately when the regularisation is
+            # strong, so it is not used. Compare only WITHIN one outer
+            # iteration: across a reweighting the weighted problems differ.
+            restart_cgls = True
+            fullres_prev = np.inf
+            restarted_at = -1
+            i = 0
+            while i < self.niter:
+                if restart_cgls:
+                    r_aux_1 = self.proj - Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
+                    r_aux_2 = -sl * self.Lx(W, self.res)
+                    p = tigre.Atb(r_aux_1, self.geo, self.angles, backprojection_type="matched", gpuids=self.gpuids)
+                    p = p + sl * self.Ltx(W, r_aux_2)
+                    if use_prior:
+                        # the stacked system gains the rows slp*P x = slp*P prior
+                        r_aux_3 = -slp * self.Px(W2, self.res - self.prior)
+                        p = p + slp * self.Ptx(W2, r_aux_3)
+                    gamma = np.float32(l2norm(p.ravel()) ** 2)
+                    restart_cgls = False
+
+                res0 = self.res
                 q_aux_1 = tigre.Ax(p, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
-                q_aux_2 = self.Lx(W,p)*np.sqrt(self.lmbda, dtype=np.float32)
+                q_aux_2 = sl * self.Lx(W, p)
+                qq = l2norm(q_aux_1.ravel()) ** 2 + _sumsq(q_aux_2)
+                if use_prior:
+                    q_aux_3 = slp * self.Px(W2, p)
+                    qq = qq + _sumsq(q_aux_3)
+                alpha = np.float32(gamma / qq)
+                self.res = self.res + alpha * p
+                step = outer * self.niter + i
+                if self.check_residual or self.computel2:
+                    aux = self.proj - tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
+                    # residual norm of the original least squares (not Tikhonov)
+                    self.l2l[0, step] = res_now = l2norm(aux.ravel())
 
-                #% q = cat(3, q_aux_1, q_aux_2{1},q_aux_2{2},q_aux_2{3}); % Probably never need to actually do this
-                #% alpha=gamma/norm(q(:),2)^2;
-                alpha=np.float32(gamma/(l2norm(q_aux_1.ravel())**2 + l2norm(q_aux_2[0].ravel())**2 + l2norm(q_aux_2[1].ravel())**2+l2norm(q_aux_2[2].ravel())**2))
-                self.res=self.res+alpha*p
-                aux=self.proj-tigre.Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
-                #% residual norm or the original least squares (not Tikhonov).
-                #% Think if that is what we want of the NE residual
-                step = outer*self.niter+i
-                self.l2l[0, step] = res_now = l2norm(aux.ravel())
+                if self.check_residual:
+                    fullres = float(res_now) ** 2 + _sumsq(sl * self.Lx(W, self.res))
+                    if use_prior:
+                        fullres += _sumsq(slp * self.Px(W2, self.res - self.prior))
+                    # Rises at the level of single precision rounding are not a
+                    # loss of orthogonality; undoing those only throws work away.
+                    if fullres > fullres_prev * (1 + 1e-4):
+                        self.res = res0  # undo the bad step
+                        self.l2l[0, step] = 0
+                        if restarted_at != i:
+                            # restart CGLS from the current image, same weights
+                            restarted_at = i
+                            restart_cgls = True
+                            if self.verbose:
+                                print("IRN_TV_CGLS: orthogonality lost at outer " + str(outer)
+                                      + ", inner " + str(i) + " - restarting CGLS")
+                            continue
+                        if self.verbose:
+                            print("IRN_TV_CGLS: orthogonality lost at outer " + str(outer)
+                                  + ", inner " + str(i) + " - reweighting")
+                        break
+                    fullres_prev = fullres
+                self.measure_quality(res0, step)
 
-                # The guard plain CGLS has always had and this loop never did.
-                # In exact arithmetic a CGLS residual cannot rise; when it
-                # does, orthogonality is lost and every later step compounds
-                # it. Left unchecked, niter_outer * niter such steps reach
-                # absurd values - measured mean 8469 / max 5e7 at 512^3, and
-                # 7e5 on a 64^3 phantom where the rise begins at step 2.
-                #
-                # Compare only WITHIN one outer iteration. Across a
-                # reweighting the two residuals belong to different weighted
-                # problems, so a first step that looks worse than the previous
-                # outer's last is not evidence of anything.
-                if i > 0 and res_now > res_prev_inner:
-                    self.res = res0
-                    self.l2l[0, step] = res_prev_inner
-                    res_now = res_prev_inner
-                    if self.verbose:
-                        print("IRN_TV_CGLS: residual rose at outer " + str(outer)
-                              + ", inner " + str(i) + " - reweighting")
-                    break
-                res_prev_inner = res_now
-              
-                #% If step is adequate, then continue withg CGLS
-                r_aux_1 = r_aux_1-alpha*q_aux_1
-                r_aux_2=r_aux_2-alpha*q_aux_2
+                # If step is adequate, then continue with CGLS
+                r_aux_1 = r_aux_1 - alpha * q_aux_1
+                r_aux_2 = r_aux_2 - alpha * q_aux_2
+                s = tigre.Atb(r_aux_1, self.geo, self.angles, backprojection_type="matched", gpuids=self.gpuids)
+                s = s + sl * self.Ltx(W, r_aux_2)
+                if use_prior:
+                    r_aux_3 = r_aux_3 - alpha * q_aux_3
+                    s = s + slp * self.Ptx(W2, r_aux_3)
 
-                s_aux_1 = tigre.Atb(r_aux_1, self.geo, self.angles, backprojection_type="matched", gpuids=self.gpuids)
-                s_aux_2 =  np.sqrt(self.lmbda, dtype=np.float32) * self.Ltx(W, r_aux_2)
-                s = s_aux_1 + s_aux_2
-
-                gamma1=np.float32(l2norm(s.ravel())**2)
-                beta=np.float32(gamma1/gamma)
-                gamma=gamma1
-                p=s+beta*p
+                gamma1 = np.float32(l2norm(s.ravel()) ** 2)
+                beta = np.float32(gamma1 / gamma)
+                gamma = gamma1
+                p = s + beta * p
+                i += 1
 
             avgtoc = default_timer()
             avgtime.append(abs(avgtic - avgtoc))
 
-            if self.Quameasopts is not None:
-                self.error_measurement(res_prev, outer)
-
-            # A whole reweighting that improved nothing means the outer
-            # iteration has stalled; more of them will not help.
-            if res_now >= best_res:
+            # A whole outer iteration without a single accepted step: more
+            # reweighting from the same image will not change anything.
+            if i == 0:
                 if self.verbose:
-                    print("IRN_TV_CGLS: reweighting " + str(outer)
-                          + " did not improve the residual - stopping")
+                    print("IRN_TV_CGLS: no further progress at outer " + str(outer) + " - stopping")
                 break
-            best_res = res_now
 
 irn_tv_cgls = decorator(IRN_TV_CGLS, name="irn_tv_cgls")
+
+
+class IRN_PICCS_CGLS(IRN_TV_CGLS):
+    """IRN_TV_CGLS with a prior-image term, as MATLAB's IRN_PICCS_CGLS (see the docs)."""
+
+    def __init__(self, proj, geo, angles, niter, **kwargs):
+        if kwargs.get("prior") is None:
+            raise ValueError("irn_piccs_cgls needs a prior image: prior=...")
+        kwargs.setdefault("lmbda_prior", 10)
+        IRN_TV_CGLS.__init__(self, proj, geo, angles, niter, **kwargs)
+
+
+irn_piccs_cgls = decorator(IRN_PICCS_CGLS, name="irn_piccs_cgls")
 
 
 class AB_GMRES(IterativeReconAlg): 
@@ -782,8 +878,9 @@ class AB_GMRES(IterativeReconAlg):
             w[k+1]=qk/h[k,k+1]
             y=np.linalg.lstsq(np.transpose(h[0:k+1,0:k+2]),e1*l2norm(r.ravel()),rcond=None)
             y=y[0]
-            self.l2l[0, k] = l2norm((self.proj - tigre.Ax(self.__compute_res__(self.res,w[0:k+1],y),self.geo,self.angles, "Siddon",gpuids=self.gpuids)).ravel())
-            if k > 0 and self.l2l[0, k] > self.l2l[0, k - 1]:
+            if self.check_residual or self.computel2:
+                self.l2l[0, k] = l2norm((self.proj - tigre.Ax(self.__compute_res__(self.res,w[0:k+1],y),self.geo,self.angles, "Siddon",gpuids=self.gpuids)).ravel())
+            if self.check_residual and k > 0 and self.l2l[0, k] > self.l2l[0, k - 1]:
                 # No restart path exists in GMRES here, so a genuine rise ends
                 # the run. It used to be tested as `re_init_at_iteration + 1 ==
                 # i` against a sentinel that is never reassigned, which fired
@@ -861,8 +958,9 @@ class BA_GMRES(IterativeReconAlg):
             y=np.linalg.lstsq(np.transpose(h[0:k+1,0:k+2]),e1*l2norm(r.ravel()),rcond=None)
             y=y[0]
 
-            self.l2l[0, k] = l2norm((self.proj - tigre.Ax(self.__compute_res__(self.res,w[0:k+1],y), self.geo, self.angles, "Siddon", gpuids=self.gpuids)).ravel())
-            if k > 0 and self.l2l[0, k] > self.l2l[0, k - 1]:
+            if self.check_residual or self.computel2:
+                self.l2l[0, k] = l2norm((self.proj - tigre.Ax(self.__compute_res__(self.res,w[0:k+1],y), self.geo, self.angles, "Siddon", gpuids=self.gpuids)).ravel())
+            if self.check_residual and k > 0 and self.l2l[0, k] > self.l2l[0, k - 1]:
                 # See the AB-GMRES note: no restart path, and the old sentinel
                 # test could only ever fire at one particular iteration.
                 print("BA-GMRES exited due to divergence at iteration "+str(k))
@@ -876,8 +974,8 @@ ba_gmres = decorator(BA_GMRES, name="ba_gmres")
 
 class hybrid_fLSQR_TV(IterativeReconAlg): 
     __doc__ = (
-        " hybrid_fLSQR_TV solves the CBCT problem using preconditioned hybrid flexuble LSQR with TV regularization\n"
-        "  AB_GMRES(PROJ,GEO,ANGLES,NITER) solves the reconstruction problem\n"
+        " hybrid_fLSQR_TV solves the CBCT problem using preconditioned hybrid flexible LSQR with TV regularization\n"
+        "  hybrid_fLSQR_TV(PROJ,GEO,ANGLES,NITER) solves the reconstruction problem\n"
         "  using the projection data PROJ taken over ALPHA angles, corresponding\n"
         "  to the geometry described in GEO, using NITER iterations."
     ) + IterativeReconAlg.__doc__
@@ -901,9 +999,10 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
         self.__V__ = np.zeros((self.niter,(np.prod(self.geo.nVoxel))),dtype=np.float32)
         self.__Z__ = np.zeros((self.niter,(np.prod(self.geo.nVoxel))),dtype=np.float32)
 
-        self.__M__ = np.zeros((self.niter,self.niter+1),dtype=np.float32) #% Projected matrix
-        self.__T__ = np.zeros((self.niter,self.niter),dtype=np.float32) #% Projected matrix
-        self.__proj_rhs__ = np.zeros((self.niter+1,1),dtype=np.float32) #% Projected right hand side
+        # The small projected matrices in double precision, as MATLAB.
+        self.__M__ = np.zeros((self.niter,self.niter+1),dtype=np.float64) #% Projected matrix
+        self.__T__ = np.zeros((self.niter,self.niter),dtype=np.float64) #% Projected matrix
+        self.__proj_rhs__ = np.zeros((self.niter+1,1),dtype=np.float64) #% Projected right hand side
     
 
       
@@ -958,13 +1057,15 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
         for i in range(self.niter):
             if self.verbose:
                 self._estimate_time_until_completion(i)
+            res_prev = self.res if self.Quameasopts is not None else None
             v=Atb(u,self.geo,self.angles,backprojection_type="matched", gpuids=self.gpuids)
             for j in range(i+1):
                 self.__T__[i,j] = inner(self.__V__[j],v)
                 v = v.ravel() - self.__T__[i,j]*self.__V__[j]
             v=np.reshape(v,self.res.shape)
             self.__T__[i,i] = l2norm(v.ravel())
-            v=v/self.__T__[i,i]
+            # T and M are float64 (as MATLAB), which would make v and u float64
+            v=(v/self.__T__[i,i]).astype(np.float32)
 
             z=self.mvT(k_aux,v)
 
@@ -985,7 +1086,7 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
                 self.__M__[i,j] = inner(self.__U__[j],u)
                 u = u.ravel() - np.dot(self.__M__[i,j],self.__U__[j])
             self.__M__[i,i+1]=l2norm(u.ravel())
-            u=u/self.__M__[i,i+1]
+            u=(u/self.__M__[i,i+1]).astype(np.float32)
             u=np.reshape(u,self.proj.shape)
             self.__U__[i+1]=u.ravel()
 
@@ -1015,11 +1116,14 @@ class hybrid_fLSQR_TV(IterativeReconAlg):
             x = x0 + np.reshape(d,self.res.shape) + xA0
             # update the TV weights from the new image, as MATLAB does
             W = self.__build_weights__(x)
-            self.l2l[0, i] = l2norm((self.proj - tigre.Ax(x, self.geo, self.angles, "Siddon", gpuids=self.gpuids)).ravel())
-            if i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
-                # Same as hybrid_LSQR: no restart path, so stop. (The message
-                # said BA-GMRES; this is hybrid_fLSQR_TV.)
-                print("hybrid fLSQR-TV exited due to divergence at iteration "+str(i))
+            self.res = x
+            if self.Quameasopts is not None:
+                self.error_measurement(res_prev, i)
+            if self.check_residual or self.computel2:
+                self.l2l[0, i] = l2norm((self.proj - tigre.Ax(x, self.geo, self.angles, "Siddon", gpuids=self.gpuids)).ravel())
+            if self.check_residual and i > 0 and self.l2l[0, i] > self.l2l[0, i - 1]:
+                # Same as hybrid_LSQR, and MATLAB: no restart path, so stop.
+                print("hybrid fLSQR-TV stopped at iteration " + str(i + 1) + ": the residual grew.")
                 self.res = x
                 return self.res
              
