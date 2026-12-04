@@ -262,7 +262,7 @@ static inline void kernelPixelBackprojection_parallel(const Geometry& geo, float
 }  // END kernelPixelBackprojectionFDK
 
 
-int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas, int nalpha, const GpuIds& gpuids, bool gpuData)
+int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* result,float const * const alphas, int nalpha, const GpuIds& gpuids, bool gpuData, bool matched)
 {
     // GPU arrays (#857): the pointers would be CUDA device memory, which a SYCL device
     // cannot read. tigre.Ax and tigre.Atb pass such arrays through the host instead.
@@ -452,13 +452,24 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
                 for (dev = 0; dev < deviceCount; dev++)
                     tigreSyclQueue(gpuids[dev]).wait_and_throw();
             }
+            // "matched": scale the slabs by the voxel volume over the detector pixel area before they are copied out,
+            // as voxel_backprojection2 does (and the CUDA code, which computes the factor in double)
+            const float matchedScale=(float)((double)geo.dVoxelX*geo.dVoxelY*geo.dVoxelZ/((double)geo.dDetecU*geo.dDetecV));
             // Copy the slabs back
             for (dev = 0; dev < deviceCount; dev++){
                 Geometry& geoSlab=geoArray[img_slice*deviceCount+dev];
                 size_t num_bytes_img_curr=(size_t)geoSlab.nVoxelX*(size_t)geoSlab.nVoxelY*(size_t)geoSlab.nVoxelZ*sizeof(float);
                 size_t img_linear_idx_start=(size_t)geo.nVoxelX*(size_t)geo.nVoxelY*(size_t)geoArray[0].nVoxelZ*(size_t)(img_slice*deviceCount+dev);
-                if (num_bytes_img_curr)
+                if (num_bytes_img_curr) {
+                    if (matched) {
+                        float* image=dimage[dev];
+                        const float constant=matchedScale;
+                        tigreSyclQueue(gpuids[dev]).parallel_for(sycl::range<1>(num_bytes_img_curr/sizeof(float)), [=](sycl::id<1> idx){
+                            image[idx]*=constant;
+                        });
+                    }
                     tigreSyclQueue(gpuids[dev]).memcpy(&result[img_linear_idx_start], dimage[dev], num_bytes_img_curr);
+                }
             }
             for (dev = 0; dev < deviceCount; dev++)
                 tigreSyclQueue(gpuids[dev]).wait_and_throw();
