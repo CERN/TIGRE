@@ -87,6 +87,8 @@ thank you.
   `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
   `sycl` and `metal` are still pending (#747). Needs an AMD GPU with texture hardware: Instinct MI300 and
   MI350 are not supported yet (#1000).
+- MATLAB: `Compile -backend hip` builds TIGRE for AMD GPUs with ROCm, with the same `ROCM_PATH`, `HIP_ARCH` and
+  `HIPCC` rules as the Python build. gpuArray support stays NVIDIA only.
 - Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
   NVIDIA driver, not the CUDA toolkit.
 - Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option
