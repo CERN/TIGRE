@@ -1,9 +1,26 @@
 
+#include "cuda_to_hip.h"
 #include "gpuUtils.hpp"
-#include <cuda_runtime_api.h>
-#include <cuda.h>
 #include <string.h>
 #include <stdio.h>
+
+#if defined(USE_HIP) && (defined(__CUDACC__) || defined(__HIPCC__))
+/*
+ * Hardware linear filtering of 3D and layered 2D float textures: the HIP
+ * runtime refuses it on gfx90a (Instinct MI200) and allows it on every other
+ * architecture with textures (issue #1000). Must give the same answer as
+ * TIGRE_HIP_HW_LINEAR in cuda_to_hip.h, which the device code uses.
+ */
+bool tigre_hw_linear_supported() {
+    int dev = 0;
+    cudaDeviceProp prop;
+    if (cudaGetDevice(&dev) != cudaSuccess || cudaGetDeviceProperties(&prop, dev) != cudaSuccess) {
+        cudaGetLastError();
+        return true;
+    }
+    return strncmp(prop.gcnArchName, "gfx90a", 6) != 0;
+}
+#endif
 
 int GetGpuIdArray(const char* kacGPUName, int* piDeviceIds, int iIdCountMax, char* pcMessage) {
     if (pcMessage) {
