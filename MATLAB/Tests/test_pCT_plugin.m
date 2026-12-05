@@ -3,7 +3,12 @@ function test_pCT_plugin()
 % of a 4x4 optimised radiography, no hull. Each pixel is the mean WEPL of
 % its protons, so pixel (iy,ix) must be 10+ix+4*iy. Fewer than 256 protons
 % used to fail to launch the kernel. Same as Python's test_pct_plugin.py.
-% Needs a GPU and Compile pCT.
+% Needs a GPU and Compile pCT; skipped if the plugin is not compiled, like the
+% Python test.
+if exist('pCTCubicSpline_mex','file')~=3
+    fprintf('SKIP pCT plugin: not compiled (Compile pCT)\n');
+    return
+end
 geo.dDetector=[0.5; 0.5];
 geo.sDetector=[2; 2];
 geo.DSID=245;

@@ -7,6 +7,8 @@ thank you.
 
 ## Unreleased
 
+## 3.3.2 (2026-11-30)
+
 ### Changed
 - MATLAB dual energy (`DeDecompose`, `MakeVMproj`, demo `d23_DualEnergy`) is now a plugin in
   `MATLAB/Plugins/DualEnergy`, always on the path after `InitTIGRE` (nothing to compile).

@@ -13,7 +13,7 @@ working tree is never touched, then:
   1. builds and installs TIGRE in a fresh virtual environment, only for this
      machine's GPUs (TIGRE_CUDA_ARCH=native, a much faster build);
   2. runs the Python tests (GPU tests included; -Extended adds the stress tests);
-  3. compiles the MATLAB MEX files and runs every MATLAB/Tests/test_*.m
+  3. compiles the MATLAB MEX files, plugins included, and runs every MATLAB/Tests/test_*.m
      (skip with -NoMatlab).
 At the end it prints a short summary, also saved as summary.md next to the logs,
 ready to paste into the pull request.
@@ -93,6 +93,7 @@ Write-Host "   commit $commit, checked out in $src"
 # 2. Build and install TIGRE.
 Write-Host "== Building TIGRE (TIGRE_CUDA_ARCH=native)"
 $env:TIGRE_CUDA_ARCH = "native"
+$env:TIGRE_PLUGINS = "all"  # build the plugins too, so their tests run
 $env:MPLBACKEND = "Agg"
 $venv = Join-Path $WorkDir "venv"
 if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
@@ -124,7 +125,7 @@ if (-not $NoMatlab) {
     $matlabScript = @"
 cd('$($src -replace "'", "''")\MATLAB');
 setenv('TIGRE_CUDA_ARCH','native');
-try, Compile; catch e, disp(getReport(e)); exit(2); end
+try, Compile('all'); catch e, disp(getReport(e)); exit(2); end
 InitTIGRE; addpath('Tests');
 t = dir('Tests/test_*.m'); failed = {};
 for k = 1:numel(t)
