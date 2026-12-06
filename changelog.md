@@ -11,8 +11,8 @@ thank you.
 
 ### Changed
 - Python 3.15 is supported (wheels and source installs). TIGRE now builds against the newest NumPy (the build no
-  longer caps it below 2.5.1) and runs with NumPy 1.23.5 or newer (it said 1.20, which never installed on the
-  supported Pythons).
+  longer caps it below 2.5.1) and needs NumPy 1.24 or newer (it said 1.20). NumPy 1.23 is not supported: its
+  bundled OpenBLAS solves linear systems wrongly on some Intel Xeon CPUs.
 - `h5py` is now optional: only `DXChangeDataLoader` needs it. Install it with `conda install -c conda-forge h5py`,
   `pip install "tigre[hdf5]"` or `pip install h5py`. pip has no prebuilt h5py for Python 3.15 yet: on 3.15 install it
   with conda, or use Python 3.14 for that loader.

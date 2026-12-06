@@ -1041,7 +1041,7 @@ dev = [
 requires-dist = [
     { name = "h5py", marker = "extra == 'hdf5'" },
     { name = "matplotlib" },
-    { name = "numpy", specifier = ">=1.23.5" },
+    { name = "numpy", specifier = ">=1.24" },
     { name = "scipy" },
     { name = "tqdm" },
 ]
