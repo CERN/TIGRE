@@ -32,7 +32,7 @@ jobs:
         # the newest Python with the newest NumPy.
         include:
           - python: "3.11"
-            numpy: "numpy==1.23.5"
+            numpy: "numpy==1.24.0"
           - python: "3.15"
             numpy: "numpy"
     # CUDA toolkit is needed to compile TIGRE. GitHub-hosted runners have no GPU,
