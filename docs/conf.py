@@ -125,6 +125,17 @@ def _wheel_commands():
             lines += [f":::{{tab-item}} Python 3.{py[1:]}", f":sync: py3{py[1:]}", "",
                       f"```{lexer}", f"pip install {base}/{wheel}", "```", ":::", ""]
         lines += ["::::", ":::::", ""]
+    # Linux ARM64 (aarch64) wheels, since 3.3.3. Their platform tag is set when they
+    # are built, so pip picks the wheel from the release's list of files instead.
+    if tuple(int(n) for n in latest_version.split(".")) >= (3, 3, 3):
+        lines += [":::::{tab-item} Linux ARM64", ":sync: linux-arm64", "",
+                  "For Linux on ARM64 (aarch64), any supported Python version:", "",
+                  "```sh",
+                  f"pip install tigre=={latest_version} --find-links "
+                  f"https://github.com/CERN/TIGRE/releases/expanded_assets/v{latest_version}",
+                  "```", "",
+                  "These wheels have not been tested on ARM64 hardware yet: if one fails, please",
+                  "[open an issue](https://github.com/CERN/TIGRE/issues).", ":::::", ""]
     lines.append("::::::")
     out = pathlib.Path(__file__).resolve().parent / "_generated" / "wheels.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")

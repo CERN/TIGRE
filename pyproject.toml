@@ -89,8 +89,11 @@ repair-wheel-command = "delvewheel repair --add-path \"%CUDA_PATH%\\bin\" -w {de
 # rest of the build keeps GCC 14 (same C++ ABI).
 # The package install is retried: NVIDIA's repository occasionally serves an index
 # whose metadata files are not there yet (404) while it is being updated.
+# The same steps build the ARM64 (aarch64) wheels on an ARM runner: NVIDIA calls
+# that repository "sbsa" (Grace Hopper, Grace Blackwell, DGX Spark; not Jetson).
 before-all = """
-curl -fsSL --retry 5 --retry-delay 10 -o /etc/yum.repos.d/cuda-rhel8.repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo &&
+CUDA_REPO_ARCH=$(uname -m | sed 's/aarch64/sbsa/') &&
+curl -fsSL --retry 5 --retry-delay 10 -o /etc/yum.repos.d/cuda-rhel8.repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/$CUDA_REPO_ARCH/cuda-rhel8.repo &&
 for attempt in 1 2 3 4 5; do
   dnf clean all && dnf -y install cuda-nvcc-12-8 cuda-cudart-devel-12-8 libcurand-devel-12-8 gcc-toolset-13-gcc-c++ && break;
   echo "Package install failed (attempt $attempt), retrying in 60 s";

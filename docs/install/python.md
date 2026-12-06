@@ -13,7 +13,7 @@ installing it in its own virtual environment (venv or conda).
 ## Prebuilt wheels
 
 Each [GitHub release](https://github.com/CERN/TIGRE/releases) has prebuilt
-wheels for x86-64 Linux and Windows. They bundle the CUDA runtime, so you need
+wheels for x86-64 Linux and Windows, and (since 3.3.3) for ARM64 Linux. They bundle the CUDA runtime, so you need
 no CUDA toolkit or compiler: only an NVIDIA GPU and its driver (see
 [what the wheels need](#what-the-wheels-need)).
 
@@ -32,10 +32,16 @@ your Python version or system, install from source instead, or try the
 
 - **Linux on x86-64** with glibc 2.28 or newer: Ubuntu 18.10+, Debian 10+,
   RHEL/Rocky/Alma 8+, Fedora 29+ and most current distributions; or
-  **Windows 10 or 11 on x86-64**.
+  **Windows 10 or 11 on x86-64**; or
+  **Linux on ARM64** (aarch64) with glibc 2.28 or newer, with an NVIDIA GPU:
+  Grace Hopper (GH200) and Grace Blackwell (GB200, DGX Spark) systems. The
+  ARM64 wheels have not been tested on such hardware yet. They do not run on
+  NVIDIA Jetson boards, which need their own CUDA: install from source there.
 - **An NVIDIA GPU of compute capability 5.0 or newer** (Maxwell, from 2014,
   to Blackwell). Look your GPU up on
-  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus).
+  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus). On a GPU newer
+  than Blackwell the wheels stop with `no kernel image is available`: see
+  [Troubleshooting](../user-guide/troubleshooting.md) and please tell us.
 - **An NVIDIA driver for CUDA 12.8**: version 570 or newer on Linux, 572.61 or
   newer on Windows. Older drivers of the CUDA 12 series (from 525 on Linux)
   support all of CUDA 12 through NVIDIA's

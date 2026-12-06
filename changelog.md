@@ -15,6 +15,13 @@ thank you.
   `pip install "tigre[hdf5]"` or `pip install h5py`. pip has no prebuilt h5py for Python 3.15 yet: on 3.15 install it
   with conda, or use Python 3.14 for that loader.
 
+### Added
+- Prebuilt wheels for Linux on ARM64 (aarch64), for NVIDIA Grace Hopper and Grace Blackwell systems
+  (GH200, GB200, DGX Spark). They have not been tested on such hardware yet; they do not run on Jetson boards.
+
+- When TIGRE has no GPU code for your GPU (`no kernel image is available`, usually a GPU newer than the CUDA a
+  wheel was built with), the error now says so and how to fix it, in Python and MATLAB.
+
 ### Fixed
 - Python 3.15: running the tests without the proton CT plugin compiled stopped pytest with an internal error,
   because of how the plugin re-raised its ImportError.
