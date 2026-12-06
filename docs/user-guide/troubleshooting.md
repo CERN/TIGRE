@@ -94,8 +94,7 @@ the wheels were built with (CUDA 12.8, which covers GPUs up to Blackwell).
 Please [open an issue](https://github.com/CERN/TIGRE/issues) with your GPU
 model, and we will release wheels built for it. Until then, install TIGRE
 [from source](../install/python.md#install-from-source) with a CUDA version
-that supports your GPU. The wheels contain no portable (PTX) GPU code on
-purpose: it would let them run on newer GPUs, but slower than a proper build.
+that supports your GPU.
 
 **`One (or more) of your GPUs is being heavily used by another program`.**
 A warning: less than half of a selected GPU's memory is free, so TIGRE may
