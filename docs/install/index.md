@@ -33,7 +33,7 @@ v0.1 release.
   Linux, 572.61 or newer on Windows).
   When you compile TIGRE yourself, it is built for every GPU architecture your
   CUDA toolkit supports.
-- Python 3.11 to 3.14, or MATLAB R2016b or newer.
+- Python 3.11 to 3.15, or MATLAB R2016b or newer.
 - To compile: the CUDA toolkit and a C++ compiler (MSVC on Windows, gcc on
   Linux).
 

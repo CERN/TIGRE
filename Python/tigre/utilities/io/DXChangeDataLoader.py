@@ -5,7 +5,6 @@ import os
 import math
 import numpy as np
 from tqdm import tqdm
-import h5py
 
 from configparser import ConfigParser
 from tigre.utilities.geometry import geometry
@@ -32,6 +31,15 @@ def DXChangeDataLoader(filename):
     angles : numpy.ndarray
         Projection angles in radians.
     """
+
+    try:
+        import h5py
+    except ImportError as err:
+        raise ImportError(
+            'DXChangeDataLoader needs h5py, which TIGRE does not install by default: pip install h5py '
+            '(or install TIGRE with pip install "tigre[hdf5]"). See "Reading HDF5 data" in the '
+            "Python install guide."
+        ) from err
 
     with h5py.File(filename, "r") as f:
         group = f['/exchange/']

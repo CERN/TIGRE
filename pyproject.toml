@@ -6,7 +6,8 @@ requires = [
 	"setuptools>=77",
 	"wheel",
 	"Cython",
-	"numpy<2.5.1",
+	# Building against NumPy 2 makes extensions that also run on NumPy 1.x.
+	"numpy>=2.0",
 	]
 build-backend = "setuptools.build_meta"
 
@@ -15,9 +16,9 @@ name="tigre"
 version="3.3.2"
 dependencies = [
 	"matplotlib",
-	"numpy>=1.20.0",
+	# 1.23.5: the oldest NumPy tested, on Python 3.11 (no older NumPy installs there).
+	"numpy>=1.23.5",
 	"scipy",
-	"h5py",
 	"tqdm"
 ]
 authors=[
@@ -27,7 +28,11 @@ authors=[
 ]
 license="BSD-3-Clause"
 license-files=["LICENSE.txt"]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+# Only DXChangeDataLoader needs h5py: pip install "tigre[hdf5]".
+hdf5 = ["h5py"]
 
 [dependency-groups]
 dev = [

@@ -7,6 +7,17 @@ thank you.
 
 ## Unreleased
 
+### Changed
+- Python 3.15 is supported (wheels and source installs). TIGRE now builds against the newest NumPy (the build no
+  longer caps it below 2.5.1) and runs with NumPy 1.23.5 or newer (it said 1.20, which never installed on the
+  supported Pythons).
+- `h5py` is now optional: only `DXChangeDataLoader` needs it. Install it with `pip install "tigre[hdf5]"` (or
+  `pip install h5py`). h5py has no prebuilt packages for Python 3.15 yet, so use Python 3.14 or older for that loader.
+
+### Fixed
+- Python 3.15: running the tests without the proton CT plugin compiled stopped pytest with an internal error,
+  because of how the plugin re-raised its ImportError.
+
 ## 3.3.2 (2026-11-30)
 
 ### Changed

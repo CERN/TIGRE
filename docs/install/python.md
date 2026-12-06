@@ -7,7 +7,7 @@ myst:
 
 # Python
 
-TIGRE supports Python 3.11 to 3.14 on Windows and Linux. We recommend
+TIGRE supports Python 3.11 to 3.15 on Windows and Linux. We recommend
 installing it in its own virtual environment (venv or conda).
 
 ## Prebuilt wheels
@@ -53,7 +53,7 @@ a few minutes.
 ::::::{tab-set}
 
 ::::{tab-item} Windows
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads)
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
@@ -67,7 +67,7 @@ Your Windows user name must not contain spaces.
 ::::
 
 ::::{tab-item} Linux
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
@@ -147,6 +147,38 @@ At the moment only `cuda` can be built. The others are being added: `hip` in
 [#885](https://github.com/CERN/TIGRE/issues/885) and `metal` in
 [#876](https://github.com/CERN/TIGRE/issues/876). If the build picks one of
 them, it stops and says so; set `TIGRE_BACKEND=cuda` to build for NVIDIA GPUs.
+
+## Reading HDF5 data
+
+`DXChangeDataLoader` (DXchange files, used at synchrotrons) needs the `h5py`
+package, which TIGRE does not install by default. No other part of TIGRE uses
+it. Add it with the `hdf5` extra when you install TIGRE:
+
+```sh
+# from GitHub
+pip install "tigre[hdf5] @ git+https://github.com/CERN/TIGRE.git"
+
+# from a local clone, in the TIGRE folder
+pip install ".[hdf5]"
+```
+
+or, if TIGRE is already installed (from a wheel, for example), install it on
+its own with `pip install h5py`. These commands work as written in Windows cmd
+and in Linux shells.
+
+:::{note}
+As of December 2026, h5py has no prebuilt packages for Python 3.15, so on
+Python 3.15 pip tries to compile h5py, which needs the HDF5 library installed
+on your system. If you need `DXChangeDataLoader`, the simplest option is to use
+Python 3.14 or older for now, for example:
+
+```sh
+python3.14 -m venv tigre-env
+```
+
+(on Windows: `py -3.14 -m venv tigre-env`), then activate it and install TIGRE
+with the `hdf5` extra as above. Everything else in TIGRE works on Python 3.15.
+:::
 
 ## Conda (unofficial)
 
