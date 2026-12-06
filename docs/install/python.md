@@ -39,7 +39,9 @@ your Python version or system, install from source instead, or try the
   NVIDIA Jetson boards, which need their own CUDA: install from source there.
 - **An NVIDIA GPU of compute capability 5.0 or newer** (Maxwell, from 2014,
   to Blackwell). Look your GPU up on
-  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus).
+  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus). On a GPU newer
+  than Blackwell the wheels stop with `no kernel image is available`: see
+  [Troubleshooting](../user-guide/troubleshooting.md) and please tell us.
 - **An NVIDIA driver for CUDA 12.8**: version 570 or newer on Linux, 572.61 or
   newer on Windows. Older drivers of the CUDA 12 series (from 525 on Linux)
   support all of CUDA 12 through NVIDIA's
