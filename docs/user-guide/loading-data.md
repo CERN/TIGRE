@@ -83,10 +83,10 @@ wrong, please [open an issue](https://github.com/CERN/TIGRE/issues).
 
 `DXChangeDataLoader` reads DXchange HDF5 files, the format used at many
 synchrotrons. In Python it needs the `h5py` package, which TIGRE does not
-install by default: install TIGRE with the `hdf5` extra or run
-`pip install h5py`. As of December 2026 h5py has no prebuilt packages for
-Python 3.15, so use Python 3.14 or older for this loader (see
-[Reading HDF5 data](../install/python.md#reading-hdf5-data)).
+install by default: `conda install -c conda-forge h5py`, or install TIGRE with
+the `hdf5` extra, or `pip install h5py`. As of December 2026 pip has no prebuilt
+h5py for Python 3.15, so on Python 3.15 install it with conda or use Python
+3.14 (see [Reading HDF5 data](../install/python.md#reading-hdf5-data)).
 
 ### DICOM C-arm CBCT
 

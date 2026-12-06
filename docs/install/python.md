@@ -152,7 +152,15 @@ them, it stops and says so; set `TIGRE_BACKEND=cuda` to build for NVIDIA GPUs.
 
 `DXChangeDataLoader` (DXchange files, used at synchrotrons) needs the `h5py`
 package, which TIGRE does not install by default. No other part of TIGRE uses
-it. Add it with the `hdf5` extra when you install TIGRE:
+it. Install it in the environment where you use TIGRE.
+
+With conda, from conda-forge (this works on every Python that TIGRE supports):
+
+```sh
+conda install -c conda-forge h5py
+```
+
+With pip, add the `hdf5` extra when you install TIGRE:
 
 ```sh
 # from GitHub
@@ -162,22 +170,24 @@ pip install "tigre[hdf5] @ git+https://github.com/CERN/TIGRE.git"
 pip install ".[hdf5]"
 ```
 
-or, if TIGRE is already installed (from a wheel, for example), install it on
-its own with `pip install h5py`. These commands work as written in Windows cmd
-and in Linux shells.
+or, if TIGRE is already installed (from a wheel, for example), run
+`pip install h5py`. These commands work as written in Windows cmd and in
+Linux shells.
 
 :::{note}
-As of December 2026, h5py has no prebuilt packages for Python 3.15, so on
-Python 3.15 pip tries to compile h5py, which needs the HDF5 library installed
-on your system. If you need `DXChangeDataLoader`, the simplest option is to use
-Python 3.14 or older for now, for example:
+As of December 2026, pip has no prebuilt h5py for Python 3.15 (conda-forge
+has). On Python 3.15, `pip install h5py` tries to compile h5py, which needs the
+HDF5 library installed on your system. Install h5py with conda instead, or use
+an environment with Python 3.14. With conda, this makes a new environment
+called `tigre` with Python 3.14 and h5py:
 
 ```sh
-python3.14 -m venv tigre-env
+conda create -n tigre -c conda-forge python=3.14 h5py
+conda activate tigre
 ```
 
-(on Windows: `py -3.14 -m venv tigre-env`), then activate it and install TIGRE
-with the `hdf5` extra as above. Everything else in TIGRE works on Python 3.15.
+Then install TIGRE in it with pip, as above. Your other environments are not
+changed.
 :::
 
 ## Conda (unofficial)

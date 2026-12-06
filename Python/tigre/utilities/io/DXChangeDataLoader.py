@@ -36,9 +36,9 @@ def DXChangeDataLoader(filename):
         import h5py
     except ImportError as err:
         raise ImportError(
-            'DXChangeDataLoader needs h5py, which TIGRE does not install by default: pip install h5py '
-            '(or install TIGRE with pip install "tigre[hdf5]"). See "Reading HDF5 data" in the '
-            "Python install guide."
+            "DXChangeDataLoader needs h5py, which TIGRE does not install by default: "
+            "conda install -c conda-forge h5py, or pip install h5py. See \"Reading HDF5 data\" in "
+            "the Python install guide (pip has no prebuilt h5py for Python 3.15 yet)."
         ) from err
 
     with h5py.File(filename, "r") as f:
