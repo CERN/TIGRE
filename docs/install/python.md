@@ -7,7 +7,7 @@ myst:
 
 # Python
 
-TIGRE supports Python 3.11 to 3.14 on Windows and Linux. We recommend
+TIGRE supports Python 3.11 to 3.15 on Windows and Linux. We recommend
 installing it in its own virtual environment (venv or conda).
 
 ## Prebuilt wheels
@@ -53,7 +53,7 @@ a few minutes.
 ::::::{tab-set}
 
 ::::{tab-item} Windows
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads)
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
@@ -67,7 +67,7 @@ Your Windows user name must not contain spaces.
 ::::
 
 ::::{tab-item} Linux
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
@@ -147,6 +147,48 @@ At the moment only `cuda` can be built. The others are being added: `hip` in
 [#885](https://github.com/CERN/TIGRE/issues/885) and `metal` in
 [#876](https://github.com/CERN/TIGRE/issues/876). If the build picks one of
 them, it stops and says so; set `TIGRE_BACKEND=cuda` to build for NVIDIA GPUs.
+
+## Reading HDF5 data
+
+`DXChangeDataLoader` (DXchange files, used at synchrotrons) needs the `h5py`
+package, which TIGRE does not install by default. No other part of TIGRE uses
+it. Install it in the environment where you use TIGRE.
+
+With conda, from conda-forge (this works on every Python that TIGRE supports):
+
+```sh
+conda install -c conda-forge h5py
+```
+
+With pip, add the `hdf5` extra when you install TIGRE:
+
+```sh
+# from GitHub
+pip install "tigre[hdf5] @ git+https://github.com/CERN/TIGRE.git"
+
+# from a local clone, in the TIGRE folder
+pip install ".[hdf5]"
+```
+
+or, if TIGRE is already installed (from a wheel, for example), run
+`pip install h5py`. These commands work as written in Windows cmd and in
+Linux shells.
+
+:::{note}
+As of December 2026, pip has no prebuilt h5py for Python 3.15 (conda-forge
+has). On Python 3.15, `pip install h5py` tries to compile h5py, which needs the
+HDF5 library installed on your system. Install h5py with conda instead, or use
+an environment with Python 3.14. With conda, this makes a new environment
+called `tigre` with Python 3.14 and h5py:
+
+```sh
+conda create -n tigre -c conda-forge python=3.14 h5py
+conda activate tigre
+```
+
+Then install TIGRE in it with pip, as above. Your other environments are not
+changed.
+:::
 
 ## Conda (unofficial)
 

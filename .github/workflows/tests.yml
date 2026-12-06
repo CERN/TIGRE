@@ -23,13 +23,18 @@ concurrency:
 
 jobs:
   python-tests:
-    name: Python ${{ matrix.python }} tests (CPU-only)
+    name: Python ${{ matrix.python }}, ${{ matrix.numpy }} tests (CPU-only)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # Oldest and newest Python that pyproject.toml supports.
-        python: ["3.11", "3.14"]
+        # Oldest Python with the oldest NumPy TIGRE supports (pyproject.toml), and
+        # the newest Python with the newest NumPy.
+        include:
+          - python: "3.11"
+            numpy: "numpy==1.23.5"
+          - python: "3.15"
+            numpy: "numpy"
     # CUDA toolkit is needed to compile TIGRE. GitHub-hosted runners have no GPU,
     # so tests marked `gpu` are skipped automatically (see Python/tests/conftest.py).
     container: nvidia/cuda:12.8.1-devel-ubuntu24.04
@@ -46,6 +51,6 @@ jobs:
       - name: Build and install TIGRE
         run: |
           uv venv --python ${{ matrix.python }}
-          uv pip install --python .venv/bin/python . pytest
+          uv pip install --python .venv/bin/python . pytest "${{ matrix.numpy }}"
       - name: Run tests
         run: .venv/bin/python -m pytest -ra

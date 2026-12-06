@@ -106,7 +106,7 @@ latest_version, latest_date = _changelog()
 # cibuildwheel image (manylinux_2_28 since #827), the Windows one is win_amd64
 # (Windows wheels since #948). If a release changes them, update them here, or
 # the install commands on the Python install page will 404.
-_WHEEL_PYTHONS = ["311", "312", "313", "314"]
+_WHEEL_PYTHONS = ["311", "312", "313", "314", "315"]
 _WHEEL_PLATFORM = "manylinux_2_24_x86_64.manylinux_2_28_x86_64"  # Linux (also used on Colab)
 _WHEEL_PLATFORMS = {"Linux": (_WHEEL_PLATFORM, "sh"), "Windows": ("win_amd64", "bat")}
 
