@@ -1011,7 +1011,7 @@ wheels = [
 
 [[package]]
 name = "tigre"
-version = "3.3.2"
+version = "3.3.3"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
@@ -1041,7 +1041,7 @@ dev = [
 requires-dist = [
     { name = "h5py", marker = "extra == 'hdf5'" },
     { name = "matplotlib" },
-    { name = "numpy", specifier = ">=1.23.5" },
+    { name = "numpy", specifier = ">=1.24" },
     { name = "scipy" },
     { name = "tqdm" },
 ]

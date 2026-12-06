@@ -13,11 +13,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name="tigre"
-version="3.3.2"
+version="3.3.3"
 dependencies = [
 	"matplotlib",
-	# 1.23.5: the oldest NumPy tested, on Python 3.11 (no older NumPy installs there).
-	"numpy>=1.23.5",
+	# 1.24: the oldest NumPy tested, on Python 3.11. NumPy 1.23's bundled OpenBLAS
+	# (0.3.20) solves linear systems wrongly on some Intel Xeon CPUs (its Cooperlake
+	# kernels), which hybrid_fLSQR_TV relies on.
+	"numpy>=1.24",
 	"scipy",
 	"tqdm"
 ]
