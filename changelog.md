@@ -7,6 +7,8 @@ thank you.
 
 ## Unreleased
 
+## 3.3.3 (2026-12-06)
+
 ### Changed
 - Python 3.15 is supported (wheels and source installs). TIGRE now builds against the newest NumPy (the build no
   longer caps it below 2.5.1) and runs with NumPy 1.23.5 or newer (it said 1.20, which never installed on the

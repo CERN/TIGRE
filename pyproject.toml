@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name="tigre"
-version="3.3.2"
+version="3.3.3"
 dependencies = [
 	"matplotlib",
 	# 1.23.5: the oldest NumPy tested, on Python 3.11 (no older NumPy installs there).
