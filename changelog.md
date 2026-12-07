@@ -7,6 +7,9 @@ thank you.
 
 ## Unreleased
 
+### Added
+- Python and MATLAB can linearly fill a supplied CT metal trace without extrapolating at detector edges.
+
 ## 3.3.3 (2026-12-06)
 
 ### Changed

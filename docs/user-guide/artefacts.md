@@ -233,3 +233,39 @@ Check the geometry step by step with [](geometry-walkthrough.md), and see
 [](troubleshooting.md). If none of this explains it, ask in the
 [discussions](https://github.com/CERN/TIGRE/discussions), with a picture of
 the reconstruction and your geometry.
+
+## Fill a supplied metal trace before reconstruction
+
+For log projections on an equally spaced detector, `linear_metal_trace` /
+`LinearMetalTrace` implements the projection interpolation step of
+[Kalender et al.'s LI-MAR](https://doi.org/10.1148/radiology.164.2.3602406).
+Supply a Boolean (MATLAB logical) trace on the same grid, with true
+marking a ray that should not be trusted. The function neither finds
+metal nor reconstructs an image.
+
+```python
+from tigre.utilities.linear_metal_trace import linear_metal_trace
+
+# proj and trace are (angle, v, u).
+corrected, filled = linear_metal_trace(proj, trace)
+unresolved = trace & ~filled
+```
+
+```matlab
+% proj and trace are (v, u, angle).
+[corrected, filled] = LinearMetalTrace(proj, trace);
+unresolved = trace & ~filled;
+```
+
+Each gap uses the nearest original measured samples on its left and right
+along detector coordinate $u$ in the same row and view. There is no
+extrapolation or averaging across views. Measured bins are unchanged.
+Check `unresolved` before reconstructing: detector-edge gaps and fully
+masked rows still contain their original unreliable values.
+
+For a smooth log-projection profile $p(u)$ bounded by samples at $u_l$
+and $u_r$, the linear approximation can have error as large as
+$(u_r-u_l)^2\max|p''|/8$. The width is the distance between the bracketing
+samples. Wide traces and sharp material interfaces can bias the result;
+filled samples are estimates, not independent new measurements. This is
+not the normalized or image-based MAR pipeline.
