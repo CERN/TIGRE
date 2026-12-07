@@ -24,21 +24,24 @@ We get many pull requests written by AI agents for open issues, by people who
 have not used TIGRE. Reviewing them takes longer than fixing the issue. So, until
 you have had a pull request merged in TIGRE:
 
-1. **Ask first.** Comment on the issue (or open one) saying what you plan to
+1. **Use TIGRE.** We take first pull requests from people who use TIGRE for their
+   own CT work or research. If you have not used TIGRE and want to send a fix for
+   an open issue anyway, please don't.
+2. **Ask first.** Comment on the issue (or open one) saying what you plan to
    change and how, and wait for a maintainer to say go ahead. An open issue is
    not an invitation to send code.
-2. **Run it.** Run your code on a real GPU, and in MATLAB if you change
+3. **Run it.** Run your code on a real GPU, and in MATLAB if you change
    MATLAB code, and paste the output in the pull request. If you do not have the
    hardware or a MATLAB licence, say so in the issue first, so we can agree who
    tests it.
-3. **Understand it.** You must be able to explain every change and answer review
+4. **Understand it.** You must be able to explain every change and answer review
    questions yourself.
 
 Fixes to typos and broken links need none of this: just send them.
 
 AI tools are welcome, and we use them too. Say so in the pull request if one wrote
 most of the change. Pull requests that skip these steps are closed without review;
-you can still comment on the issue and start again from step 1.
+you can still comment on the issue and start again from step 2.
 
 ## Setting up a development environment
 
