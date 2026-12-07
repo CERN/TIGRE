@@ -7,13 +7,13 @@ myst:
 
 # Python
 
-TIGRE supports Python 3.11 to 3.14 on Windows and Linux. We recommend
+TIGRE supports Python 3.11 to 3.15 on Windows and Linux. We recommend
 installing it in its own virtual environment (venv or conda).
 
 ## Prebuilt wheels
 
 Each [GitHub release](https://github.com/CERN/TIGRE/releases) has prebuilt
-wheels for x86-64 Linux and Windows. They bundle the CUDA runtime, so you need
+wheels for x86-64 Linux and Windows, and (since 3.3.3) for ARM64 Linux. They bundle the CUDA runtime, so you need
 no CUDA toolkit or compiler: only an NVIDIA GPU and its driver (see
 [what the wheels need](#what-the-wheels-need)).
 
@@ -32,10 +32,16 @@ your Python version or system, install from source instead, or try the
 
 - **Linux on x86-64** with glibc 2.28 or newer: Ubuntu 18.10+, Debian 10+,
   RHEL/Rocky/Alma 8+, Fedora 29+ and most current distributions; or
-  **Windows 10 or 11 on x86-64**.
+  **Windows 10 or 11 on x86-64**; or
+  **Linux on ARM64** (aarch64) with glibc 2.28 or newer, with an NVIDIA GPU:
+  Grace Hopper (GH200) and Grace Blackwell (GB200, DGX Spark) systems. The
+  ARM64 wheels have not been tested on such hardware yet. They do not run on
+  NVIDIA Jetson boards, which need their own CUDA: install from source there.
 - **An NVIDIA GPU of compute capability 5.0 or newer** (Maxwell, from 2014,
   to Blackwell). Look your GPU up on
-  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus).
+  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus). On a GPU newer
+  than Blackwell the wheels stop with `no kernel image is available`: see
+  [Troubleshooting](../user-guide/troubleshooting.md) and please tell us.
 - **An NVIDIA driver for CUDA 12.8**: version 570 or newer on Linux, 572.61 or
   newer on Windows. Older drivers of the CUDA 12 series (from 525 on Linux)
   support all of CUDA 12 through NVIDIA's
@@ -53,7 +59,7 @@ a few minutes.
 ::::::{tab-set}
 
 ::::{tab-item} Windows
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads), or
   [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
@@ -68,7 +74,7 @@ Your Windows user name must not contain spaces.
 ::::
 
 ::::{tab-item} Linux
-- Python 3.11–3.14
+- Python 3.11–3.15
 - An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
@@ -193,6 +199,48 @@ pip install .
 
 Tested on Linux with gfx90a (Instinct MI250X) and gfx1100 (Radeon PRO W7800),
 and on Windows with gfx1201 (RDNA4) and gfx1151 (Radeon 8060S).
+
+## Reading HDF5 data
+
+`DXChangeDataLoader` (DXchange files, used at synchrotrons) needs the `h5py`
+package, which TIGRE does not install by default. No other part of TIGRE uses
+it. Install it in the environment where you use TIGRE.
+
+With conda, from conda-forge (this works on every Python that TIGRE supports):
+
+```sh
+conda install -c conda-forge h5py
+```
+
+With pip, add the `hdf5` extra when you install TIGRE:
+
+```sh
+# from GitHub
+pip install "tigre[hdf5] @ git+https://github.com/CERN/TIGRE.git"
+
+# from a local clone, in the TIGRE folder
+pip install ".[hdf5]"
+```
+
+or, if TIGRE is already installed (from a wheel, for example), run
+`pip install h5py`. These commands work as written in Windows cmd and in
+Linux shells.
+
+:::{note}
+As of December 2026, pip has no prebuilt h5py for Python 3.15 (conda-forge
+has). On Python 3.15, `pip install h5py` tries to compile h5py, which needs the
+HDF5 library installed on your system. Install h5py with conda instead, or use
+an environment with Python 3.14. With conda, this makes a new environment
+called `tigre` with Python 3.14 and h5py:
+
+```sh
+conda create -n tigre -c conda-forge python=3.14 h5py
+conda activate tigre
+```
+
+Then install TIGRE in it with pip, as above. Your other environments are not
+changed.
+:::
 
 ## Conda (unofficial)
 

@@ -6,18 +6,21 @@ requires = [
 	"setuptools>=77",
 	"wheel",
 	"Cython",
-	"numpy<2.5.1",
+	# Building against NumPy 2 makes extensions that also run on NumPy 1.x.
+	"numpy>=2.0",
 	]
 build-backend = "setuptools.build_meta"
 
 [project]
 name="tigre"
-version="3.3.2"
+version="3.3.3"
 dependencies = [
 	"matplotlib",
-	"numpy>=1.20.0",
+	# 1.24: the oldest NumPy tested, on Python 3.11. NumPy 1.23's bundled OpenBLAS
+	# (0.3.20) solves linear systems wrongly on some Intel Xeon CPUs (its Cooperlake
+	# kernels), which hybrid_fLSQR_TV relies on.
+	"numpy>=1.24",
 	"scipy",
-	"h5py",
 	"tqdm"
 ]
 authors=[
@@ -27,7 +30,11 @@ authors=[
 ]
 license="BSD-3-Clause"
 license-files=["LICENSE.txt"]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+# Only DXChangeDataLoader needs h5py: pip install "tigre[hdf5]".
+hdf5 = ["h5py"]
 
 [dependency-groups]
 dev = [
@@ -84,8 +91,11 @@ repair-wheel-command = "delvewheel repair --add-path \"%CUDA_PATH%\\bin\" -w {de
 # rest of the build keeps GCC 14 (same C++ ABI).
 # The package install is retried: NVIDIA's repository occasionally serves an index
 # whose metadata files are not there yet (404) while it is being updated.
+# The same steps build the ARM64 (aarch64) wheels on an ARM runner: NVIDIA calls
+# that repository "sbsa" (Grace Hopper, Grace Blackwell, DGX Spark; not Jetson).
 before-all = """
-curl -fsSL --retry 5 --retry-delay 10 -o /etc/yum.repos.d/cuda-rhel8.repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo &&
+CUDA_REPO_ARCH=$(uname -m | sed 's/aarch64/sbsa/') &&
+curl -fsSL --retry 5 --retry-delay 10 -o /etc/yum.repos.d/cuda-rhel8.repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/$CUDA_REPO_ARCH/cuda-rhel8.repo &&
 for attempt in 1 2 3 4 5; do
   dnf clean all && dnf -y install cuda-nvcc-12-8 cuda-cudart-devel-12-8 libcurand-devel-12-8 gcc-toolset-13-gcc-c++ && break;
   echo "Package install failed (attempt $attempt), retrying in 60 s";
