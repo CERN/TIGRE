@@ -7,6 +7,27 @@ thank you.
 
 ## Unreleased
 
+## 3.3.3 (2026-12-06)
+
+### Changed
+- Python 3.15 is supported (wheels and source installs). TIGRE now builds against the newest NumPy (the build no
+  longer caps it below 2.5.1) and needs NumPy 1.24 or newer (it said 1.20). NumPy 1.23 is not supported: its
+  bundled OpenBLAS solves linear systems wrongly on some Intel Xeon CPUs.
+- `h5py` is now optional: only `DXChangeDataLoader` needs it. Install it with `conda install -c conda-forge h5py`,
+  `pip install "tigre[hdf5]"` or `pip install h5py`. pip has no prebuilt h5py for Python 3.15 yet: on 3.15 install it
+  with conda, or use Python 3.14 for that loader.
+
+### Added
+- Prebuilt wheels for Linux on ARM64 (aarch64), for NVIDIA Grace Hopper and Grace Blackwell systems
+  (GH200, GB200, DGX Spark). They have not been tested on such hardware yet; they do not run on Jetson boards.
+
+- When TIGRE has no GPU code for your GPU (`no kernel image is available`, usually a GPU newer than the CUDA a
+  wheel was built with), the error now says so and how to fix it, in Python and MATLAB.
+
+### Fixed
+- Python 3.15: running the tests without the proton CT plugin compiled stopped pytest with an internal error,
+  because of how the plugin re-raised its ImportError.
+
 ## 3.3.2 (2026-11-30)
 
 ### Changed

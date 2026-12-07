@@ -79,6 +79,15 @@ only worth it if the images show cupping. It needs the factory calibration in
 that has not been tested on real data yet: if it fails or the result looks
 wrong, please [open an issue](https://github.com/CERN/TIGRE/issues).
 
+### DXchange (HDF5)
+
+`DXChangeDataLoader` reads DXchange HDF5 files, the format used at many
+synchrotrons. In Python it needs the `h5py` package, which TIGRE does not
+install by default: `conda install -c conda-forge h5py`, or install TIGRE with
+the `hdf5` extra, or `pip install h5py`. As of December 2026 pip has no prebuilt
+h5py for Python 3.15, so on Python 3.15 install it with conda or use Python
+3.14 (see [Reading HDF5 data](../install/python.md#reading-hdf5-data)).
+
 ### DICOM C-arm CBCT
 
 `DicomDataLoader` (Python) and `dicomDataLoader` (MATLAB) read every `.dcm`
