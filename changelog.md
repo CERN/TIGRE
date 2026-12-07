@@ -7,6 +7,9 @@ thank you.
 
 ## Unreleased
 
+### Added
+- SART, OS-SART and SIRT can ignore invalid detector rays through a sinogram mask in Python and MATLAB.
+
 ## 3.3.3 (2026-12-06)
 
 ### Changed

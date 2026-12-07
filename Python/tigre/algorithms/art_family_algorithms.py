@@ -7,6 +7,8 @@ from tigre.utilities.im_3d_denoise import im3ddenoise
 
 
 class SART(IterativeReconAlg):  
+    _supports_sinogram_mask = True
+
     __doc__ = (
         "SART solves Cone Beam CT image reconstruction using \n"
         "Simultaneous Algebraic Reconstruction Technique algorithm\n"
@@ -26,6 +28,8 @@ sart = decorator(SART, name="sart")
 
 
 class SIRT(IterativeReconAlg):  
+    _supports_sinogram_mask = True
+
     __doc__ = (
         "SIRT solves Cone Beam CT image reconstruction using \n"
         "Simultaneous Iterative Reconstructive Technique algorithm\n"
@@ -45,6 +49,8 @@ sirt = decorator(SIRT, name="sirt")
 
 
 class OS_SART(IterativeReconAlg):  
+    _supports_sinogram_mask = True
+
     __doc__ = (
         "OS_SART solves Cone Beam CT image reconstruction using Oriented Subsets\n"
         "Simultaneous Algebraic Reconstruction Technique algorithm\n"

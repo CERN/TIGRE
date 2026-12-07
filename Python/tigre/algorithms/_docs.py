@@ -64,6 +64,13 @@ OrderStrategy : {{"ordered", "random", "angularDistance"}}, optional
 noneg : bool, optional
     Set negative values to zero after every update. Default True."""
 
+_SINOGRAM_MASK = """\
+sinogram_mask : array_like, optional
+    Boolean or binary ray-validity mask. Shape is either the projections
+    or a single detector frame broadcast across all views. False/0 rays
+    are omitted from updates and the data residual. With a partial mask,
+    use zero initialization or supply an initial image."""
+
 _BLOCKSIZE = """\
 blocksize : int, optional
     Number of projections used in each update. Default 20."""
@@ -201,14 +208,14 @@ DOCS = {
         "SART: simultaneous algebraic reconstruction technique.\n\n"
         "Updates the image after each single projection. Converges in the fewest "
         "iterations of the SART family, but each iteration is the slowest.",
-        extra=(_SART_ONE,),
+        extra=(_SART_ONE, _SINOGRAM_MASK),
         see_also="ossart, sirt",
     ),
     "sirt": _build(
         "SIRT: simultaneous iterative reconstruction technique.\n\n"
         "Updates the image once per iteration, using all projections. Each "
         "iteration is fast, but many are needed.",
-        extra=(_SART_ONE,),
+        extra=(_SART_ONE, _SINOGRAM_MASK),
         see_also="ossart, sart",
     ),
     "ossart": _build(
@@ -216,7 +223,7 @@ DOCS = {
         "Updates the image after each subset of ``blocksize`` projections, "
         "between SART (one projection) and SIRT (all). Usually the best choice "
         "of the three.",
-        extra=(_BLOCKSIZE, _SART_ONE),
+        extra=(_BLOCKSIZE, _SART_ONE, _SINOGRAM_MASK),
         see_also="sart, sirt, ossart_tv",
     ),
     "sart_tv": _build(
