@@ -109,10 +109,12 @@ struct PhiloxStream {
             // Inversion by sequential search.
             float p=sycl::exp(-lambda), s=p, u=uniform();
             unsigned int k=0;
-            while (u>s && k<1000u){
+            while (u>s){
                 ++k;
                 p*=lambda/(float)k;
-                s+=p;
+                float sn=s+p;
+                if (sn==s) break;
+                s=sn;
             }
             return k;
         }
