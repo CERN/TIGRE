@@ -2,6 +2,9 @@ function []=Compile(varargin)
 % This file will compile all the necessary mex files for TIGRE to work. You
 % need CUDA nvcc installed in your PC and setup with MATLAB mex.
 %
+% For AMD GPUs (Compile -backend hip) you need ROCm's hipcc instead, and
+% MATLAB's C++ compiler (mex -setup C++).
+%
 % Options:
 %   Compile -backend cuda      GPU backend: cuda, hip, sycl or metal. If not
 %                              given, the TIGRE_BACKEND environment variable,
@@ -113,8 +116,7 @@ plugins=unique(plugins,'stable');
 % TIGRE_BACKEND, else the first backend whose compiler is installed.
 addpath('./Utilities/Setup');
 [backend, backend_reason]=select_backend(requested_backend);
-pending=struct('hip','AMD GPUs, https://github.com/CERN/TIGRE/pull/747', ...
-               'sycl','Intel GPUs, https://github.com/CERN/TIGRE/issues/885', ...
+pending=struct('sycl','Intel GPUs, https://github.com/CERN/TIGRE/issues/885', ...
                'metal','Apple Silicon, https://github.com/CERN/TIGRE/issues/876');
 if isfield(pending,backend)
     rmpath('./Utilities/Setup');
@@ -132,87 +134,97 @@ else
 end
 
 %% Prepare "mex_CUDA_win64.xml" for Windows
-if ispc
-    if strlength(mex_xml_file) == 0
-        % path to vswhere
-        path_to_vswhere = "c:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe";
-        % Run vswhere to get version string
-        if exist(path_to_vswhere, 'file') == 2
-            % VS2017 or later should be installed
-            [~, vs_version_string] = system('"'+path_to_vswhere+'" -latest -property installationVersion');
-            fprintf('Visual Studio version: %s', vs_version_string);
-        else
-            % Look for VS2015 or older
-            if strcmp("", getenv('VS140COMNTOOLS'))==1
-                vs_version_string="14.0.0.0";
-            elseif strcmp("", getenv('VS120COMNTOOLS'))==1
-                vs_version_string="13.0.0.0";
+if strcmp(backend,'cuda')
+    if ispc
+        if strlength(mex_xml_file) == 0
+            % path to vswhere
+            path_to_vswhere = "c:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe";
+            % Run vswhere to get version string
+            if exist(path_to_vswhere, 'file') == 2
+                % VS2017 or later should be installed
+                [~, vs_version_string] = system('"'+path_to_vswhere+'" -latest -property installationVersion');
+                fprintf('Visual Studio version: %s', vs_version_string);
             else
-                error(['Error: Could not detect Visual Studio.' ...
-                    ' Please make sure that Visual Studio 2013 or later' ...
-                    ' and its C/C++ compiler.']);
+                % Look for VS2015 or older
+                if strcmp("", getenv('VS140COMNTOOLS'))==1
+                    vs_version_string="14.0.0.0";
+                elseif strcmp("", getenv('VS120COMNTOOLS'))==1
+                    vs_version_string="13.0.0.0";
+                else
+                    error(['Error: Could not detect Visual Studio.' ...
+                        ' Please make sure that Visual Studio 2013 or later' ...
+                        ' and its C/C++ compiler.']);
+                end
             end
+        
+            % Split version string
+            vs_versions = strsplit(vs_version_string, ".");
+            vs_major_version = vs_versions{1, 1};
+        
+            if strcmp("17", vs_major_version)
+                mex_xml_file="mex_CUDA_win64_MVS2022.xml";
+                vs_version_year="2022";
+            elseif strcmp("16", vs_major_version)
+                mex_xml_file="mex_CUDA_win64_MVS2019.xml";
+                vs_version_year="2019";
+            elseif strcmp("15", vs_major_version)
+                mex_xml_file="mex_CUDA_win64_MVS2017.xml";
+                vs_version_year="2017";
+            elseif strcmp("14", vs_major_version)
+                mex_xml_file="mex_CUDA_win64_MVS2015.xml";
+                vs_version_year="2015";
+            elseif strcmp("13", vs_major_version)
+                mex_xml_file="mex_CUDA_win64_MVS2013.xml";
+                vs_version_year="2013";
+            else
+                error("Unknown version %s\n", vs_major_version);
+            end
+            fprintf("Visual Studio %s detected\n", vs_version_year);
         end
-        
-        % Split version string
-        vs_versions = strsplit(vs_version_string, ".");
-        vs_major_version = vs_versions{1, 1};
-        
-        if strcmp("17", vs_major_version)
-            mex_xml_file="mex_CUDA_win64_MVS2022.xml";
-            vs_version_year="2022";
-        elseif strcmp("16", vs_major_version)
-            mex_xml_file="mex_CUDA_win64_MVS2019.xml";
-            vs_version_year="2019";
-        elseif strcmp("15", vs_major_version)
-            mex_xml_file="mex_CUDA_win64_MVS2017.xml";
-            vs_version_year="2017";
-        elseif strcmp("14", vs_major_version)
-            mex_xml_file="mex_CUDA_win64_MVS2015.xml";
-            vs_version_year="2015";
-        elseif strcmp("13", vs_major_version)
-            mex_xml_file="mex_CUDA_win64_MVS2013.xml";
-            vs_version_year="2013";
+        if exist(fullfile(pwd, mex_xml_file), "file") == 2
+            copyfile(fullfile(pwd, mex_xml_file), 'mex_CUDA_win64.xml', 'f');
         else
-            error("Unknown version %s\n", vs_major_version);
+            error('Error: mex xml file not found');
         end
-        fprintf("Visual Studio %s detected\n", vs_version_year);
     end
-    if exist(fullfile(pwd, mex_xml_file), "file") == 2
-        copyfile(fullfile(pwd, mex_xml_file), 'mex_CUDA_win64.xml', 'f');
-    else
-        error('Error: mex xml file not found');
+
+    %% Compile
+    if ispc
+        mex -setup:'mex_CUDA_win64.xml'
+    elseif ismac
+        mex -setup:'mex_CUDA_maci64.xml'
+    elseif isunix
+        mex -setup:'mex_CUDA_glnxa64.xml'
     end
-end
 
-%% Compile
-if ispc
-    mex -setup:'mex_CUDA_win64.xml'
-elseif ismac
-    mex -setup:'mex_CUDA_maci64.xml'
-elseif isunix
-    mex -setup:'mex_CUDA_glnxa64.xml'
-end
+    addpath('./Utilities/Setup');
 
-addpath('./Utilities/Setup');
-
-if ispc
-    currentFolder = cd;
-    fileExisting  = (exist(fullfile(currentFolder, 'mex_CUDA_win64.xml'), 'file') == 2);
-    if ~fileExisting
-        error(sprintf('mex_CUDA_win64.xml not found. You may need to rename the existing files depending on your MVS version')) ;
+    if ispc
+        currentFolder = cd;
+        fileExisting  = (exist(fullfile(currentFolder, 'mex_CUDA_win64.xml'), 'file') == 2);
+        if ~fileExisting
+            error(sprintf('mex_CUDA_win64.xml not found. You may need to rename the existing files depending on your MVS version')) ;
+        end
     end
-end
-[cudapath, cuda_ver]=locate_cuda();
-if isempty(cudapath)
-    error(sprintf('CUDA Path not found. \nAdd the path by writing in MATLAB:\nsetenv(''CUDA_PATH'',''your path'')\nWhere "your path" is C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v11.2, for example, \nor /usr/local/cuda on linux')) ;
-end
-if ispc
-    setenv('CUDA_PATH',cudapath);
-end
+    [cudapath, cuda_ver]=locate_cuda();
+    if isempty(cudapath)
+        error(sprintf('CUDA Path not found. \nAdd the path by writing in MATLAB:\nsetenv(''CUDA_PATH'',''your path'')\nWhere "your path" is C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v11.2, for example, \nor /usr/local/cuda on linux')) ;
+    end
+    if ispc
+        setenv('CUDA_PATH',cudapath);
+    end
 
-set_cuda_cc_flags(cuda_ver, cudapath);
-GPUARRAY_FLAGS=gpuarray_mex_flags(); % gpuArray support in Ax/Atb if the Parallel Computing Toolbox is installed
+    set_cuda_cc_flags(cuda_ver, cudapath);
+    GPUARRAY_FLAGS=gpuarray_mex_flags(); % gpuArray support in Ax/Atb if the Parallel Computing Toolbox is installed
+else
+    % AMD (HIP): the .cu files are compiled with hipcc, the rest with MATLAB's
+    % own C++ compiler (mex -setup C++), so no mex_CUDA_*.xml is used.
+    rocm=locate_rocm();
+    fprintf('TIGRE: compiling for the AMD GPU architectures %s (%s).\n',rocm.arch,rocm.arch_source);
+    mex -setup C++
+    GPUARRAY_FLAGS={}; % MATLAB's gpuArray is NVIDIA only
+    rocm=locate_rocm_flags(rocm, FLAGS);
+end
 
 rmpath('./Utilities/Setup');
 
@@ -234,7 +246,9 @@ if build_core
 disp('Compiling TIGRE source...')
 disp('This may take a couple of minutes....')
 
-if contains(computer('arch'),'64')
+if strcmp(backend,'hip')
+    compile_core_hip(outdir, FLAGS, rocm);
+elseif contains(computer('arch'),'64')
     
     mex('-largeArrayDims', './Utilities/cuda_interface/Ax_mex.cpp', '../Common/CUDA/ray_interpolated_projection.cu', '../Common/CUDA/Siddon_projection.cu', '../Common/CUDA/ray_interpolated_projection_parallel.cu', '../Common/CUDA/Siddon_projection_parallel.cu', '../Common/CUDA/GpuIds.cpp', GPUARRAY_FLAGS{:}, '-outdir', outdir, FLAGS)
     mex('-largeArrayDims', './Utilities/cuda_interface/Atb_mex.cpp', '../Common/CUDA/voxel_backprojection.cu', '../Common/CUDA/voxel_backprojection2.cu', '../Common/CUDA/voxel_backprojection_parallel.cu', '../Common/CUDA/GpuIds.cpp', GPUARRAY_FLAGS{:}, '-outdir', outdir, FLAGS)
@@ -267,6 +281,10 @@ end % build_core
 for ip=1:numel(plugins)
     switch plugins{ip}
         case 'pCT'
+            if ~strcmp(backend,'cuda')
+                fprintf('TIGRE: the proton CT plugin is CUDA only; not building it for the %s backend.\n',backend);
+                continue
+            end
             compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts);
     end
 end
@@ -302,3 +320,70 @@ mex(args{:});
 addpath(pct_outdir);
 end
 
+function compile_core_hip(outdir, FLAGS, rocm)
+% The same MEX files as the CUDA build, for AMD GPUs. gpuUtils.cu is linked into
+% Ax and Atb too: on AMD the projectors ask it whether the GPU interpolates
+% textures in hardware. gpuArray support is CUDA only.
+c='../Common/CUDA/';
+host={[c 'GpuIds.cpp']};
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/Ax_mex.cpp', ...
+        {[c 'ray_interpolated_projection.cu'], [c 'Siddon_projection.cu'], [c 'ray_interpolated_projection_parallel.cu'], [c 'Siddon_projection_parallel.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/Atb_mex.cpp', ...
+        {[c 'voxel_backprojection.cu'], [c 'voxel_backprojection2.cu'], [c 'voxel_backprojection_parallel.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/minTV.cpp', {[c 'GD_TV.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/AwminTV.cpp', {[c 'GD_AwTV.cu'], [c 'GD_TV.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/tvDenoise.cpp', {[c 'tv_proximal.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/AddNoise.cpp', {[c 'RandomNumberGenerator.cu'], [c 'gpuUtils.cu']}, host, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/GPU/getGpuName_mex.cpp', {[c 'gpuUtils.cu']}, {}, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/GPU/getGpuCount_mex.cpp', {[c 'gpuUtils.cu']}, {}, {});
+mex_hip(rocm, outdir, FLAGS, './Utilities/cuda_interface/minPICCS.cpp', {[c 'PICCS.cu'], [c 'GD_TV.cu'], [c 'gpuUtils.cu']}, host, {});
+mex('-largeArrayDims', './Utilities/IO/VarianCBCT/mexReadXim.cpp', '-outdir', outdir, FLAGS)
+end
+
+function rocm=locate_rocm_flags(rocm, FLAGS)
+% hipcc flags for the .cu files, as in setup.py, plus MATLAB's headers.
+archs=strtrim(strsplit(rocm.arch,','));
+offload=cellfun(@(a) ['--offload-arch=' a], archs, 'UniformOutput', false);
+flags=[{'-x','hip','-O3','-DUSE_HIP','-DMATLAB_MEX_FILE',FLAGS}, offload];
+if ispc
+    flags=[flags, {['--hip-path=' rocm.home], '-fms-runtime-lib=dll'}];
+    rocm.objext='.obj';
+else
+    flags=[flags, {'-fPIC','-std=c++14'}];
+    rocm.objext='.o';
+end
+rocm.hipcc_flags=[flags, {['-I' fullfile(matlabroot,'extern','include')], '-I../Common', '-I../Common/CUDA'}];
+end
+
+function mex_hip(rocm, outdir, FLAGS, gateway, gpu_sources, host_sources, extra)
+% One MEX file for AMD GPUs: the .cu files are compiled with hipcc into object
+% files, then mex compiles the gateway and the host .cpp files with MATLAB's
+% C++ compiler (HIP headers, __HIP_PLATFORM_AMD__) and links everything with
+% the HIP runtime, amdhip64.
+objdir=fullfile(outdir,'hip_obj');
+if ~exist(objdir,'dir')
+    mkdir(objdir);
+end
+[~,gname]=fileparts(gateway);
+objs=cell(1,numel(gpu_sources));
+for i=1:numel(gpu_sources)
+    [~,name]=fileparts(gpu_sources{i});
+    objs{i}=fullfile(objdir,[gname '_' name rocm.objext]);
+    args=[rocm.hipcc_flags, extra, {'-c', gpu_sources{i}, '-o', objs{i}}];
+    cmd=['"' rocm.hipcc '"' sprintf(' "%s"',args{:})];
+    if ispc
+        cmd=['"' cmd '"']; % cmd.exe strips the outer quotes
+    end
+    [status,out]=system(cmd);
+    if status~=0
+        error('TIGRE:Compile:hipcc','hipcc failed on %s:\n%s\n%s',gpu_sources{i},cmd,out);
+    end
+end
+args=[{'-largeArrayDims', gateway}, host_sources, objs, extra, ...
+      {['-I' rocm.include], '-I../Common', '-DUSE_HIP', '-D__HIP_PLATFORM_AMD__', ['-L' rocm.lib], '-lamdhip64'}];
+if ~ispc
+    args=[args, {['LDFLAGS=$LDFLAGS -Wl,-rpath,' rocm.lib]}];
+end
+args=[args, {'-outdir', outdir, FLAGS}];
+mex(args{:});
+end
