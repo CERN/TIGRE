@@ -55,7 +55,8 @@ geo.mode='parallel';
 angles=linspace(0,2*pi,360);
 head=headPhantom(geo.nVoxel);
 projections=Ax(head,geo,angles,'interpolated');
-noise_projections=addCTnoise(projections);
+% Attenuation: half of the other demos', as the head is 512 mm wide here, not 256
+noise_projections=addCTnoise(projections,'Attenuation',0.023);
 
 %% Reconsturction 
 % 
