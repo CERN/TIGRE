@@ -2,12 +2,13 @@ function rocm=locate_rocm()
 % Finds ROCm and the AMD GPU architectures to compile for, for
 % Compile -backend hip. Same rules and messages as the Python build
 % (locate_rocm in setup.py):
-%   - ROCm: ROCM_PATH, else HIP_PATH, else the install that holds the hipcc
-%     on the PATH, else /opt/rocm. HIPCC overrides the compiler.
+%   - ROCm: ROCM_PATH, else ROCM_HOME, HIP_PATH or HIP_HOME, else the install
+%     that holds the hipcc on the PATH, else /opt/rocm. HIPCC overrides the
+%     compiler.
 %   - Architectures: HIP_ARCH (comma-separated, e.g. gfx90a,gfx1100), else
 %     the AMD GPUs in this machine, else an error asking for HIP_ARCH.
-%   - GPUs without texture hardware (Instinct MI300/MI350) are refused:
-%     every TIGRE projector reads through textures (issue #1000).
+%   - GPUs without texture hardware (Instinct MI300/MI350) are supported:
+%     there TIGRE reads plain GPU memory instead of textures (issue #1000).
 %
 % Returns a struct with fields home, hipcc, include, lib, arch, arch_source.
 %--------------------------------------------------------------------------
@@ -24,9 +25,12 @@ function rocm=locate_rocm()
 % Contact:            tigre.toolbox@gmail.com
 % Codes:              https://github.com/CERN/TIGRE/
 %--------------------------------------------------------------------------
-home=getenv('ROCM_PATH');
-if isempty(home)
-    home=getenv('HIP_PATH');
+home='';
+vars={'ROCM_PATH','ROCM_HOME','HIP_PATH','HIP_HOME'};
+for i=1:numel(vars)
+    if isempty(home)
+        home=getenv(vars{i});
+    end
 end
 if isempty(home)
     hipcc_on_path=find_on_path('hipcc');
@@ -66,16 +70,6 @@ else
     arch_source='found in this machine; set HIP_ARCH to choose others';
 end
 
-% AMD architectures without texture/image hardware (comgr ISA metadata ImageSupport=0).
-no_textures={'gfx942','gfx950','gfx9-4-generic','gfx1250','gfx1251'};
-archs=strtrim(strsplit(arch,','));
-bad=archs(cellfun(@(a) any(strcmp(strtok(a,':'),no_textures)), archs));
-if ~isempty(bad)
-    error('TIGRE:Compile:rocm',['TIGRE cannot be built for %s: these AMD GPUs (Instinct MI300 and MI350 among them) ' ...
-        'have no texture hardware, which every TIGRE projector uses (see https://github.com/CERN/TIGRE/issues/1000). ' ...
-        'Set HIP_ARCH to other architectures to build for those.'],strjoin(bad,', '));
-end
-
 rocm=struct('home',home,'hipcc',hipcc,'include',include,'lib',fullfile(home,'lib'), ...
             'arch',arch,'arch_source',arch_source);
 end
@@ -100,9 +94,11 @@ end
 
 function archs=detect_amd_gpus(home)
 % The architectures (gfx...) of the AMD GPUs in this machine, or {} if none are found.
-% rocm_agent_enumerator lists every agent, gfx000 being the CPU; amdgpu-arch lists only GPUs.
+% rocm_agent_enumerator lists every agent, gfx000 being the CPU; amdgpu-arch lists only GPUs; rocminfo, the
+% last resort, also lists generic targets such as gfx9-4-generic, which the pattern below leaves out.
 tools={fullfile(home,'bin','rocm_agent_enumerator'),fullfile(home,'llvm','bin','amdgpu-arch'), ...
-       fullfile(home,'lib','llvm','bin','amdgpu-arch'),'rocm_agent_enumerator','amdgpu-arch'};
+       fullfile(home,'lib','llvm','bin','amdgpu-arch'),'rocm_agent_enumerator','amdgpu-arch', ...
+       fullfile(home,'bin','rocminfo'),'rocminfo'};
 archs={};
 for i=1:numel(tools)
     tool=tools{i};
@@ -121,7 +117,7 @@ for i=1:numel(tools)
     if status~=0
         continue
     end
-    found=unique(regexp(out,'gfx[0-9a-f]+','match'));
+    found=unique(regexp(out,'gfx[0-9a-f]+(?![-0-9a-z])','match'));
     found=found(~strcmp(found,'gfx000'));
     if ~isempty(found)
         archs=sort(found);

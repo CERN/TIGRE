@@ -82,7 +82,7 @@ Your Windows user name must not contain spaces.
 TIGRE is compiled for one GPU backend. `Compile` uses the first one whose
 compiler it finds, in this order: `cuda` (NVIDIA: `CUDA_PATH` or `CUDA_HOME`,
 `nvcc` on the `PATH`, or the default CUDA install location), `hip` (AMD:
-`ROCM_PATH` or `HIP_PATH`, `hipcc` on the `PATH`, or `/opt/rocm`), `sycl`
+`ROCM_PATH`, `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, `hipcc` on the `PATH`, or `/opt/rocm`), `sycl`
 (Intel: `icpx`, or `icx` on Windows, on the `PATH`) and `metal` (a Mac with
 Apple Silicon). It prints which one it chose and why. To choose one yourself:
 
@@ -108,14 +108,14 @@ This compiles the same CUDA sources for AMD GPUs with `hipcc` from
 [ROCm](https://rocm.docs.amd.com/) and links them with MATLAB's own C++
 compiler (the one `mex -setup C++` selects), so the `mex_CUDA_*.xml` files are
 not used. The rules are the same as for the
-[Python build](python.md#amd-gpus-rocm): ROCm 7.2 or newer, an AMD GPU with
-texture hardware (Radeon RX 6000, 7000 and 9000, Ryzen AI, Instinct MI100 and
-MI200; not Instinct MI300 or MI350,
-[#1000](https://github.com/CERN/TIGRE/issues/1000)).
+[Python build](python.md#amd-gpus-rocm): ROCm 7.2 or newer, and the same
+[supported AMD GPUs](python.md#amd-gpus-rocm) (Radeon RX 6000, 7000 and 9000,
+Ryzen AI, Instinct MI100, MI200, MI300 and MI350). `Compile pCT -backend hip`
+builds the proton CT plugin for AMD GPUs.
 
 - `ROCM_PATH` points to the ROCm install; without it `Compile` uses
-  `HIP_PATH`, then the install of the `hipcc` on your `PATH`, then
-  `/opt/rocm`. Set it from MATLAB with `setenv('ROCM_PATH','/opt/rocm')`.
+  `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, then the install of the `hipcc` on
+  your `PATH`, then `/opt/rocm`. Set it from MATLAB with `setenv('ROCM_PATH','/opt/rocm')`.
 - `Compile` builds for the AMD GPUs in your machine and prints which ones. To
   choose, for example to compile on a machine without the GPU, set `HIP_ARCH`:
   `setenv('HIP_ARCH','gfx1100')`, or a list such as `'gfx90a,gfx1100'`.

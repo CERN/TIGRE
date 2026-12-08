@@ -20,8 +20,7 @@
  Coded by:           Stefanie Kaser, Benjamin Kirchmayer 
 --------------------------------------------------------------------------*/
 
-#include <cuda_runtime_api.h>
-#include <cuda.h>
+#include "../../cuda_to_hip.h"
 #include <iostream>
 #ifndef improvedForwardProjections_H
 #define improvedForwardProjections_H
@@ -50,8 +49,8 @@ void ParticleProjectionsCone(float* outProjection, float* posIn, float* posOut, 
         int numOfEntries, int detectSizeX, int detectSizeY, float* pixelSize, float detectDistIn, float detectDistOut, float sourcePos, \
         float ein, float* ch_param);
 
-// Device code, only for nvcc.
-#ifdef __CUDACC__
+// Device code, only for nvcc / hipcc.
+#if defined(__CUDACC__) || defined(__HIPCC__)
 #define pi 3.14159265359
 #define eps 1e-8
 

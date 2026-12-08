@@ -24,7 +24,23 @@
  * layer) neighbours and interpolate in software (border addressing returns 0
  * outside the array, matching cudaAddressModeBorder), with CUDA's unnormalized
  * -0.5 texel-centre convention. gfx942/gfx950 (MI300/MI350) have no texture
- * hardware at all; setup.py refuses to build for them (see issue #1000).
+ * hardware at all (comgr ImageSupport=0; the HIP headers define
+ * __HIP_NO_IMAGE_SUPPORT when compiling for them). There, the texture API that
+ * TIGRE uses (cudaMalloc3DArray, cudaMemcpy3D/Async, cudaCreateTextureObject,
+ * cudaDestroyTextureObject, cudaFreeArray, cudaArrayGetInfo) is emulated with
+ * plain device memory by the tigre_hip:: wrappers below, and the device fetches
+ * read that memory: point reads with border 0, and the same software
+ * interpolation as on gfx90a. The decision is made at run time per device on
+ * the host (hipDeviceAttributeImageSupport, the flag the HIP runtime itself
+ * checks) and at compile time per architecture in device code, so kernels and
+ * host code need no changes (issue #1000; approach from Conn O'Rourke's AMD
+ * port).
+ *
+ * TIGRE_PINNED_SUPPORTED: whether the runtime can report if host memory can be
+ * page-locked (cudaDevAttrHostRegisterSupported), and
+ * TIGRE_POINTER_ATTRIBUTES_SUPPORTED: whether it reports a pointer's memory
+ * type (cudaPointerGetAttributes). Both are set here per backend; a future
+ * backend defines them before including this header.
  *
  * CODE by       Jeff Daily <jeff.daily@amd.com>
  * ---------------------------------------------------------------------------
@@ -117,6 +133,9 @@
 #define cudaErrorHostMemoryAlreadyRegistered hipErrorHostMemoryAlreadyRegistered
 
 #define cudaHostRegisterPortable        hipHostRegisterPortable
+#define cudaPointerAttributes           hipPointerAttribute_t
+#define cudaPointerGetAttributes        hipPointerGetAttributes
+#define cudaMemoryTypeHost              hipMemoryTypeHost
 #define cudaDevAttrHostRegisterSupported hipDeviceAttributeHostRegisterSupported
 
 /* ---- runtime API ---- */
@@ -146,20 +165,180 @@
 #define cudaMemcpyToSymbolAsync         hipMemcpyToSymbolAsync
 #define cudaMemcpyPeerAsync             hipMemcpyPeerAsync
 
-/* hipMalloc3DArray requires the flags argument that cudaMalloc3DArray
- * defaults to 0. */
+/*
+ * Textures on GPUs without texture hardware (gfx942/gfx950, Instinct MI300 and
+ * MI350; see the comment at the top). The device code reads a
+ * TigreLinearTexture; the host code keeps using cudaArray/cudaTextureObject_t
+ * handles, which on those GPUs are these wrappers' own objects:
+ *  - a "linear array" (tigre_hip::LinearArray) holds plain device memory of the
+ *    array's size, x fastest, then y, then z (or the layer);
+ *  - a "linear texture" handle points to a TigreLinearTexture in device
+ *    memory, which says where the data is and how big it is.
+ * On GPUs with texture hardware every wrapper calls the HIP function it stands
+ * for.
+ */
+struct TigreLinearTexture {
+    const float* data;
+    int width, height, depth;  // depth = number of layers for a layered array
+};
+#endif /* USE_HIP */
+
+#if defined(USE_HIP)
+#include <mutex>
+#include <unordered_map>
+namespace tigre_hip {
+
+struct LinearArray {
+    float* data;
+    hipExtent extent;
+    unsigned int flags;
+    hipChannelFormatDesc desc;
+};
+
+inline std::mutex& registryMutex() { static std::mutex m; return m; }
+inline std::unordered_map<const void*, LinearArray*>& linearArrays() {
+    static std::unordered_map<const void*, LinearArray*> m; return m;
+}
+inline std::unordered_map<const void*, bool>& linearTextures() {
+    static std::unordered_map<const void*, bool> m; return m;
+}
+
+// Whether the current device has texture hardware; asked once per device.
+inline bool deviceHasTextures() {
+    static int cached[64] = {0};  // 0 = not asked yet, 1 = yes, 2 = no
+    int dev = 0;
+    if (hipGetDevice(&dev) != hipSuccess || dev < 0 || dev >= 64) { (void)hipGetLastError(); return true; }
+    if (cached[dev] == 0) {
+        int support = 1;
+        if (hipDeviceGetAttribute(&support, hipDeviceAttributeImageSupport, dev) != hipSuccess) { (void)hipGetLastError(); support = 1; }
+        cached[dev] = support ? 1 : 2;
+    }
+    return cached[dev] == 1;
+}
+
+inline LinearArray* findArray(const void* array) {
+    std::lock_guard<std::mutex> lock(registryMutex());
+    std::unordered_map<const void*, LinearArray*>::iterator it = linearArrays().find(array);
+    return it == linearArrays().end() ? NULL : it->second;
+}
+
+inline size_t elements(const hipExtent& e) {
+    return e.width * (e.height ? e.height : 1) * (e.depth ? e.depth : 1);
+}
+
+inline hipError_t malloc3DArray(hipArray_t* array, const hipChannelFormatDesc* desc, hipExtent extent, unsigned int flags) {
+    if (deviceHasTextures()) return hipMalloc3DArray(array, desc, extent, flags);
+    float* data = NULL;
+    hipError_t err = hipMalloc((void**)&data, elements(extent) * sizeof(float));
+    if (err != hipSuccess) return err;
+    LinearArray* la = new LinearArray;
+    la->data = data; la->extent = extent; la->flags = flags; la->desc = *desc;
+    *array = reinterpret_cast<hipArray_t>(la);
+    std::lock_guard<std::mutex> lock(registryMutex());
+    linearArrays()[la] = la;
+    return hipSuccess;
+}
+
+inline hipError_t freeArray(hipArray_t array) {
+    LinearArray* la = findArray(array);
+    if (!la) return hipFreeArray(array);
+    {
+        std::lock_guard<std::mutex> lock(registryMutex());
+        linearArrays().erase(la);
+    }
+    hipError_t err = hipFree(la->data);
+    delete la;
+    return err;
+}
+
+inline hipError_t arrayGetInfo(hipChannelFormatDesc* desc, hipExtent* extent, unsigned int* flags, hipArray_t array) {
+    LinearArray* la = findArray(array);
+    if (!la) return hipArrayGetInfo(desc, extent, flags, array);
+    if (desc) *desc = la->desc;
+    if (extent) *extent = la->extent;
+    if (flags) *flags = la->flags;
+    return hipSuccess;
+}
+
+// A copy into a linear array becomes a copy into its plain memory, with the
+// same position and extent. With no array in the copy, x positions and the
+// width are in bytes, not elements (as in cudaMemcpy3D).
+inline hipMemcpy3DParms toLinear(const hipMemcpy3DParms* p, const LinearArray* la) {
+    hipMemcpy3DParms q = *p;
+    q.dstArray = NULL;
+    q.dstPtr = make_hipPitchedPtr(la->data, la->extent.width * sizeof(float), la->extent.width,
+                                  la->extent.height ? la->extent.height : 1);
+    q.extent.width *= sizeof(float);
+    q.dstPos.x *= sizeof(float);
+    if (!q.srcArray) q.srcPos.x *= sizeof(float);
+    return q;
+}
+
+inline hipError_t memcpy3D(const hipMemcpy3DParms* p) {
+    LinearArray* la = p->dstArray ? findArray(p->dstArray) : NULL;
+    if (!la) return hipMemcpy3D(p);
+    hipMemcpy3DParms q = toLinear(p, la);
+    return hipMemcpy3D(&q);
+}
+
+inline hipError_t memcpy3DAsync(const hipMemcpy3DParms* p, hipStream_t stream = 0) {
+    LinearArray* la = p->dstArray ? findArray(p->dstArray) : NULL;
+    if (!la) return hipMemcpy3DAsync(p, stream);
+    hipMemcpy3DParms q = toLinear(p, la);
+    return hipMemcpy3DAsync(&q, stream);
+}
+
+// The filter mode is not stored: the device code reads these textures the way
+// it reads gfx90a's (point reads where TIGRE asks for them, software
+// interpolation in tex3D_TIGRE / tex2DLayered_TIGRE).
+inline hipError_t createTextureObject(hipTextureObject_t* tex, const hipResourceDesc* res,
+                                      const hipTextureDesc* desc, const hipResourceViewDesc* view) {
+    LinearArray* la = (res && res->resType == hipResourceTypeArray) ? findArray(res->res.array.array) : NULL;
+    if (!la) return hipCreateTextureObject(tex, res, desc, view);
+    TigreLinearTexture host;
+    host.data = la->data;
+    host.width = (int)la->extent.width;
+    host.height = (int)(la->extent.height ? la->extent.height : 1);
+    host.depth = (int)(la->extent.depth ? la->extent.depth : 1);
+    TigreLinearTexture* device = NULL;
+    hipError_t err = hipMalloc((void**)&device, sizeof(TigreLinearTexture));
+    if (err != hipSuccess) return err;
+    err = hipMemcpy(device, &host, sizeof(TigreLinearTexture), hipMemcpyHostToDevice);
+    if (err != hipSuccess) { (void)hipFree(device); return err; }
+    *tex = reinterpret_cast<hipTextureObject_t>(device);
+    std::lock_guard<std::mutex> lock(registryMutex());
+    linearTextures()[device] = true;
+    return hipSuccess;
+}
+
+inline hipError_t destroyTextureObject(hipTextureObject_t tex) {
+    bool linear;
+    {
+        std::lock_guard<std::mutex> lock(registryMutex());
+        linear = linearTextures().erase(reinterpret_cast<const void*>(tex)) > 0;
+    }
+    if (!linear) return hipDestroyTextureObject(tex);
+    return hipFree(reinterpret_cast<void*>(tex));
+}
+
+}  // namespace tigre_hip
+
+/* cudaMalloc3DArray defaults the flags argument to 0; hipMalloc3DArray does not. */
 static inline hipError_t cudaMalloc3DArray(hipArray_t* array, const hipChannelFormatDesc* desc,
                                            hipExtent extent, unsigned int flags = 0)
 {
-    return hipMalloc3DArray(array, desc, extent, flags);
+    return tigre_hip::malloc3DArray(array, desc, extent, flags);
 }
-#define cudaFreeArray                   hipFreeArray
-#define cudaMemcpy3D                    hipMemcpy3D
-#define cudaMemcpy3DAsync               hipMemcpy3DAsync
+#define cudaFreeArray                   tigre_hip::freeArray
+#define cudaMemcpy3D                    tigre_hip::memcpy3D
+#define cudaMemcpy3DAsync               tigre_hip::memcpy3DAsync
+#define cudaCreateTextureObject         tigre_hip::createTextureObject
+#define cudaDestroyTextureObject        tigre_hip::destroyTextureObject
+#define cudaArrayGetInfo                tigre_hip::arrayGetInfo
+#endif /* USE_HIP */
+
+#if defined(USE_HIP)
 #define cudaCreateChannelDesc           hipCreateChannelDesc
-#define cudaCreateTextureObject         hipCreateTextureObject
-#define cudaDestroyTextureObject        hipDestroyTextureObject
-#define cudaArrayGetInfo                hipArrayGetInfo
 
 #define make_cudaExtent                 make_hipExtent
 #define make_cudaPitchedPtr             make_hipPitchedPtr
@@ -204,11 +383,26 @@ static inline hipError_t cudaMalloc3DArray(hipArray_t* array, const hipChannelFo
  */
 bool tigre_hw_linear_supported();
 
-/* Device-code counterpart, fixed per architecture at compile time. */
-#if defined(__gfx90a__)
+/* Device-code counterparts, fixed per architecture at compile time:
+ * TIGRE_HIP_NO_TEXTURES where the GPU has no texture hardware (the HIP headers
+ * define __HIP_NO_IMAGE_SUPPORT there), TIGRE_HIP_HW_LINEAR where the texture
+ * hardware interpolates the textures TIGRE uses. */
+#if defined(__HIP_NO_IMAGE_SUPPORT) && __HIP_NO_IMAGE_SUPPORT
+#define TIGRE_HIP_NO_TEXTURES 1
+#else
+#define TIGRE_HIP_NO_TEXTURES 0
+#endif
+#if defined(__gfx90a__) || TIGRE_HIP_NO_TEXTURES
 #define TIGRE_HIP_HW_LINEAR 0
 #else
 #define TIGRE_HIP_HW_LINEAR 1
+#endif
+
+#ifndef TIGRE_PINNED_SUPPORTED
+#define TIGRE_PINNED_SUPPORTED 1
+#endif
+#ifndef TIGRE_POINTER_ATTRIBUTES_SUPPORTED
+#define TIGRE_POINTER_ATTRIBUTES_SUPPORTED 1
 #endif
 
 #else /* CUDA */
@@ -219,41 +413,87 @@ bool tigre_hw_linear_supported();
 /* On CUDA hardware linear filtering is always used. */
 static inline bool tigre_hw_linear_supported() { return true; }
 
+#ifndef TIGRE_PINNED_SUPPORTED
+#if CUDART_VERSION >= 9020
+#define TIGRE_PINNED_SUPPORTED 1
+#else
+#define TIGRE_PINNED_SUPPORTED 0
+#endif
+#endif
+#ifndef TIGRE_POINTER_ATTRIBUTES_SUPPORTED
+#if CUDART_VERSION >= 10000
+#define TIGRE_POINTER_ATTRIBUTES_SUPPORTED 1
+#else
+#define TIGRE_POINTER_ATTRIBUTES_SUPPORTED 0
+#endif
+#endif
+
 #endif /* USE_HIP */
+
+#if defined(__CUDACC__) || defined(__HIPCC__)
+/*
+ * Point reads. tex3D_point_TIGRE(tex, x, y, z) reads texel
+ * (floor(x), floor(y), floor(z)) of a point-filtered 3D texture, as
+ * tex3D<float> does; tex2DLayered_point_TIGRE the same within one layer. On
+ * GPUs without texture hardware they read the plain memory behind a
+ * TigreLinearTexture, 0 outside the array (cudaAddressModeBorder).
+ */
+#if defined(USE_HIP) && TIGRE_HIP_NO_TEXTURES
+__device__ __forceinline__ float tigre_linear_fetch(cudaTextureObject_t tex, int x, int y, int z)
+{
+    const TigreLinearTexture* t = reinterpret_cast<const TigreLinearTexture*>(tex);
+    if ((unsigned)x >= (unsigned)t->width || (unsigned)y >= (unsigned)t->height || (unsigned)z >= (unsigned)t->depth)
+        return 0.0f;
+    return t->data[((size_t)z * (size_t)t->height + (size_t)y) * (size_t)t->width + (size_t)x];
+}
+#endif
+
+__device__ __forceinline__ float tex3D_point_TIGRE(cudaTextureObject_t tex, float x, float y, float z)
+{
+#if defined(USE_HIP) && TIGRE_HIP_NO_TEXTURES
+    return tigre_linear_fetch(tex, (int)floorf(x), (int)floorf(y), (int)floorf(z));
+#else
+    return tex3D<float>(tex, x, y, z);
+#endif
+}
+
+__device__ __forceinline__ float tex2DLayered_point_TIGRE(cudaTextureObject_t tex, float x, float y, int layer)
+{
+#if defined(USE_HIP) && TIGRE_HIP_NO_TEXTURES
+    return tigre_linear_fetch(tex, (int)floorf(x), (int)floorf(y), layer);
+#else
+    return tex2DLayered<float>(tex, x, y, layer);
+#endif
+}
 
 /*
  * tex3D_TIGRE: replacement for the interpolated tex3D<float> reads.
  *
  * CUDA: forward to the hardware trilinear filter (the texture is created
  * cudaFilterModeLinear). HIP: the same where TIGRE_HIP_HW_LINEAR is 1; on
- * gfx90a the texture is cudaFilterModePoint and we trilinearly interpolate in
- * software.
+ * gfx90a the texture is cudaFilterModePoint, and on GPUs without texture
+ * hardware it is plain memory, and we trilinearly interpolate in software.
  * CUDA's unnormalized texture
  * coordinate c samples between texels floor(c-0.5) and floor(c-0.5)+1 with
  * weight frac(c-0.5); a point sample of texel i is read at coordinate i+0.5.
  * Out-of-array neighbours read 0 through cudaAddressModeBorder, matching the
  * hardware filter's border behaviour.
  */
-#if defined(__CUDACC__) || defined(__HIPCC__)
 __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, float y, float z)
 {
-#if defined(USE_HIP)
-#if TIGRE_HIP_HW_LINEAR
-    return tex3D<float>(tex, x, y, z);
-#else
-
+#if defined(USE_HIP) && !TIGRE_HIP_HW_LINEAR
     const float xb = x - 0.5f, yb = y - 0.5f, zb = z - 0.5f;
     const float fx = floorf(xb), fy = floorf(yb), fz = floorf(zb);
     const float dx = xb - fx,   dy = yb - fy,   dz = zb - fz;
 
-    const float c000 = tex3D<float>(tex, fx + 0.5f,        fy + 0.5f,        fz + 0.5f);
-    const float c100 = tex3D<float>(tex, fx + 1.5f,        fy + 0.5f,        fz + 0.5f);
-    const float c010 = tex3D<float>(tex, fx + 0.5f,        fy + 1.5f,        fz + 0.5f);
-    const float c110 = tex3D<float>(tex, fx + 1.5f,        fy + 1.5f,        fz + 0.5f);
-    const float c001 = tex3D<float>(tex, fx + 0.5f,        fy + 0.5f,        fz + 1.5f);
-    const float c101 = tex3D<float>(tex, fx + 1.5f,        fy + 0.5f,        fz + 1.5f);
-    const float c011 = tex3D<float>(tex, fx + 0.5f,        fy + 1.5f,        fz + 1.5f);
-    const float c111 = tex3D<float>(tex, fx + 1.5f,        fy + 1.5f,        fz + 1.5f);
+    const float c000 = tex3D_point_TIGRE(tex, fx + 0.5f,        fy + 0.5f,        fz + 0.5f);
+    const float c100 = tex3D_point_TIGRE(tex, fx + 1.5f,        fy + 0.5f,        fz + 0.5f);
+    const float c010 = tex3D_point_TIGRE(tex, fx + 0.5f,        fy + 1.5f,        fz + 0.5f);
+    const float c110 = tex3D_point_TIGRE(tex, fx + 1.5f,        fy + 1.5f,        fz + 0.5f);
+    const float c001 = tex3D_point_TIGRE(tex, fx + 0.5f,        fy + 0.5f,        fz + 1.5f);
+    const float c101 = tex3D_point_TIGRE(tex, fx + 1.5f,        fy + 0.5f,        fz + 1.5f);
+    const float c011 = tex3D_point_TIGRE(tex, fx + 0.5f,        fy + 1.5f,        fz + 1.5f);
+    const float c111 = tex3D_point_TIGRE(tex, fx + 1.5f,        fy + 1.5f,        fz + 1.5f);
 
     const float c00 = c000 * (1.0f - dx) + c100 * dx;
     const float c10 = c010 * (1.0f - dx) + c110 * dx;
@@ -264,7 +504,6 @@ __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, f
     const float c1 = c01 * (1.0f - dy) + c11 * dy;
 
     return c0 * (1.0f - dz) + c1 * dz;
-#endif
 #else
     return tex3D<float>(tex, x, y, z);
 #endif
@@ -277,25 +516,20 @@ __device__ __forceinline__ float tex3D_TIGRE(cudaTextureObject_t tex, float x, f
  */
 __device__ __forceinline__ float tex2DLayered_TIGRE(cudaTextureObject_t tex, float x, float y, int layer)
 {
-#if defined(USE_HIP)
-#if TIGRE_HIP_HW_LINEAR
-    return tex2DLayered<float>(tex, x, y, layer);
-#else
-
+#if defined(USE_HIP) && !TIGRE_HIP_HW_LINEAR
     const float xb = x - 0.5f, yb = y - 0.5f;
     const float fx = floorf(xb), fy = floorf(yb);
     const float dx = xb - fx,   dy = yb - fy;
 
-    const float c00 = tex2DLayered<float>(tex, fx + 0.5f, fy + 0.5f, layer);
-    const float c10 = tex2DLayered<float>(tex, fx + 1.5f, fy + 0.5f, layer);
-    const float c01 = tex2DLayered<float>(tex, fx + 0.5f, fy + 1.5f, layer);
-    const float c11 = tex2DLayered<float>(tex, fx + 1.5f, fy + 1.5f, layer);
+    const float c00 = tex2DLayered_point_TIGRE(tex, fx + 0.5f, fy + 0.5f, layer);
+    const float c10 = tex2DLayered_point_TIGRE(tex, fx + 1.5f, fy + 0.5f, layer);
+    const float c01 = tex2DLayered_point_TIGRE(tex, fx + 0.5f, fy + 1.5f, layer);
+    const float c11 = tex2DLayered_point_TIGRE(tex, fx + 1.5f, fy + 1.5f, layer);
 
     const float c0 = c00 * (1.0f - dx) + c10 * dx;
     const float c1 = c01 * (1.0f - dx) + c11 * dx;
 
     return c0 * (1.0f - dy) + c1 * dy;
-#endif
 #else
     return tex2DLayered<float>(tex, x, y, layer);
 #endif

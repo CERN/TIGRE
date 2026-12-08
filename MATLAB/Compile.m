@@ -281,11 +281,11 @@ end % build_core
 for ip=1:numel(plugins)
     switch plugins{ip}
         case 'pCT'
-            if ~strcmp(backend,'cuda')
-                fprintf('TIGRE: the proton CT plugin is CUDA only; not building it for the %s backend.\n',backend);
-                continue
+            if strcmp(backend,'hip')
+                compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts, rocm);
+            else
+                compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts, []);
             end
-            compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts);
     end
 end
 
@@ -293,7 +293,7 @@ disp('')
 disp('Compilation complete')
 end
 
-function compile_pct(outdir, FLAGS, pixel, intercepts)
+function compile_pct(outdir, FLAGS, pixel, intercepts, rocm)
 % Proton CT plugin (MATLAB/Plugins/pCT). The lengths of the per-proton
 % intercept vectors are fixed at compile time; larger values cost GPU memory,
 % too small values drop intercepts. Defaults suit 0.25 mm pixels.
@@ -311,8 +311,15 @@ if ~exist(pct_outdir,'dir')
     mkdir(pct_outdir);
 end
 src='../Common/CUDA/plugins/pCT/';
+sizes_flags={sprintf('-DvecSizeIn=%d',sizes(1)), sprintf('-DvecSizeCS=%d',sizes(2)), sprintf('-DvecSizeOut=%d',sizes(3))};
+if ~isempty(rocm) % AMD GPUs: hipcc for the .cu files, as in compile_core_hip
+    mex_hip(rocm, pct_outdir, FLAGS, './Plugins/pCT/cuda_interface/pCTCubicSpline_mex.cpp', ...
+            {[src 'improvedForwardProjections.cu'], [src 'improvedForwardProjections_cone.cu']}, {}, [sizes_flags, {['-I' src]}]);
+    addpath(pct_outdir);
+    return
+end
 args={'./Plugins/pCT/cuda_interface/pCTCubicSpline_mex.cpp', [src 'improvedForwardProjections.cu'], [src 'improvedForwardProjections_cone.cu'], ...
-      '-outdir', pct_outdir, FLAGS, sprintf('-DvecSizeIn=%d',sizes(1)), sprintf('-DvecSizeCS=%d',sizes(2)), sprintf('-DvecSizeOut=%d',sizes(3))};
+      '-outdir', pct_outdir, FLAGS, sizes_flags{:}};
 if contains(computer('arch'),'64')
     args=['-largeArrayDims', args];
 end

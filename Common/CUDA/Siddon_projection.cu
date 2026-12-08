@@ -278,7 +278,7 @@ __global__ void kernelPixelDetector_siddon( Geometry geo,
 #pragma unroll
         for (int s=0; s<STEPS; s++){
             const float aminc=fminf(fminf(ax,ay),az);
-            const float t=tex3D<float>(tex, cX, cY, cZ);
+            const float t=tex3D_point_TIGRE(tex, cX, cY, cZ);
             if (!out) sum+=(fminf(aminc,aM)-ac)*t;
             out=out || (aminc>=aM);
             const bool bx=(ax==aminc);
@@ -428,7 +428,7 @@ int siddon_ray_projection(float* img, Geometry geo, float** result,float const *
     // Lets try to make the host memory pinned:
     // We laredy queried the GPU and assuemd they are the same, thus should have the same attributes.
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,gpuids[0]);
 #endif
     if (gpuData) isHostRegisterSupported = 0;  // GPU memory: nothing to pin

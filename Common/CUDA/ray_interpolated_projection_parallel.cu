@@ -324,7 +324,7 @@ int interpolation_projection_parallel(float* img, Geometry geo, float** result,f
     bool registered=false;
 #ifndef NO_PINNED_MEMORY
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
 #endif
     if (tigre::worthPageLocking(isHostRegisterSupported, gpuData, splits, deviceCount)){
