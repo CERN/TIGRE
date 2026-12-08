@@ -159,6 +159,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "richboardman",
+      "name": "richboardman",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33835673?v=4",
+      "profile": "https://github.com/richboardman",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
