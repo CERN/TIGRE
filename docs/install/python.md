@@ -170,8 +170,9 @@ or for the AMD GPUs in your machine. To choose yourself:
 
 ### AMD GPUs (ROCm)
 
-The `hip` backend builds TIGRE for Python on AMD GPUs (the MATLAB build is
-CUDA only). There are no prebuilt AMD wheels yet: build from source as below.
+The `hip` backend builds TIGRE for Python on AMD GPUs (for MATLAB, see
+[MATLAB: AMD GPUs](matlab.md#amd-gpus-rocm)). There are no prebuilt AMD wheels
+yet: build from source as below.
 It compiles the same `.cu` sources with `hipcc` from
 [ROCm](https://rocm.docs.amd.com/) and links the HIP runtime (`amdhip64`)
 instead of `cudart`. You need ROCm 7.2 or newer and an AMD GPU with texture
