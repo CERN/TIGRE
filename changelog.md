@@ -7,6 +7,23 @@ thank you.
 
 ## Unreleased
 
+### Added
+- `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
+  1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
+  and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
+  their noise changes.
+
+### Deprecated
+- `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning, and it will be required in
+  TIGRE 4. Until then the noise is as before: the most attenuated ray always keeps 37 % of the photons, whatever the
+  object. `attenuation=1/proj.max()` (`'Attenuation',1/max(proj(:))`) gives that noise without the warning.
+
+### Fixed
+- `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
+  reading, which made strong streaks. Readings below one photon are now set to one photon.
+- MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
+  was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
+
 ## 3.3.3 (2026-12-06)
 
 ### Changed

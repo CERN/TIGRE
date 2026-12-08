@@ -1,4 +1,4 @@
-"""CTnoise.add: a new noise realisation every call, unless a seed is given.
+"""CTnoise.add: the noise level, and a new realisation every call unless a seed is given.
 
 The GPU random number generator used to be seeded with 1234 on every call, so
 every call added exactly the same noise.
@@ -43,3 +43,11 @@ def test_numpy_seed_makes_it_reproducible():
 def test_negative_seed_is_refused():
     with pytest.raises(ValueError):
         CTnoise.add(_proj(), seed=-1)
+
+
+def test_noise_level_follows_the_attenuation():
+    # 100 mm of 0.04 /mm: I0 exp(-4) photons, so the line integral has a std of exp(2) / sqrt(I0) / 0.04.
+    # Without attenuation, every object used to get the noise of exp(-1).
+    noisy = CTnoise.add(np.full((4, 64, 64), 100, np.float32), Poisson=1e5, attenuation=0.04, seed=1)
+    assert noisy.mean() == pytest.approx(100, abs=0.1)
+    assert noisy.std() == pytest.approx(np.exp(2) / np.sqrt(1e5) / 0.04, rel=0.05)

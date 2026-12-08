@@ -46,7 +46,9 @@ projections = tigre.Ax(head, geo, angles)
 # 'Gaussian' is related to possible electronic noise in the detector. mean
 # of 0 and std of 10 is common in clinical scenario. Increase std for more
 # noise.
-noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]))
+# 'attenuation' is how much an image value of 1 attenuates, in 1/mm. 0.046 is
+# right for this phantom; use 1 if your image is already in 1/mm.
+noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]), attenuation=0.046)
 
 #%% Plot Projections
 tigre.plotproj(projections)

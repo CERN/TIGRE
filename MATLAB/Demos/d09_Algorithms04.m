@@ -50,7 +50,7 @@ geo=defaultGeometry('nVoxel',[128;128;128]);
 angles=linspace(0,2*pi-2*pi/30,30);
 head=headPhantom(geo.nVoxel);
 projections=Ax(head,geo,angles,'interpolated');
-noise_projections=addCTnoise(projections);
+noise_projections=addCTnoise(projections,'Attenuation',0.046);
 
 %% Lets create a OS-SART test for comparison
 [imgOSSART,errL2OSSART]=OS_SART(noise_projections,geo,angles,60);

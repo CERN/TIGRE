@@ -13,6 +13,21 @@ function proj=addCTnoise(proj, varargin)
 %               random stream (so rng(...) makes a script reproducible).
 %               Before TIGRE 3.3 the CUDA implementation always used the
 %               same seed, so every call added exactly the same noise.
+%   'Attenuation': linear attenuation coefficient, in 1/mm, of an image
+%               value of 1. A ray gets Poisson*exp(-Attenuation*PROJ)
+%               photons, so it sets how many photons the object absorbs,
+%               and with it the noise:
+%                 1      if the image is already in 1/mm
+%                 0.1    if the image is in 1/cm
+%                 0.018  if the image is a density in g/cm^3 (water, 80 keV)
+%                 0.046  for TIGRE's head phantom (soft tissue is 0.4, dense
+%                        bone 1)
+%               If not given, the projections are divided by their maximum,
+%               as before TIGRE 3.4: the most attenuated ray always keeps
+%               37% of the photons, whatever the object. This is deprecated
+%               and gives a warning; 1/max(PROJ(:)) does the same without it.
+%
+%   Rays that get less than one photon are set to one photon.
 %
 % The computation of the noise projection follows
 % Adaptive-weighted total variation minimization for sparse data toward low-dose x-ray computed tomography image reconstruction
@@ -38,8 +53,8 @@ function proj=addCTnoise(proj, varargin)
 %% parse inputs
 
 
-opts=     {'Poisson','Gaussian', 'Implementation', 'Seed'};
-defaults= [   1  ,  1  ,  1 , 1];
+opts=     {'Poisson','Gaussian', 'Implementation', 'Seed', 'Attenuation'};
+defaults= [   1  ,  1  ,  1 , 1 , 1];
 
 % Check inputs
 nVarargs = length(varargin);
@@ -72,7 +87,7 @@ for ii=1:length(opts)
         case 'Poisson'
             if default
                 I0=60000;
-                if max(proj(:)>I0)
+                if defaults(5) && any(proj(:)>I0)  % only without 'Attenuation'
                     I0=max(proj(:))/5;
                 end
             else
@@ -105,6 +120,17 @@ for ii=1:length(opts)
                 if ~isscalar(val) || val<0 || val~=floor(val);error('CBCT:addnoise:WrongInput','Seed should be a non-negative integer');end
                 seed=val;
             end
+
+        case 'Attenuation'
+            if default
+                warning('TIGRE:deprecated',['addCTnoise without ''Attenuation'' scales the attenuation to the maximum of the projections, ' ...
+                    'so the noise is not physical. Pass the attenuation, in 1/mm, of an image value of 1 (1 if your image is in 1/mm, ' ...
+                    '0.046 for TIGRE''s head phantom). It will be required in TIGRE 4.']);
+                attenuation=1/max(proj(:));
+            else
+                if ~isscalar(val) || ~(val>0);error('CBCT:addnoise:WrongInput','Attenuation should be a positive scalar');end
+                attenuation=val;
+            end
             
         otherwise
             error('CBCT:addnoise:InvalidInput',['Invalid input name:', num2str(opt),'\n No such option in addCTnoise()']);
@@ -113,15 +139,16 @@ end
 
 %% Add the noise
 %//Lambert-Beer
-Im=I0*exp(-proj/max(proj(:)));
+Im=I0*exp(-attenuation*proj);
 
 % Photon noise + electronic noise
 if strcmp(implementation, 'matlab')
     previousRng=rng(seed);  % MATLAB's own generators: same seed, same noise; restore the caller's stream after
     if areTheseToolboxesInstalled({'MATLAB','Image Processing Toolbox'})
         %disp('Using Image Processing Toolbox');
-        Im=imnoise(Im/I0,'poisson')*I0;
-        Im=imnoise(Im/I0,'gaussian',m,sigma/I0)*I0;
+        % imnoise takes the mean photon count of a double image times 1e-12
+        Im=imnoise(double(Im)*1e-12,'poisson')*1e12;
+        Im=single(Im+randn(size(Im)).*sigma + m);
     elseif areTheseToolboxesInstalled({'MATLAB','Statistics Toolbox'}) || areTheseToolboxesInstalled({'MATLAB','Statistics and Machine Learning Toolbox'})
         %disp('Using Statistics Toolbox');
         Im=poissrnd(Im)+randn(size(Im)).*sigma + m;
@@ -137,6 +164,6 @@ else % if implementation == 'cuda'
     %disp('Using CUDA');
     Im=AddNoise(Im, m, sigma, seed);
 end
-Im(Im<=0)=1e-6;
-proj=single(log(I0./Im))*max(proj(:));
+Im=max(Im,1);
+proj=single(log(I0./Im)/attenuation);
 end
