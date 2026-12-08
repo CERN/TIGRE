@@ -1,5 +1,5 @@
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-14-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-15-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 
@@ -145,6 +145,9 @@ Sepideh Hatamikia, Robert Bryll, Emilien Valat, Sarinrat Wonglee, Thomas Blumens
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/zezisme"><img src="https://avatars.githubusercontent.com/u/40331996?v=4&size=100" width="100px" height="100px" alt="zez666"/><br /><sub><b>zez666</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/issues?q=author%3Azezisme" title="Bug reports">🐛</a> <a href="https://github.com/CERN/TIGRE/commits?author=zezisme" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Pawelip"><img src="https://avatars.githubusercontent.com/u/84121133?v=4&size=100" width="100px" height="100px" alt="Pawel_Lipowicz"/><br /><sub><b>Pawel_Lipowicz</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=Pawelip" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=Pawelip" title="Tests">⚠️</a> <a href="#userTesting-Pawelip" title="User Testing">📓</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/jeffdaily"><img src="https://avatars.githubusercontent.com/u/904248?v=4&size=100" width="100px" height="100px" alt="Jeff Daily"/><br /><sub><b>Jeff Daily</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=jeffdaily" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=jeffdaily" title="Tests">⚠️</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/richboardman"><img src="https://avatars.githubusercontent.com/u/33835673?v=4&size=100" width="100px" height="100px" alt="richboardman"/><br /><sub><b>richboardman</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=richboardman" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=richboardman" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>
