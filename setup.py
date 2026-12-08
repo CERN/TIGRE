@@ -56,8 +56,13 @@ def _detect_cuda():
     return None
 
 
+# Environment variables that point to the ROCm install, in order of preference. ROCM_HOME and HIP_HOME are the
+# names PyTorch and other packages use (taken from Conn O'Rourke's AMD port of TIGRE, as is rocminfo below).
+ROCM_ENV_VARS = ("ROCM_PATH", "ROCM_HOME", "HIP_PATH", "HIP_HOME")
+
+
 def _detect_hip():
-    for var in ("ROCM_PATH", "HIP_PATH"):
+    for var in ROCM_ENV_VARS:
         if os.environ.get(var):
             return var + " is set"
     if shutil.which("hipcc"):
@@ -113,7 +118,7 @@ print("TIGRE: building the " + BACKEND + " backend (" + BACKEND_REASON + ").")
 
 # HIP (AMD GPUs): ROCM_PATH locates the ROCm install (default /opt/rocm) and
 # HIP_ARCH selects the target GPU architecture(s) for --offload-arch
-# (comma-separated, default gfx90a). The .cu sources are compiled with hipcc and
+# (comma-separated, default: the AMD GPUs in this machine). The .cu sources are compiled with hipcc and
 # the GPU runtime is amdhip64; the CUDA path below is unchanged.
 IS_HIP = BACKEND == "hip"
 GPU_RUNTIME_LIB = "amdhip64" if IS_HIP else "cudart"
@@ -214,16 +219,13 @@ def _is_cuda_file(path):
     return os.path.splitext(path)[1] in [".cu", ".cuh"]
 
 
-# AMD architectures without texture/image hardware (comgr ISA metadata ImageSupport=0): TIGRE's projectors cannot
-# run on them.
-HIP_ARCHS_WITHOUT_TEXTURES = {"gfx942", "gfx950", "gfx9-4-generic", "gfx1250", "gfx1251"}
-
-
 def detect_amd_gpus(rocm_home):
     """Return the architectures (gfx...) of the AMD GPUs in this machine, or [] if none are found."""
-    # rocm_agent_enumerator lists every agent, gfx000 being the CPU; amdgpu-arch lists only GPUs.
+    # rocm_agent_enumerator lists every agent, gfx000 being the CPU; amdgpu-arch lists only GPUs; rocminfo, the
+    # last resort, also lists generic targets such as gfx9-4-generic, which the pattern below leaves out.
     tools = [pjoin(rocm_home, "bin", "rocm_agent_enumerator"), pjoin(rocm_home, "llvm", "bin", "amdgpu-arch"),
-             pjoin(rocm_home, "lib", "llvm", "bin", "amdgpu-arch"), "rocm_agent_enumerator", "amdgpu-arch"]
+             pjoin(rocm_home, "lib", "llvm", "bin", "amdgpu-arch"), "rocm_agent_enumerator", "amdgpu-arch",
+             pjoin(rocm_home, "bin", "rocminfo"), "rocminfo"]
     for tool in tools:
         if IS_WINDOWS and not tool.endswith(".exe") and os.path.isabs(tool):
             tool += ".exe"
@@ -233,7 +235,7 @@ def detect_amd_gpus(rocm_home):
             out = subprocess.run([tool], capture_output=True, text=True, timeout=60).stdout
         except (OSError, subprocess.SubprocessError):
             continue
-        archs = sorted({a for a in re.findall(r"gfx[0-9a-f]+", out) if a != "gfx000"})
+        archs = sorted({a for a in re.findall(r"gfx[0-9a-f]+(?![-0-9a-z])", out) if a != "gfx000"})
         if archs:
             return archs
     return []
@@ -249,7 +251,7 @@ def locate_hipcc(rocm_home):
 
 def locate_rocm():
     """Locate the ROCm install and the target GPU architecture(s) for HIP."""
-    rocm_home = os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH")
+    rocm_home = next((os.environ[v] for v in ROCM_ENV_VARS if os.environ.get(v)), None)
     if not rocm_home and shutil.which("hipcc"):
         # The backend may have been chosen because hipcc is on the PATH.
         rocm_home = os.path.dirname(os.path.dirname(os.path.realpath(shutil.which("hipcc"))))
@@ -267,13 +269,6 @@ def locate_rocm():
             )
         hip_arch = ",".join(found)
         arch_source = "found in this machine; set HIP_ARCH to choose others"
-    no_textures = [a for a in hip_arch.split(",") if a.split(":")[0].strip() in HIP_ARCHS_WITHOUT_TEXTURES]
-    if no_textures:
-        raise EnvironmentError(
-            "TIGRE cannot be built for " + ", ".join(no_textures) + ": these AMD GPUs (Instinct MI300 and MI350 "
-            "among them) have no texture hardware, which every TIGRE projector uses (see "
-            "https://github.com/CERN/TIGRE/issues/1000). Set HIP_ARCH to other architectures to build for those."
-        )
     include = pjoin(rocm_home, "include")
     lib = pjoin(rocm_home, "lib")
     if not os.path.isdir(pjoin(include, "hip")):
@@ -823,8 +818,8 @@ def pct_intercepts():
 plugin_exts = []
 for plugin in selected_plugins():
     if plugin == "pct":
-        if BACKEND != "cuda":
-            print("TIGRE: the proton CT plugin is CUDA only; not building it for the " + BACKEND + " backend.")
+        if BACKEND not in ("cuda", "hip"):
+            print("TIGRE: the proton CT plugin is not available for the " + BACKEND + " backend yet; not building it.")
             continue
         sizes = pct_intercepts()
         print("TIGRE: building the proton CT plugin (intercept vectors: %d in, %d in hull, %d out)." % tuple(sizes))
@@ -840,7 +835,7 @@ for plugin in selected_plugins():
                 define_macros=define_macros
                 + [("vecSizeIn", str(sizes[0])), ("vecSizeCS", str(sizes[1])), ("vecSizeOut", str(sizes[2]))],
                 library_dirs=[CUDA["lib64"]],
-                libraries=["cudart"],
+                libraries=[GPU_RUNTIME_LIB],
                 language="c++",
                 runtime_library_dirs=[CUDA["lib64"]] if not IS_WINDOWS else None,
                 include_dirs=[NUMPY_INCLUDE, CUDA["include"], "Common/CUDA/", "Common/CUDA/plugins/pCT/"],

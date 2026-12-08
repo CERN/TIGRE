@@ -338,7 +338,7 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // the same time instead of one after another.
     bool registered=false, result_registered=false;
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
 #endif
     if (tigre::worthPageLocking(isHostRegisterSupported, gpuData, splits, deviceCount)){

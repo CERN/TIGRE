@@ -82,7 +82,7 @@ Your Windows user name must not contain spaces.
 TIGRE is compiled for one GPU backend. `Compile` uses the first one whose
 compiler it finds, in this order: `cuda` (NVIDIA: `CUDA_PATH` or `CUDA_HOME`,
 `nvcc` on the `PATH`, or the default CUDA install location), `hip` (AMD:
-`ROCM_PATH` or `HIP_PATH`, `hipcc` on the `PATH`, or `/opt/rocm`), `sycl`
+`ROCM_PATH`, `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, `hipcc` on the `PATH`, or `/opt/rocm`), `sycl`
 (Intel: `icpx`, or `icx` on Windows, on the `PATH`) and `metal` (a Mac with
 Apple Silicon). It prints which one it chose and why. To choose one yourself:
 
@@ -92,12 +92,37 @@ Compile -backend cuda
 
 or set the `TIGRE_BACKEND` environment variable, as for the Python build.
 
-At the moment only `cuda` can be compiled. The others are being added: `hip` in
-[#747](https://github.com/CERN/TIGRE/pull/747), `sycl` in
+`cuda` and `hip` can be compiled. The others are being added: `sycl` in
 [#885](https://github.com/CERN/TIGRE/issues/885) and `metal` in
 [#876](https://github.com/CERN/TIGRE/issues/876). If `Compile` picks one of
 them, it stops and says so; run `Compile -backend cuda` to compile for NVIDIA
 GPUs.
+
+### AMD GPUs (ROCm)
+
+```matlab
+Compile -backend hip
+```
+
+This compiles the same CUDA sources for AMD GPUs with `hipcc` from
+[ROCm](https://rocm.docs.amd.com/) and links them with MATLAB's own C++
+compiler (the one `mex -setup C++` selects), so the `mex_CUDA_*.xml` files are
+not used. The rules are the same as for the
+[Python build](python.md#amd-gpus-rocm): ROCm 7.2 or newer, and the same
+[supported AMD GPUs](python.md#amd-gpus-rocm) (Radeon RX 6000, 7000 and 9000,
+Ryzen AI, Instinct MI100, MI200, MI300 and MI350). `Compile pCT -backend hip`
+builds the proton CT plugin for AMD GPUs.
+
+- `ROCM_PATH` points to the ROCm install; without it `Compile` uses
+  `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, then the install of the `hipcc` on
+  your `PATH`, then `/opt/rocm`. Set it from MATLAB with `setenv('ROCM_PATH','/opt/rocm')`.
+- `Compile` builds for the AMD GPUs in your machine and prints which ones. To
+  choose, for example to compile on a machine without the GPU, set `HIP_ARCH`:
+  `setenv('HIP_ARCH','gfx1100')`, or a list such as `'gfx90a,gfx1100'`.
+- On Windows, also set `HIPCC` to the ROCm `clang++`, as for Python.
+- gpuArray inputs are copied to the host and back: MATLAB's gpuArray only
+  works on NVIDIA GPUs. For the same reason the Varian loader's GPU steps need
+  an NVIDIA GPU.
 
 ## Advanced: disable pinned memory
 

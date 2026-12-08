@@ -7,6 +7,28 @@ thank you.
 
 ## Unreleased
 
+### Added
+
+- AMD GPUs (ROCm), from Jeff Daily's port (#747, #1001): `TIGRE_BACKEND=hip` builds TIGRE for Python and
+  `Compile -backend hip` for MATLAB. `ROCM_PATH` (or `ROCM_HOME`, `HIP_PATH`, `HIP_HOME`) locates ROCm and
+  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine). gpuArray support in MATLAB
+  stays NVIDIA only. `cuda` and `hip` can now be built; `sycl` and `metal` are still pending.
+- AMD Instinct MI300 and MI350 (gfx942, gfx950), which have no texture hardware: TIGRE reads the image and the
+  projections from plain GPU memory and interpolates in software, with the same results as the texture path
+  (#1000). The approach (plain-memory buffers and software trilinear sampling in place of textures) comes from
+  Conn O'Rourke's AMD port of TIGRE, which first ran TIGRE on MI300X.
+- The proton CT plugin builds for AMD GPUs too (`TIGRE_PLUGINS=pct` with `TIGRE_BACKEND=hip`, `Compile pCT` with
+  `-backend hip`). Conn O'Rourke's AMD port showed it needs no changes beyond the headers.
+- AMD build: `ROCM_HOME` and `HIP_HOME` locate ROCm too, `rocminfo` is the last resort for finding the GPU
+  architecture, and the install docs explain building on HPC clusters where ROCm is only on the GPU nodes. All
+  three from Conn O'Rourke's AMD port.
+
+### Fixed
+
+- AMD GPUs: host memory is now page-locked when it helps (large images split into pieces, several GPUs), as on
+  NVIDIA. The check for it was written for CUDA only and was always false with ROCm (found while comparing with
+  Conn O'Rourke's AMD port, which had the same check).
+
 ## 3.3.3 (2026-12-06)
 
 ### Changed
@@ -104,10 +126,6 @@ thank you.
   values, at the top and at the bottom, using the existing `COR`, `rotDetector` and `offOrigin` fields (#98).
 - `tigre.__version__` and `tigre.show_versions()` (Python), and `tigreVersion` (MATLAB), which print
   the versions of TIGRE, Python or MATLAB, the OS and the GPUs, for bug reports.
-- Python build: `TIGRE_BACKEND=hip` builds for AMD GPUs with ROCm. `ROCM_PATH` locates ROCm and
-  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
-  `sycl` and `metal` are still pending (#747). Needs an AMD GPU with texture hardware: Instinct MI300 and
-  MI350 are not supported yet (#1000).
 - Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
   NVIDIA driver, not the CUDA toolkit.
 - Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option

@@ -28,7 +28,7 @@ namespace tigre {
 // process page-lock) falls back to pageable memory with a warning: page-locking only makes the copies faster and
 // asynchronous, so the operation still completes, as images larger than the GPU must.
 inline bool hostRegister(void* ptr, size_t bytes) {
-#if CUDART_VERSION >= 10000
+#if TIGRE_POINTER_ATTRIBUTES_SUPPORTED
     cudaPointerAttributes attributes;
     if (cudaPointerGetAttributes(&attributes, ptr) == cudaSuccess && attributes.type == cudaMemoryTypeHost)
         return false;  // already page-locked

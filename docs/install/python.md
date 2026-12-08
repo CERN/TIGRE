@@ -141,7 +141,7 @@ first one whose compiler it finds, in this order:
 | Backend | GPUs | Found from |
 |---|---|---|
 | `cuda` | NVIDIA | `CUDA_HOME` or `CUDA_PATH`, `nvcc` on the `PATH`, or the default CUDA install location |
-| `hip` | AMD | `ROCM_PATH` or `HIP_PATH`, `hipcc` on the `PATH`, or `/opt/rocm` |
+| `hip` | AMD | `ROCM_PATH`, `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, `hipcc` on the `PATH`, or `/opt/rocm` |
 | `sycl` | Intel | `icpx` (`icx` on Windows) on the `PATH` |
 | `metal` | Apple Silicon | a Mac with Apple Silicon |
 
@@ -170,18 +170,21 @@ or for the AMD GPUs in your machine. To choose yourself:
 
 ### AMD GPUs (ROCm)
 
-The `hip` backend builds TIGRE for Python on AMD GPUs (the MATLAB build is
-CUDA only). There are no prebuilt AMD wheels yet: build from source as below.
+The `hip` backend builds TIGRE for Python on AMD GPUs (for MATLAB, see
+[MATLAB: AMD GPUs](matlab.md#amd-gpus-rocm)). There are no prebuilt AMD wheels
+yet: build from source as below.
 It compiles the same `.cu` sources with `hipcc` from
 [ROCm](https://rocm.docs.amd.com/) and links the HIP runtime (`amdhip64`)
-instead of `cudart`. You need ROCm 7.2 or newer and an AMD GPU with texture
-hardware: Radeon RX 6000, 7000 and 9000 (and their PRO versions), Ryzen AI, and
-Instinct MI100 and MI200. Instinct MI300 and MI350 have no texture hardware and
-are not supported yet
-([#1000](https://github.com/CERN/TIGRE/issues/1000)). On Instinct MI200 the
-interpolated projector and the backprojectors interpolate in software, because
-the GPU cannot do it in hardware for 3D textures: results match to within
-float rounding, but are slower.
+instead of `cudart`. You need ROCm 7.2 or newer. Supported AMD GPUs:
+
+| GPUs | Architecture | How TIGRE reads the image and projections |
+|---|---|---|
+| Radeon RX 6000, 7000 and 9000 (and PRO), Ryzen AI, Instinct MI100 | gfx103x, gfx110x, gfx115x, gfx120x, gfx908 | Textures, interpolated in hardware |
+| Instinct MI200 (MI210, MI250, MI250X) | gfx90a | Textures, interpolated in software: the GPU cannot interpolate 3D textures |
+| Instinct MI300 and MI350 | gfx942, gfx950 | Plain GPU memory, interpolated in software: these GPUs have no texture hardware ([#1000](https://github.com/CERN/TIGRE/issues/1000)) |
+
+Results are the same on all of them, to within float rounding. The proton CT
+plugin builds for AMD GPUs too (`TIGRE_PLUGINS=pct`).
 
 ```sh
 export TIGRE_BACKEND=hip
@@ -190,7 +193,8 @@ pip install .
 ```
 
 - `ROCM_PATH` points to the ROCm install. When it is not set, the build uses
-  `HIP_PATH`, then the prefix of the `hipcc` on your `PATH`, then `/opt/rocm`.
+  `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, then the prefix of the `hipcc` on your
+  `PATH`, then `/opt/rocm`.
 - The build compiles for the AMD GPUs in your machine and prints which ones
   (for example `gfx1100`); set `HIP_ARCH` to choose others (see
   [Building for specific GPUs](#building-for-specific-gpus)).
@@ -199,6 +203,21 @@ pip install .
 
 Tested on Linux with gfx90a (Instinct MI250X) and gfx1100 (Radeon PRO W7800),
 and on Windows with gfx1201 (RDNA4) and gfx1151 (Radeon 8060S).
+
+AMD support was contributed by Jeff Daily (AMD), who ported TIGRE to HIP
+([#747](https://github.com/CERN/TIGRE/pull/747)), and Conn O'Rourke, whose own
+AMD port first ran TIGRE on Instinct MI300X: the texture-free path for MI300 and
+MI350, the proton CT plugin on AMD, the `ROCM_HOME`/`HIP_HOME` and `rocminfo`
+detection and the HPC advice below come from it.
+
+:::{tip}
+On HPC clusters ROCm is often installed only on the GPU nodes. Then build
+TIGRE inside a job on a GPU node (for example an interactive one,
+`salloc --gpus=1` or your cluster's equivalent), in the same Python environment
+you will use. Installing the dependencies first on the login node, with
+`pip install numpy scipy matplotlib tqdm Cython`, saves time on the GPU node.
+Or build on any machine with ROCm and set `HIP_ARCH` to the cluster's GPUs.
+:::
 
 ## Reading HDF5 data
 

@@ -21,10 +21,9 @@
 --------------------------------------------------------------------------*/
 
 
-#include <cuda.h>
+#include "../../cuda_to_hip.h"
 #include "../../TIGRE_common.hpp"
 #include "../../tigre_release_on_error.hpp"
-#include <cuda_runtime_api.h>
 #include "improvedForwardProjections.hpp"
 // #include <algorithm>
 // #include <math.h>

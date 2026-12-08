@@ -201,7 +201,7 @@ template<bool sphericalrotation>
 #if defined(USE_HIP)
         // accuracy>1 creates a point-filtered texture; the software filtering fallback in tex3D_TIGRE would interpolate it.
         if (geo.accuracy>1)
-            sum += tex3D<float>(tex, tx+0.5f, ty+0.5f, tz+0.5f); // point-filtered texture
+            sum += tex3D_point_TIGRE(tex, tx+0.5f, ty+0.5f, tz+0.5f); // point-filtered texture
         else
             sum += tex3D_TIGRE(tex, tx+0.5f, ty+0.5f, tz+0.5f); // this line is 94% of time.
 #else
@@ -345,7 +345,7 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     // Lets try to make the host memory pinned:
     // We laredy queried the GPU and assuemd they are the same, thus should have the same attributes.
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,gpuids[0]);
 #endif
     if (gpuData) isHostRegisterSupported = 0;  // GPU memory: nothing to pin

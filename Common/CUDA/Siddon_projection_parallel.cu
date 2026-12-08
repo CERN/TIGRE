@@ -287,7 +287,7 @@ __global__ void kernelPixelDetector_parallel( Geometry geo,
 #pragma unroll
         for (int s=0; s<STEPS; s++){
             const float aminc=fminf(fminf(ax,ay),az);
-            const float t=tex3D<float>(tex, cX, cY, cZ);
+            const float t=tex3D_point_TIGRE(tex, cX, cY, cZ);
             if (!out) sum+=(fminf(aminc,aM)-ac)*t;
             out=out || (aminc>=aM);
             const bool bx=(ax==aminc);
@@ -440,7 +440,7 @@ int siddon_ray_projection_parallel(float* img, Geometry geo, float** result,floa
     bool registered=false;
 #ifndef NO_PINNED_MEMORY
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
 #endif
     if (tigre::worthPageLocking(isHostRegisterSupported, gpuData, splits, deviceCount)){
