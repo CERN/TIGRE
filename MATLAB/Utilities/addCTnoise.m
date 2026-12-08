@@ -17,15 +17,22 @@ function proj=addCTnoise(proj, varargin)
 %               value of 1. A ray gets Poisson*exp(-Attenuation*PROJ)
 %               photons, so it sets how many photons the object absorbs,
 %               and with it the noise:
-%                 1      if the image is already in 1/mm
-%                 0.1    if the image is in 1/cm
-%                 0.018  if the image is a density in g/cm^3 (water, 80 keV)
-%                 0.046  for TIGRE's head phantom (soft tissue is 0.4, dense
-%                        bone 1)
-%               If not given, the projections are divided by their maximum,
-%               as before TIGRE 3.4: the most attenuated ray always keeps
-%               37% of the photons, whatever the object. This is deprecated
-%               and gives a warning; 1/max(PROJ(:)) does the same without it.
+%               - If you know the units of the image: 1 for 1/mm (as
+%                 reconstructions of real scans), 0.1 for 1/cm, 0.018 for a
+%                 density in g/cm^3 (water at 80 keV).
+%               - If you know a material in it: its attenuation in 1/mm
+%                 divided by its image value. In TIGRE's head phantom soft
+%                 tissue is 0.4, so 0.0184/0.4 = 0.046.
+%               - If you know neither: A/max(PROJ(:)), with A the attenuation
+%                 of the thickest ray: about 4 for medical images, 2 for
+%                 industrial ones. Compute it once for a whole dataset, not
+%                 for each image, or small and large objects get the same
+%                 relative noise.
+%               If not given, it is 1/max(PROJ(:)), as before TIGRE 3.4: the
+%               most attenuated ray always keeps 37% of the photons, whatever
+%               the object. This is deprecated and gives a warning. In TIGRE 4
+%               the default will be 1, with an error if the most attenuated
+%               ray would then get less than one photon.
 %
 %   Rays that get less than one photon are set to one photon.
 %
@@ -124,8 +131,8 @@ for ii=1:length(opts)
         case 'Attenuation'
             if default
                 warning('TIGRE:deprecated',['addCTnoise without ''Attenuation'' scales the attenuation to the maximum of the projections, ' ...
-                    'so the noise is not physical. Pass the attenuation, in 1/mm, of an image value of 1 (1 if your image is in 1/mm, ' ...
-                    '0.046 for TIGRE''s head phantom). It will be required in TIGRE 4.']);
+                    'so the noise is not physical. Pass the attenuation, in 1/mm, of an image value of 1: 1 if your image is in 1/mm, ' ...
+                    '0.046 for TIGRE''s head phantom, or 4/max(proj(:)) if you don''t know its units. In TIGRE 4 the default will be 1.']);
                 attenuation=1/max(proj(:));
             else
                 if ~isscalar(val) || ~(val>0);error('CBCT:addnoise:WrongInput','Attenuation should be a positive scalar');end

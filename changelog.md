@@ -14,9 +14,10 @@ thank you.
   their noise changes.
 
 ### Deprecated
-- `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning, and it will be required in
-  TIGRE 4. Until then the noise is as before: the most attenuated ray always keeps 37 % of the photons, whatever the
-  object. `attenuation=1/proj.max()` (`'Attenuation',1/max(proj(:))`) gives that noise without the warning.
+- `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
+  most attenuated ray always keeps 37 % of the photons, whatever the object. `attenuation=1/proj.max()`
+  (`'Attenuation',1/max(proj(:))`) gives that noise without the warning. In TIGRE 4 the default will be 1 (an image in
+  1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
 - `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
