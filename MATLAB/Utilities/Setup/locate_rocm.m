@@ -2,7 +2,8 @@ function rocm=locate_rocm()
 % Finds ROCm and the AMD GPU architectures to compile for, for
 % Compile -backend hip. Same rules and messages as the Python build
 % (locate_rocm in setup.py):
-%   - ROCm: ROCM_PATH, else ROCM_HOME, HIP_PATH or HIP_HOME, else the install
+%   - ROCm: ROCM_PATH, else ROCM_HOME, HIP_PATH or HIP_HOME (as in Conn
+%     O'Rourke's AMD port of TIGRE, like the rocminfo fallback), else the install
 %     that holds the hipcc on the PATH, else /opt/rocm. HIPCC overrides the
 %     compiler.
 %   - Architectures: HIP_ARCH (comma-separated, e.g. gfx90a,gfx1100), else

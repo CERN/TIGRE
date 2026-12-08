@@ -33,8 +33,10 @@
  * interpolation as on gfx90a. The decision is made at run time per device on
  * the host (hipDeviceAttributeImageSupport, the flag the HIP runtime itself
  * checks) and at compile time per architecture in device code, so kernels and
- * host code need no changes (issue #1000; approach from Conn O'Rourke's AMD
- * port).
+ * host code need no changes (issue #1000). The approach, plain device memory
+ * read with software point and trilinear sampling in place of textures, comes
+ * from Conn O'Rourke's AMD port of TIGRE (TIGRE_AMD, 2026), which first ran
+ * TIGRE on Instinct MI300X.
  *
  * TIGRE_PINNED_SUPPORTED: whether the runtime can report if host memory can be
  * page-locked (cudaDevAttrHostRegisterSupported), and

@@ -204,6 +204,12 @@ pip install .
 Tested on Linux with gfx90a (Instinct MI250X) and gfx1100 (Radeon PRO W7800),
 and on Windows with gfx1201 (RDNA4) and gfx1151 (Radeon 8060S).
 
+AMD support was contributed by Jeff Daily (AMD), who ported TIGRE to HIP
+([#747](https://github.com/CERN/TIGRE/pull/747)), and Conn O'Rourke, whose own
+AMD port first ran TIGRE on Instinct MI300X: the texture-free path for MI300 and
+MI350, the proton CT plugin on AMD, the `ROCM_HOME`/`HIP_HOME` and `rocminfo`
+detection and the HPC advice below come from it.
+
 :::{tip}
 On HPC clusters ROCm is often installed only on the GPU nodes. Then build
 TIGRE inside a job on a GPU node (for example an interactive one,

@@ -15,14 +15,19 @@ thank you.
   stays NVIDIA only. `cuda` and `hip` can now be built; `sycl` and `metal` are still pending.
 - AMD Instinct MI300 and MI350 (gfx942, gfx950), which have no texture hardware: TIGRE reads the image and the
   projections from plain GPU memory and interpolates in software, with the same results as the texture path
-  (#1000; approach from Conn O'Rourke's AMD port).
+  (#1000). The approach (plain-memory buffers and software trilinear sampling in place of textures) comes from
+  Conn O'Rourke's AMD port of TIGRE, which first ran TIGRE on MI300X.
 - The proton CT plugin builds for AMD GPUs too (`TIGRE_PLUGINS=pct` with `TIGRE_BACKEND=hip`, `Compile pCT` with
-  `-backend hip`).
+  `-backend hip`). Conn O'Rourke's AMD port showed it needs no changes beyond the headers.
+- AMD build: `ROCM_HOME` and `HIP_HOME` locate ROCm too, `rocminfo` is the last resort for finding the GPU
+  architecture, and the install docs explain building on HPC clusters where ROCm is only on the GPU nodes. All
+  three from Conn O'Rourke's AMD port.
 
 ### Fixed
 
 - AMD GPUs: host memory is now page-locked when it helps (large images split into pieces, several GPUs), as on
-  NVIDIA. The check for it was written for CUDA only and was always false with ROCm.
+  NVIDIA. The check for it was written for CUDA only and was always false with ROCm (found while comparing with
+  Conn O'Rourke's AMD port, which had the same check).
 
 ## 3.3.3 (2026-12-06)
 

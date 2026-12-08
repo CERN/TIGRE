@@ -20,7 +20,7 @@
  Coded by:           Stefanie Kaser, Benjamin Kirchmayer 
 --------------------------------------------------------------------------*/
 
-#include "../../cuda_to_hip.h"
+#include "../../cuda_to_hip.h"  // CUDA or HIP (AMD); the HIP port follows Conn O'Rourke's AMD port of TIGRE
 #include <iostream>
 #ifndef improvedForwardProjections_H
 #define improvedForwardProjections_H

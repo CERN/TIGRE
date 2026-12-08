@@ -57,7 +57,7 @@ def _detect_cuda():
 
 
 # Environment variables that point to the ROCm install, in order of preference. ROCM_HOME and HIP_HOME are the
-# names PyTorch and other packages use.
+# names PyTorch and other packages use (taken from Conn O'Rourke's AMD port of TIGRE, as is rocminfo below).
 ROCM_ENV_VARS = ("ROCM_PATH", "ROCM_HOME", "HIP_PATH", "HIP_HOME")
 
 
