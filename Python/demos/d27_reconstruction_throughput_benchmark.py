@@ -1,5 +1,5 @@
 """
-d26_reconstruction_throughput_benchmark.py
+d27_reconstruction_throughput_benchmark.py
 ==========================================
 Reconstruction throughput benchmark: CPU float32 vs GPU float32 vs GPU via
 PyTorch CUDA tensor (v3.3.0+).
@@ -18,16 +18,16 @@ they can be tracked across hardware or software versions.
 Usage
 -----
     # Basic run (auto-detects GPU)
-    python d26_reconstruction_throughput_benchmark.py
+    python d27_reconstruction_throughput_benchmark.py
 
     # Save results to file
-    python d26_reconstruction_throughput_benchmark.py --output results.csv
+    python d27_reconstruction_throughput_benchmark.py --output results.csv
 
     # Specify volume size (default 256)
-    python d26_reconstruction_throughput_benchmark.py --size 128
+    python d27_reconstruction_throughput_benchmark.py --size 128
 
     # Run more repetitions for stable timing
-    python d26_reconstruction_throughput_benchmark.py --reps 5
+    python d27_reconstruction_throughput_benchmark.py --reps 5
 
 Requirements
 ------------
@@ -69,7 +69,6 @@ except ImportError:
 try:
     import tigre
     import tigre.algorithms as algs
-    from tigre.utilities import sample_loader
     from tigre.utilities.geometry import Geometry
 except ImportError as exc:
     sys.exit(
@@ -89,10 +88,9 @@ def make_geometry(size: int = 256) -> Geometry:
     # Detector
     geo.DSD = 1536          # Source-to-detector distance  [mm]
     geo.DSO = 1000          # Source-to-object distance    [mm]
-    geo.DetectorSpacingX = 0.8
-    geo.DetectorSpacingY = 0.8
+    geo.dDetector = np.array([0.8, 0.8])
     geo.nDetector = np.array([size, size])
-    geo.sDetector = geo.nDetector * geo.DetectorSpacingX
+    geo.sDetector = geo.nDetector * geo.dDetector
 
     # Volume
     geo.nVoxel = np.array([size, size, size])
@@ -153,7 +151,7 @@ def bench_fdk_cpu(projections: np.ndarray, geo: Geometry, angles: np.ndarray,
     cpu_proj = np.asarray(projections, dtype=np.float32)
 
     def _run():
-        return tigre.algorithms.FDK(cpu_proj, geo, angles)
+        return tigre.algorithms.fdk(cpu_proj, geo, angles)
 
     mean_t, std_t, _ = _timed_call(_run, reps=reps)
     n_voxels = int(np.prod(geo.nVoxel))
@@ -172,7 +170,7 @@ def bench_fdk_gpu_numpy(projections: np.ndarray, geo: Geometry,
     cpu_proj = np.asarray(projections, dtype=np.float32)
 
     def _run():
-        return tigre.algorithms.FDK(cpu_proj, geo, angles)
+        return tigre.algorithms.fdk(cpu_proj, geo, angles)
 
     mean_t, std_t, _ = _timed_call(_run, reps=reps)
     n_voxels = int(np.prod(geo.nVoxel))
@@ -197,7 +195,7 @@ def bench_fdk_gpu_torch(projections: np.ndarray, geo: Geometry,
     )
 
     def _run():
-        return tigre.algorithms.FDK(torch_proj, geo, angles)
+        return tigre.algorithms.fdk(torch_proj, geo, angles)
 
     mean_t, std_t, _ = _timed_call(_run, reps=reps)
     n_voxels = int(np.prod(geo.nVoxel))
@@ -217,7 +215,7 @@ def bench_cgls_gpu_numpy(projections: np.ndarray, geo: Geometry,
     cpu_proj = np.asarray(projections, dtype=np.float32)
 
     def _run():
-        return algs.CGLS(cpu_proj, geo, angles, n_iter)
+        return algs.cgls(cpu_proj, geo, angles, n_iter)
 
     mean_t, std_t, _ = _timed_call(_run, warmup=1, reps=reps)
     n_voxels = int(np.prod(geo.nVoxel))
@@ -243,7 +241,7 @@ def bench_cgls_gpu_torch(projections: np.ndarray, geo: Geometry,
     )
 
     def _run():
-        return algs.CGLS(torch_proj, geo, angles, n_iter)
+        return algs.cgls(torch_proj, geo, angles, n_iter)
 
     mean_t, std_t, _ = _timed_call(_run, warmup=1, reps=reps)
     n_voxels = int(np.prod(geo.nVoxel))
@@ -334,7 +332,16 @@ def main() -> None:
     print(f"\nGenerating {args.size}³ Shepp-Logan phantom and projections …")
     geo = make_geometry(args.size)
     angles = np.linspace(0, 2 * np.pi, 360, endpoint=False)
-    phantom = sample_loader.load_head_phantom(geo.nVoxel)
+    # Download head phantom (head.mat) if not already present
+    mat_url = "https://github.com/CERN/TIGRE/raw/v3.3.0/Common/data/head.mat"
+    mat_path = "head.mat"
+    if not os.path.exists(mat_path):
+        print("Downloading head phantom …")
+        urllib.request.urlretrieve(mat_url, mat_path)
+    mat_data = scipy.io.loadmat(mat_path)
+    raw_phantom = mat_data["img"].astype(np.float32)
+    zoom_factors = geo.nVoxel / np.array(raw_phantom.shape)
+    phantom = scipy.ndimage.zoom(raw_phantom, zoom_factors, order=1, prefilter=False)
     projections = tigre.Ax(phantom, geo, angles)
 
     results = []
