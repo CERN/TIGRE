@@ -99,6 +99,34 @@ They differ in how many projections they use per update:
 SART converges in the fewest iterations but each iteration is slowest. SIRT
 is the opposite. OS-SART sits in between and is usually the best choice.
 
+#### Ignore invalid detector rays
+
+Use `sinogram_mask` with SART, OS-SART or SIRT for a known bad detector
+region or missing measurements. Use a Boolean or binary array with 1 for
+usable measurements. A detector-frame mask repeats for every view; a
+full sinogram mask can vary with angle.
+
+```python
+# proj and valid have shape (angle, v, u); here exclude NaN/Inf readings.
+valid = np.isfinite(proj)
+img, errors = algs.ossart(proj, geo, angles, 20, sinogram_mask=valid, computel2=True)
+```
+
+```matlab
+% proj and valid have shape (v, u, angle).
+valid = isfinite(proj);
+[img, resL2] = OS_SART(proj, geo, angles, 20, 'sinogram_mask', valid);
+```
+
+The algorithm uses the residual $M(b-Ax)$, where $M$ selects valid rays,
+so excluded values do not affect either the data update or residual norm.
+Replacing invalid **measurements** by zero without the mask is different:
+the update would still try to make the prediction zero on those rays.
+The original SART weights are kept fixed; this does not renormalize
+voxel sensitivity for the masked geometry or fill in missing measurements.
+A partial mask supports a zero or explicit initial image, not FDK or
+multigrid initialization. At least one measurement must be valid.
+
 ### Krylov subspace methods
 
 Fast least-squares solvers. They use the `matched` backprojector, see

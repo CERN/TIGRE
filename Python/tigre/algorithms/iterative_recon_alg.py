@@ -31,6 +31,19 @@ else:
     default_timer = time.clock
 
 
+def _masked_residual(observed, prediction, valid, weights=None):
+    """Consume the projector buffer and never do arithmetic on invalid rays."""
+    dtype = np.result_type(observed, prediction)
+    if weights is not None:
+        dtype = np.result_type(dtype, weights.dtype)
+    result = prediction if prediction.dtype == dtype else np.empty(prediction.shape, dtype=dtype)
+    np.subtract(observed, prediction, where=valid, out=result)
+    if weights is not None:
+        np.multiply(result, weights, where=valid, out=result)
+    np.copyto(result, 0, where=~valid)
+    return result
+
+
 class IterativeReconAlg(object):
     """
     Parameters
@@ -128,6 +141,8 @@ class IterativeReconAlg(object):
                        PYTHON : Reuben Lindroos
     """
 
+    _supports_sinogram_mask = False
+
     def __init__(self, proj, geo, angles, niter, **kwargs):
 
         self.proj = proj
@@ -155,6 +170,7 @@ class IterativeReconAlg(object):
             niter_outer=4,
             restart=True,
             check_residual=True,
+            sinogram_mask=None,
         )
         allowed_keywords = [
             "V",
@@ -212,6 +228,8 @@ class IterativeReconAlg(object):
                 if isinstance(kwargs[kw], np.ndarray):
                     if kwargs[kw].size == 1:
                         self.__dict__[kw] = kwargs[kw].item()
+        if self.sinogram_mask is not None:
+            self._prepare_sinogram_mask()
         if self.angles.ndim == 1:
             a1 = self.angles
             a2 = np.zeros(self.angles.shape[0], dtype=np.float32)
@@ -246,6 +264,23 @@ class IterativeReconAlg(object):
         else:
             setattr(self, "lq", np.zeros([0, niter]))  # quameasoptslist
         setattr(self, "l2l", np.zeros([1, niter]))  # l2list
+
+    def _prepare_sinogram_mask(self):
+        if not self._supports_sinogram_mask or self.dataminimizing != "art_data_minimizing":
+            raise ValueError("sinogram_mask is supported only by SART, OS-SART and SIRT")
+        mask = np.asarray(self.sinogram_mask)
+        if mask.shape not in (self.proj.shape, self.proj.shape[1:]):
+            raise ValueError("sinogram_mask must match the sinogram or a single detector frame")
+        if mask.dtype.kind not in "biuf" or (
+            mask.dtype.kind != "b" and not np.all((mask == 0) | (mask == 1))
+        ):
+            raise ValueError("sinogram_mask must contain only 0 (ignore) or 1 (use)")
+        if not np.any(mask):
+            raise ValueError("sinogram_mask must keep at least one ray")
+        self.sinogram_mask = None if np.all(mask) else mask.astype(bool, copy=False)
+        if self.sinogram_mask is not None and isinstance(self.init, str):
+            if self.init in ("FDK", "multigrid"):
+                raise ValueError("sinogram_mask requires zero initialization or an initial image")
 
     def set_w(self):
         """
@@ -416,11 +451,12 @@ class IterativeReconAlg(object):
             return
         self.measure_quality(res_prev, iter)
         if self.computel2:
-            # compute l2 norm for b-Ax
-            errornow = im3DNORM(
-                self.proj - Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids), 2
-            )
-            self.l2l[0, iter] = errornow
+            prediction = Ax(self.res, self.geo, self.angles, "Siddon", gpuids=self.gpuids)
+            if self.sinogram_mask is None:
+                residual = self.proj - prediction
+            else:
+                residual = _masked_residual(self.proj, prediction, self.sinogram_mask)
+            self.l2l[0, iter] = im3DNORM(residual, 2)
 
     def update_image(self, geo, angle, iteration):
         """
@@ -447,7 +483,13 @@ class IterativeReconAlg(object):
         proj = self.proj if whole else self.proj[ang_index]
         W = self.W if whole else self.W[ang_index]
         err = Ax(self.res, geo, angle, "Siddon", gpuids=self.gpuids)
-        if err.dtype == np.result_type(proj, W, err):
+        if self.sinogram_mask is not None:
+            valid = self.sinogram_mask
+            if valid.ndim == 3 and not whole:
+                valid = valid[ang_index]
+            # Multiplying a residual by zero does not suppress invalid NaN/Inf.
+            err = _masked_residual(proj, err, valid, W)
+        elif err.dtype == np.result_type(proj, W, err):
             np.subtract(proj, err, out=err)
             err *= W
         else:  # a float64 proj or W: NumPy's promotion, as before

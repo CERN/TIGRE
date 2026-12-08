@@ -169,3 +169,110 @@ def test_algorithms_leave_geo_unchanged(problem, alg):
     assert after.keys() == before.keys()
     for key in before:
         np.testing.assert_array_equal(np.asarray(after[key]), np.asarray(before[key]), err_msg=key)
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "shared", "blocks"),
+    [
+        ("sart", True, [[0], [1], [2], [3], [4]]),
+        ("sirt", False, [[0, 1, 2, 3, 4]]),
+        ("ossart", False, [[4, 2], [0, 3], [1]]),
+    ],
+)
+def test_sart_family_excludes_masked_rows(problem, monkeypatch, algorithm, shared, blocks):
+    A, geo, angles, proj, _ = problem
+
+    if algorithm == "ossart":
+        # Uneven and reordered blocks, including a completely masked last block.
+        def subsets(alphas, blocksize, strategy):
+            return [alphas[block] for block in blocks], [np.array(block) for block in blocks]
+
+        monkeypatch.setattr(base_mod, "order_subsets", subsets)
+
+    ids = np.arange(proj.size).reshape(proj.shape)
+
+    def rows(views):
+        angle_idx = np.argmin(np.abs(views[:, :1] - angles), axis=1)
+        return ids[angle_idx]
+
+    def forward(x, _, views, *args, **kw):
+        return (A[rows(views)] @ x.ravel()).astype(np.float32)
+
+    def backward(y, _, views, *args, **kw):
+        assert np.isfinite(y).all()
+        return (A[rows(views).ravel()].T @ y.ravel()).reshape(N_VOXEL).astype(np.float32)
+
+    monkeypatch.setattr(base_mod, "Ax", forward)
+    monkeypatch.setattr(base_mod, "Atb", backward)
+    mask = np.ones(proj.shape[1:] if shared else proj.shape, dtype=bool)
+    mask[..., 0] = False
+    if not shared:
+        mask[1] = False
+        mask[3, :, 0] = True
+    valid = np.broadcast_to(mask, proj.shape)
+    corrupted = proj.copy()
+    corrupted[~valid] = np.resize([np.nan, np.inf, -np.inf, 1000], np.count_nonzero(~valid))
+    W = np.linspace(0.05, 0.1, proj.size, dtype=np.float32).reshape(proj.shape)
+    V = np.full((len(blocks), *N_VOXEL[1:]), 2.5, dtype=np.float32)
+
+    options = dict(W=W, V=V, lmbda=0.1, computel2=True, OrderStrategy="ordered", verbose=False)
+    if algorithm == "ossart":
+        options["blocksize"] = 2
+    reconstruct = getattr(algs, algorithm)
+    with np.errstate(invalid="raise"):
+        result, history = reconstruct(corrupted, geo, angles, 2, sinogram_mask=mask, **options)
+
+    # Physically delete masked rows in each dense linear system before the update.
+    expected = np.zeros(A.shape[-1])
+    ref_errors = []
+    for _ in range(2):
+        for block in blocks:
+            keep = ids[block][valid[block]]
+            matrix = A[keep]
+            residual = proj.ravel()[keep] - matrix @ expected
+            expected += 0.1 / 2.5 * (matrix.T @ (W.ravel()[keep] * residual))
+            expected = np.maximum(expected, 0)
+        keep = ids[valid]
+        ref_errors.append(np.linalg.norm(proj.ravel()[keep] - A[keep] @ expected))
+    np.testing.assert_allclose(result.ravel(), expected, rtol=2e-6)
+    np.testing.assert_allclose(history[0], ref_errors, rtol=2e-6)
+
+    zero_filled, _ = reconstruct(np.where(valid, proj, 0), geo, angles, 2, **options)
+    assert not np.allclose(zero_filled, result)
+    np.testing.assert_array_equal(corrupted[valid], proj[valid])
+
+
+def test_sirt_all_valid_mask_keeps_legacy_path(problem):
+    A, geo, angles, proj, _ = problem
+    options = dict(
+        W=np.ones_like(proj),
+        V=np.full((1, *N_VOXEL[1:]), A.shape[0] * A.shape[1], dtype=np.float32),
+        verbose=False,
+        computel2=True,
+    )
+    expected = algs.sirt(proj, geo, angles, 2, **options)
+    actual = algs.sirt(proj, geo, angles, 2, sinogram_mask=np.ones(proj.shape[1:]), **options)
+    for left, right in zip(actual, expected):
+        np.testing.assert_array_equal(left, right)
+
+
+@pytest.mark.parametrize(
+    ("mask", "options", "message"),
+    [
+        (np.ones((2, 2)), {}, "single detector frame"),
+        (np.full((2, 3), 0.5), {}, "only 0"),
+        (np.zeros((2, 3), dtype=bool), {}, "at least one ray"),
+        (np.eye(2, 3), {"init": "FDK"}, "initialization"),
+        (np.eye(2, 3), {"init": "multigrid"}, "initialization"),
+    ],
+)
+def test_sinogram_mask_rejected_before_projection(problem, mask, options, message):
+    _, geo, angles, proj, _ = problem
+    with pytest.raises(ValueError, match=message):
+        algs.sart(proj, geo, angles, 2, sinogram_mask=mask, verbose=False, **options)
+
+
+def test_incompatible_algorithm_rejects_sinogram_mask(problem):
+    _, geo, angles, proj, _ = problem
+    with pytest.raises(ValueError, match="supported only"):
+        algs.cgls(proj, geo, angles, 2, sinogram_mask=np.eye(2, 3), verbose=False)

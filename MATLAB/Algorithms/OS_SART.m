@@ -13,6 +13,11 @@ function [res,resL2,qualMeasOut]=OS_SART(proj,geo,angles,niter,varargin)
 %                  BlockSize = 1 OS-SART becomes SART and if BlockSize = length(alpha)
 %                  then OS-SART becomes SIRT. Default is 20.
 %
+%   'sinogram_mask': Logical or binary array with 1 for rays to keep.
+%                    Use a detector frame (v,u) or a sinogram (v,u,angle).
+%                    Masked rays are omitted from updates and resL2.
+%                    Use 'none' or 'image' initialization with a partial mask.
+%
 %   'lambda':      Sets the value of the hyperparameter. Default is 1
 %
 %   'lambda_red':  Reduction of lambda. Every iteration
@@ -73,7 +78,7 @@ function [res,resL2,qualMeasOut]=OS_SART(proj,geo,angles,niter,varargin)
 
 %% Deal with input parameters
 
-[blocksize,lambda,res,lambdared,verbose,QualMeasOpts,OrderStrategy,nonneg,gpuids,redundancy_weights,gt]=parse_inputs(proj,geo,angles,varargin);
+[blocksize,lambda,res,lambdared,verbose,QualMeasOpts,OrderStrategy,nonneg,gpuids,redundancy_weights,gt,sinogram_mask]=parse_inputs(proj,geo,angles,varargin);
 
 measurequality=~isempty(QualMeasOpts) | ~any(isnan(gt(:)));
 if ~any(isnan(gt(:)))
@@ -179,16 +184,32 @@ for ii=1:niter
         %weight_backprj=bsxfun(@times,1./sum(V(:,:,orig_index{jj}),3),backprj);        %                 V * At * W^-1 * (b-Ax)
         %res=res+lambda*weight_backprj;                                                % x= x + lambda * V * At * W^-1 * (b-Ax)
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        indices=orig_index{jj};
+        block_angles=alphablocks{:,jj};
+        if isempty(sinogram_mask)
+            weighted_error=W(:,:,indices).*(proj(:,:,indices)-Ax(res,geo,block_angles,'gpuids',gpuids));
+        else
+            valid=mask_block(sinogram_mask,indices);
+            observed=proj(:,:,indices);
+            predicted=Ax(res,geo,block_angles,'gpuids',gpuids);
+            weights=W(:,:,indices);
+            weighted_error=zeros(size(predicted),'like',predicted);
+            % Do not subtract or multiply invalid entries (including NaN/Inf).
+            weighted_error(valid)=weights(valid).*(observed(valid)-predicted(valid));
+        end
+        backprj=Atb(weighted_error,geo,block_angles,'gpuids',gpuids);
+        clear weighted_error predicted observed weights valid
         if nesterov
             % The nesterov update is quite similar to the normal update, it
             % just uses this update, plus part of the last one.
             ynesterov_prev = ynesterov;
-            ynesterov=res +bsxfun(@times,1./sum(V(:,:,jj),3),Atb(W(:,:,orig_index{jj}).*(proj(:,:,orig_index{jj})-Ax(res,geo,alphablocks{:,jj},'gpuids',gpuids)),geo,alphablocks{:,jj},'gpuids',gpuids));
+            ynesterov=res +bsxfun(@times,1./sum(V(:,:,jj),3),backprj);
             res=(1-gamma)*ynesterov+gamma*ynesterov_prev;
         else
-            res=res+lambda* bsxfun(@times,1./sum(V(:,:,jj),3),Atb(W(:,:,orig_index{jj}).*(proj(:,:,orig_index{jj})-Ax(res,geo,alphablocks{:,jj},'gpuids',gpuids)),geo,alphablocks{:,jj},'gpuids',gpuids));
+            res=res+lambda* bsxfun(@times,1./sum(V(:,:,jj),3),backprj);
         end
         
+        clear backprj
         % Non-negativity constraint
         if nonneg
             res=max(res,0);
@@ -216,7 +237,15 @@ for ii=1:niter
         geo.DSD=DSD;
         geo.DSO=DSO;
         geo.rotDetector=rotDetector;
-        resL2(ii)=im3Dnorm(proj-Ax(res,geo,angles,'Siddon','gpuids',gpuids),'L2');
+        predicted=Ax(res,geo,angles,'Siddon','gpuids',gpuids);
+        if isempty(sinogram_mask)
+            resL2(ii)=im3Dnorm(proj-predicted,'L2');
+        else
+            valid=mask_block(sinogram_mask,1:size(proj,3));
+            resL2(ii)=norm(proj(valid)-predicted(valid));
+            clear valid
+        end
+        clear predicted
         % If the error is not minimized
         if ii~=1 && resL2(ii)>resL2(ii-1)
             if verbose
@@ -240,6 +269,15 @@ for ii=1:niter
 end
 end
 
+
+
+function valid=mask_block(mask,indices)
+    if size(mask,3)==1
+        valid=repmat(mask,1,1,numel(indices));
+    else
+        valid=mask(:,:,indices);
+    end
+end
 
 
 function initres=init_multigrid(proj,geo,alpha)
@@ -277,8 +315,8 @@ end
 end
 
 %% Parse inputs
-function [block_size,lambda,res,lambdared,verbose,QualMeasOpts,OrderStrategy,nonneg,gpuids,redundancy_weights,gt]=parse_inputs(proj,geo,alpha,argin)
-opts={'blocksize','lambda','init','initimg','verbose','lambda_red','qualmeas','orderstrategy','nonneg','gpuids','redundancy_weighting','groundtruth'};
+function [block_size,lambda,res,lambdared,verbose,QualMeasOpts,OrderStrategy,nonneg,gpuids,redundancy_weights,gt,sinogram_mask]=parse_inputs(proj,geo,alpha,argin)
+opts={'sinogram_mask','blocksize','lambda','init','initimg','verbose','lambda_red','qualmeas','orderstrategy','nonneg','gpuids','redundancy_weighting','groundtruth'};
 defaults=ones(length(opts),1);
 % Check inputs
 nVarargs = length(argin);
@@ -301,7 +339,7 @@ for ii=1:length(opts)
     default=defaults(ii);
     % if one option is not default, then extract value from input
     if default==0
-        ind=double.empty(0,1);jj=1;
+        ind=[];jj=1;
         while isempty(ind)
             ind=find(isequal(opt,lower(argin{jj})));
             jj=jj+1;
@@ -313,6 +351,23 @@ for ii=1:length(opts)
     end
     
     switch opt
+        case 'sinogram_mask'
+            sinogram_mask=[];
+            if ~default && ~isempty(val)
+                if ~(isnumeric(val) || islogical(val)) || ~isreal(val) || issparse(val) || ...
+                        (~islogical(val) && any(val(:)~=0 & val(:)~=1))
+                    error('TIGRE:OS_SART:InvalidMask','sinogram_mask must contain only 0 (ignore) or 1 (use)');
+                end
+                if ~isequal(size(val),size(proj)) && ~isequal(size(val),[size(proj,1),size(proj,2)])
+                    error('TIGRE:OS_SART:InvalidMask','sinogram_mask must match the sinogram or a single detector frame');
+                end
+                if ~any(val(:))
+                    error('TIGRE:OS_SART:InvalidMask','sinogram_mask must keep at least one ray');
+                end
+                if ~all(val(:))
+                    sinogram_mask=logical(val);
+                end
+            end
         % % % % % % % Verbose
         case 'verbose'
             if default
@@ -359,6 +414,9 @@ for ii=1:length(opts)
             if default || strcmp(val,'none')
                 res=zeros(geo.nVoxel','single');
                 continue
+            end
+            if ~isempty(sinogram_mask) && (strcmp(val,'FDK') || strcmp(val,'multigrid'))
+                error('TIGRE:OS_SART:InvalidMask','sinogram_mask requires zero initialization or an initial image');
             end
             if strcmp(val,'FDK')
                 res=FDK(proj,geo,alpha);

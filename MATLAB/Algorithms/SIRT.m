@@ -10,6 +10,11 @@ function [res,resL2,qualMeasOut]=SIRT(proj,geo,angles,niter,varargin)
 %   possible options in OPT are:
 %
 %
+%   'sinogram_mask': Logical or binary array with 1 for rays to keep.
+%                    Use a detector frame (v,u) or a sinogram (v,u,angle).
+%                    Masked rays are omitted from updates and resL2.
+%                    Use 'none' or 'image' initialization with a partial mask.
+%
 %   'lambda':      Sets the value of the hyperparameter. Default is 1
 %
 %   'lambda_red':  Reduction of lambda. Every iteration

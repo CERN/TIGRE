@@ -183,3 +183,26 @@ def test_more_iterations_fit_the_data_better(cone_problem, name):
         return np.linalg.norm(tigre.Ax(img, geo, angles) - proj)
 
     assert residual(20) < residual(5)
+
+
+def test_ossart_excludes_detector_gaps_end_to_end():
+    geo = tigre.geometry(mode="cone", default=True, nVoxel=np.array([12, 16, 16]))
+    geo.nDetector = np.array([20, 24])
+    geo.dDetector = geo.sDetector / geo.nDetector
+    angles = np.linspace(0, 2 * np.pi, 8, endpoint=False, dtype=np.float32)
+    phantom = np.zeros(tuple(geo.nVoxel), dtype=np.float32)
+    phantom[3:9, 4:12, 4:12] = 0.02
+    proj = tigre.Ax(phantom, geo, angles, "Siddon")
+    valid = np.ones(proj.shape, dtype=bool)
+    valid[..., 8:10] = False
+    valid[::2, :, 12] = False
+    corrupt = proj.copy()
+    corrupt[~valid] = np.nan
+    opts = dict(sinogram_mask=valid, blocksize=3, computel2=True, verbose=False)
+
+    x, errors = algs.ossart(corrupt, geo, angles, 2, **opts)
+    reference, _ = algs.ossart(proj, geo, angles, 2, **opts)
+    assert np.isfinite(x).all() and np.any(x > 0)
+    np.testing.assert_allclose(x, reference, rtol=1e-5, atol=1e-6)
+    estimated = tigre.Ax(x, geo, angles, "Siddon")
+    assert errors[0, -1] == pytest.approx(np.linalg.norm((proj - estimated)[valid]), rel=1e-5)
