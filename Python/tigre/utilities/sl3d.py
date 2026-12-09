@@ -10,6 +10,7 @@ https://github.com/tsadakane/sl3d
 This code is inspired by the following MATLAB codes:
  * Matthias Schabel (2021). 3D Shepp-Logan phantom (https://www.mathworks.com/matlabcentral/fileexchange/9416-3d-shepp-logan-phantom), MATLAB Central File Exchange. Retrieved April 29, 2021.
  * Patrick Bolan (2021). 3D Shepp-Logan Phantom (https://www.mathworks.com/matlabcentral/fileexchange/50974-3d-shepp-logan-phantom), MATLAB Central File Exchange. Retrieved April 29, 2021.
+Their BSD licence is in sl3d_license.txt.
 """
 
 import numpy as np
