@@ -1,0 +1,49 @@
+\begin{table}[H]
+\centering\small
+\caption{TIGRE against ASTRA 2.5 (the release this note was written for) and against ASTRA's development code (master, commit 13a8f51, 7 December 2026): median ratio $t_\text{TIGRE}/t_\text{ASTRA}$ over the cases of each class (below 1: TIGRE faster). TIGRE 3.3.1 against ASTRA 2.5; TIGRE 3.3.3 against ASTRA master (Section~\ref{sec:setup}). Several GPUs: NumPy arrays, cone and parallel beam size sweeps only.}
+\label{tab:master-summary}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lllrrrrrrrr}
+\toprule
+& & & \multicolumn{2}{c}{RTX 4070, 1 GPU} & \multicolumn{2}{c}{Quadro, 1 GPU} & \multicolumn{2}{c}{Quadro, 2 GPUs} & \multicolumn{2}{c}{Quadro, 4 GPUs}\\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+operation & problems & arrays & 2.5 & master & 2.5 & master & 2.5 & master & 2.5 & master\\
+\midrule
+fp, Siddon & small 3D ($\le128^3$) & NumPy & \tfast{0.63} & \tfast{0.71} & \tfast{0.61} & \tfast{0.79} & \tfast{0.95} & \tfast{0.76} & \tslow{1.38} & \tfast{0.72}\\
+fp, Siddon & small 3D ($\le128^3$) & tensors & \tfast{0.65} & \tfast{0.64} & \tfast{0.68} & \tfast{0.81} &  &  &  & \\
+fp, Siddon & cone $256^3$--$1024^3$ & NumPy & \tfast{0.46} & \tfast{0.84} & \tfast{0.51} & \tfast{0.88} & \tslow{1.05} & \tslow{1.72} & \tslow{1.67} & \tslow{2.53}\\
+fp, Siddon & cone $256^3$--$1024^3$ & tensors & \tfast{0.49} & \tslow{1.28} & \tfast{0.49} & \tslow{1.15} &  &  &  & \\
+fp, Siddon & parallel & NumPy & \tfast{0.59} & \tfast{0.96} & \tfast{0.66} & \tslow{1.03} & \tslow{1.27} & \tslow{1.80} & \tslow{1.95} & \tslow{2.99}\\
+fp, Siddon & parallel & tensors & \tfast{0.75} & \tslow{1.38} & \tfast{0.70} & \tslow{1.36} &  &  &  & \\
+fp, Siddon & fan (2D) & NumPy & \tslow{1.18} & \tslow{1.17} & \tslow{1.68} & \tslow{1.69} &  &  &  & \\
+fp, Siddon & fan (2D) & tensors & \tslow{1.17} & \tslow{1.17} & \tslow{1.65} & \tslow{1.66} &  &  &  & \\
+\addlinespace[2pt]
+fp, interpolated & small 3D ($\le128^3$) & NumPy & \tslow{1.18} & \tslow{1.38} & \tslow{1.03} & \tslow{1.37} & \tslow{1.59} & \tslow{1.41} & \tslow{1.64} & \tfast{0.90}\\
+fp, interpolated & small 3D ($\le128^3$) & tensors & \tslow{1.68} & \tslow{1.98} & \tslow{1.30} & \tslow{1.75} &  &  &  & \\
+fp, interpolated & cone $256^3$--$1024^3$ & NumPy & \tslow{2.64} & \tslow{5.19} & \tslow{2.59} & \tslow{4.84} & \tslow{2.53} & \tslow{4.80} & \tslow{2.37} & \tslow{5.18}\\
+fp, interpolated & cone $256^3$--$1024^3$ & tensors & \tslow{3.31} & \tslow{9.21} & \tslow{3.34} & \tslow{8.53} &  &  &  & \\
+fp, interpolated & parallel & NumPy & \tslow{3.04} & \tslow{4.76} & \tslow{2.97} & \tslow{4.58} & \tslow{2.69} & \tslow{4.61} & \tslow{2.52} & \tslow{4.77}\\
+fp, interpolated & parallel & tensors & \tslow{4.43} & \tslow{8.30} & \tslow{4.18} & \tslow{7.89} &  &  &  & \\
+fp, interpolated & fan (2D) & NumPy & \tslow{5.75} & \tslow{5.74} & \tslow{6.15} & \tslow{6.20} &  &  &  & \\
+fp, interpolated & fan (2D) & tensors & \tslow{7.23} & \tslow{7.11} & \tslow{7.37} & \tslow{7.44} &  &  &  & \\
+\addlinespace[2pt]
+bp, matched & small 3D ($\le128^3$) & NumPy & \tfast{0.85} & \tfast{0.92} & \tfast{0.89} & \tfast{0.92} & \tslow{1.52} & \tslow{1.41} & \tslow{2.07} & \tslow{1.92}\\
+bp, matched & small 3D ($\le128^3$) & tensors & \tslow{1.23} & \tslow{1.17} & \tslow{1.09} & \tslow{1.07} &  &  &  & \\
+bp, matched & cone $256^3$--$1024^3$ & NumPy & \tfast{0.65} & \tfast{0.95} & \tslow{1.11} & \tslow{1.05} & \tslow{1.78} & \tslow{1.32} & \tslow{2.52} & \tslow{2.28}\\
+bp, matched & cone $256^3$--$1024^3$ & tensors & \tfast{0.67} & \tslow{1.17} & \tfast{0.79} & \tslow{1.35} &  &  &  & \\
+bp, matched & fan (2D) & NumPy & \tfast{0.21} & \tfast{0.21} & \tfast{0.33} & \tfast{0.25} &  &  &  & \\
+bp, matched & fan (2D) & tensors & \tfast{0.18} & \tfast{0.18} & \tfast{0.22} & \tfast{0.22} &  &  &  & \\
+\addlinespace[2pt]
+bp, FDK weights & small 3D ($\le128^3$) & NumPy & \tfast{0.87} & \tfast{0.91} & \tfast{0.88} & \tfast{0.91} & \tslow{1.51} & \tslow{1.41} & \tslow{2.07} & \tslow{1.92}\\
+bp, FDK weights & small 3D ($\le128^3$) & tensors & \tslow{1.29} & \tslow{1.14} & \tslow{1.04} & \tslow{1.02} &  &  &  & \\
+bp, FDK weights & cone $256^3$--$1024^3$ & NumPy & \tfast{0.58} & \tfast{0.83} & \tfast{0.99} & \tfast{0.91} & \tslow{1.75} & \tslow{1.27} & \tslow{2.50} & \tslow{2.14}\\
+bp, FDK weights & cone $256^3$--$1024^3$ & tensors & \tfast{0.54} & \tfast{0.98} & \tfast{0.60} & \tslow{1.04} &  &  &  & \\
+bp, FDK weights & fan (2D) & NumPy & \tfast{0.19} & \tfast{0.19} & \tfast{0.32} & \tfast{0.23} &  &  &  & \\
+bp, FDK weights & fan (2D) & tensors & \tfast{0.16} & \tfast{0.16} & \tfast{0.20} & \tfast{0.20} &  &  &  & \\
+\addlinespace[2pt]
+bp & parallel & NumPy & \tfast{0.55} & \tfast{0.80} & \tfast{0.97} & \tfast{0.87} & \tslow{1.96} & \tslow{1.25} & \tslow{2.80} & \tslow{2.23}\\
+bp & parallel & tensors & \tfast{0.53} & 1.00 & \tfast{0.55} & \tfast{0.96} &  &  &  & \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

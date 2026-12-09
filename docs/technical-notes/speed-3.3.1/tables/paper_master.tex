@@ -1,0 +1,24 @@
+\begin{table}[H]
+\centering\small
+\caption{As Table~\ref{tab:paper}, against ASTRA's development code (TIGRE 3.3.3, Linux, Quadro RTX 6000): cone beam, $N^3$ image, $N^2$ detector, $N$ angles, NumPy arrays, time of one call in s (median of three rounds).}
+\label{tab:paper-master}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{rrrrrrr}
+\toprule
+$N$ & GPUs & TIGRE fp Siddon & ASTRA fp & TIGRE bp matched & TIGRE bp FDK & ASTRA bp \\
+\midrule
+512 & 1 & 0.29 & 0.32 & 0.34 & 0.29 & 0.32 \\
+ & 2 & 0.31 & 0.17 & 0.23 & 0.20 & 0.18 \\
+ & 4 & 0.38 & 0.14 & 0.29 & 0.29 & 0.12 \\
+\addlinespace[2pt]
+1024 & 1 & 4.33 & 4.06 & 4.88 & 3.79 & 4.00 \\
+ & 2 & 2.73 & 2.43 & 2.87 & 2.35 & 2.41 \\
+ & 4 & 2.75 & 1.28 & 2.74 & 2.46 & 1.26 \\
+\addlinespace[2pt]
+1536 & 1 & 21.30 & 18.98 & 23.94 & 18.21 & 18.53 \\
+ & 2 & 12.88 & 10.72 & 13.52 & 10.64 & 10.49 \\
+ & 4 & 9.09 & 5.54 & 11.10 & 9.67 & 5.38 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
