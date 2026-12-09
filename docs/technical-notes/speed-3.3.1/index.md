@@ -7,17 +7,19 @@ myst:
 
 # Projector speed in TIGRE 3.3.1
 
-*Summary of the technical note "TIGRE 3.3.1 and ASTRA 2.5: a speed comparison
-of the projection operators on one and several GPUs", Ander Biguri, November
-2026.*
+*Summary of the technical note "TIGRE 3.3.1 and ASTRA: a speed comparison of
+the projection operators on one and several GPUs", Ander Biguri, November
+2026, revised December 2026.*
 **{download}`Download the full note (PDF) <tigre331_vs_astra.pdf>`**
 
 ## What was measured
 
 The four projection operators of TIGRE 3.3.1 (the Siddon and interpolated
 forward projectors, and the matched and FDK-weighted backprojectors) were
-timed against the ASTRA Toolbox 2.5, the other open GPU toolbox most used
-from Python:
+timed against the ASTRA Toolbox, the other open GPU toolbox most used from
+Python: against ASTRA 2.5, its latest release, and, in the December revision,
+against ASTRA's development code, whose 3D projectors were rewritten after
+2.5:
 
 - on a desktop GPU (RTX 4070, Windows) and on a server with four Quadro RTX
   6000 (Linux);
@@ -30,6 +32,8 @@ Both toolboxes compute the same projections of the same image (they agree to
 measured with the two toolboxes alternating.
 
 ## Main results
+
+**Against ASTRA 2.5** (the latest ASTRA release):
 
 - **One GPU (RTX 4070):** TIGRE was faster in 129 of 205 comparisons and
   ASTRA in 64. Leaving out TIGRE's interpolated projector, which this release
@@ -46,7 +50,22 @@ measured with the two toolboxes alternating.
   GPU. On the server measured, one or two GPUs were the fastest choice for
   such problems. Reducing this is the next step.
 
-The note explains every case where ASTRA is faster.
+**Against ASTRA's development code** (December 2026, not yet released), most
+of TIGRE's lead in 3D is gone:
+
+- **One GPU (RTX 4070):** TIGRE is faster in 73 of the 205 comparisons and
+  ASTRA in 96 (36 ties).
+- **3D:** TIGRE's Siddon projector takes 0.84–0.88 of ASTRA's time with NumPy
+  arrays, but 1.15–1.28 times with GPU tensors; the backprojectors take
+  0.83–1.35 times ASTRA's time, and the interpolated projector 5–9 times.
+- **2D:** unchanged, since ASTRA's 2D code did not change.
+- **Several GPUs:** ASTRA is faster for nearly every 3D operator from 256³ up;
+  on four GPUs TIGRE takes 1.8–3.4 times ASTRA's time.
+- **Large problems (1536³, 1536 angles):** ASTRA's forward projection takes
+  19.0 s on one GPU (TIGRE 21.3 s) and 5.5 s on four (TIGRE 9.1 s), where
+  ASTRA 2.5 took 83.8 s and 24.2 s.
+
+The note explains the cases where ASTRA is faster.
 
 ## What changed in 3.3.1
 
@@ -91,7 +110,7 @@ The full list of changes, by pull request, is in the note and in the
 
 The scripts are in
 [`docs/technical-notes/speed-3.3.1`](https://github.com/CERN/TIGRE/tree/master/docs/technical-notes/speed-3.3.1).
-You need TIGRE 3.3.1 or later, ASTRA 2.5, PyTorch with CUDA and NumPy in one
+You need TIGRE 3.3.1 or later, ASTRA (2.5 or later), PyTorch with CUDA and NumPy in one
 environment. From outside TIGRE's source tree:
 
 ```bash

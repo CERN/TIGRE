@@ -19,6 +19,10 @@ thank you.
   the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
   (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
   a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
+- The 3.3.1 speed note is revised: it now also compares TIGRE with ASTRA's development code (December 2026), whose
+  rewritten 3D projectors take away most of TIGRE's lead in 3D on one GPU, and are faster on several GPUs. The
+  measurements against ASTRA 2.5 are kept. The note also says that the slow backprojection with NumPy arrays on Linux
+  it described was fixed in 3.3.2 (#938).
 - MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
   also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
 - Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
