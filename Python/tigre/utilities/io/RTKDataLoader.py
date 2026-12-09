@@ -59,12 +59,13 @@ def RTKDataLoader(filepath, **kwargs):
     geometry_file, projection_file = _find_files(filepath, projections)
     geo, angles = readRTKGeometry(geometry_file, projection_file)
     proj, indices = loadRTKProjections(projection_file, **kwargs)
-    if len(angles) != geo.DSO.size or proj.shape[0] > len(angles):
+    if proj.shape[0] > len(angles) or indices.max() >= len(angles):
         raise ValueError(
             f"{geometry_file} and {projection_file} have different numbers of projections"
         )
     for name in ("DSD", "DSO", "offOrigin", "offDetector", "rotDetector"):
-        setattr(geo, name, getattr(geo, name)[indices])
+        if np.ndim(getattr(geo, name)) > 0:
+            setattr(geo, name, getattr(geo, name)[indices])
     return proj, geo, angles[indices]
 
 
@@ -158,8 +159,9 @@ def readRTKGeometry(filepath, projections):
     n = gantry.size
     geo = Geometry()
     geo.mode = "cone"
-    geo.DSO = p["SourceToIsocenterDistance"].astype(float)
-    geo.DSD = p["SourceToDetectorDistance"].astype(float)
+    # One value when all projections share it, as in the other loaders
+    geo.DSO = _one_if_constant(p["SourceToIsocenterDistance"])
+    geo.DSD = _one_if_constant(p["SourceToDetectorDistance"])
     geo.nDetector = np.array([nv, nu])
     geo.dDetector = np.array([dv, du], dtype=float)
     geo.sDetector = geo.nDetector * geo.dDetector
@@ -184,6 +186,11 @@ def readRTKGeometry(filepath, projections):
     if np.any(out_of_plane != 0):
         angles = np.stack([angles, out_of_plane, np.zeros(n)], axis=1)
     return geo, angles
+
+
+def _one_if_constant(values):
+    values = values.astype(float)
+    return values[0] if np.all(values == values[0]) else values
 
 
 # RTK's per-projection parameters and their defaults (RTK stores a parameter once, at the top of

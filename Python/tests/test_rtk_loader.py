@@ -118,8 +118,9 @@ def _tigre_pixel(geo, angles, i, point):
     yaw, pitch, roll = geo.rotDetector[i]
     detector = euler @ rz(roll) @ ry(pitch) @ rx(yaw)
     shift = geo.offOrigin[i][::-1] - geo.COR * np.array([-np.sin(a[0]), np.cos(a[0]), 0])
-    source = euler @ [geo.DSO[i], 0, 0] - shift
-    centre = euler @ [geo.DSO[i] - geo.DSD[i], geo.offDetector[i][1], geo.offDetector[i][0]] - shift
+    dso, dsd = (np.ravel(d)[i if np.size(d) > 1 else 0] for d in (geo.DSO, geo.DSD))
+    source = euler @ [dso, 0, 0] - shift
+    centre = euler @ [dso - dsd, geo.offDetector[i][1], geo.offDetector[i][0]] - shift
     # source + t (point - source) = centre + a u + b v
     a_, b_, t = np.linalg.solve(
         np.stack([detector[:, 1], detector[:, 2], source - point], axis=1), source - centre

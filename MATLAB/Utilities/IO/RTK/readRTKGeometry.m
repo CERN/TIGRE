@@ -88,8 +88,8 @@ shift = [cos(gantry) .* x - sin(gantry) .* srcU; sin(gantry) .* x + cos(gantry) 
 
 n = numel(gantry);
 geo.mode = 'cone';
-geo.DSO = p.SourceToIsocenterDistance;
-geo.DSD = p.SourceToDetectorDistance;
+geo.DSO = oneIfConstant(p.SourceToIsocenterDistance); % one value when all projections share it
+geo.DSD = oneIfConstant(p.SourceToDetectorDistance);
 geo.nDetector = [nu; nv];
 geo.dDetector = [du; dv];
 geo.sDetector = geo.nDetector .* geo.dDetector;
@@ -167,6 +167,13 @@ for ii = 1:n
     if any(any(abs(stored - rtkMatrix(q)) > 1e-6 * abs(stored) + 1e-6 * max(abs(stored(:)))))
         error('TIGRE:RTKDataLoader:matrix', '%s: projection %d: the stored matrix does not match the parameters', filepath, ii);
     end
+end
+end
+
+
+function v = oneIfConstant(v)
+if all(v == v(1))
+    v = v(1);
 end
 end
 
