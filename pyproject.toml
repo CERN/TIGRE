@@ -28,8 +28,9 @@ authors=[
 	{name = "Reuben Lindroos"},
 	{name = "Sam Loescher"},
 ]
-license="BSD-3-Clause"
-license-files=["LICENSE.txt", "Python/tigre/utilities/sl3d_license.txt"]
+license="BSD-3-Clause AND MIT"
+license-files=["LICENSE.txt", "Python/tigre/utilities/sl3d_license.txt",
+               "Python/tigre/utilities/io/varian/pylinac_license.txt"]
 requires-python = ">=3.11"
 
 [project.optional-dependencies]

@@ -21,6 +21,9 @@ thank you.
   a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
 - MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
   also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
+- Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
+  MIT licence and copyright notice are now included with it, as that licence requires, and the package metadata
+  says `BSD-3-Clause AND MIT`.
 
 ### Deprecated
 - `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
