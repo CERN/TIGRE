@@ -12,9 +12,11 @@ function [data, header] = readMetaImage(filename)
 %   size [nu nv n]. HEADER is a struct with the header fields as text, for
 %   example HEADER.ElementSpacing.
 %
-%   Written for TIGRE from the MetaImage format description, without ITK.
-%   Compressed data is decompressed with Java's java.util.zip, which MATLAB
-%   includes.
+%   Written for TIGRE from ITK's MetaIO documentation,
+%   https://docs.itk.org/en/latest/learn/metaio.html. The documentation
+%   does not describe compressed data: ITK writes it as one zlib stream, which is how this
+%   reads it (checked against files written by ITK), with Java's
+%   java.util.zip, which MATLAB includes.
 %
 %   See also RTKDataLoader, loadRTKProjections
 

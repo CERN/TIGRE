@@ -35,9 +35,6 @@ function [proj, geo, angles] = RTKDataLoader(filepath, varargin)
 %           'sampling_step': step to load when loading projections.
 %                   Default=1. Useful for 'step' loading.
 %
-%   Written for TIGRE from the format descriptions; no RTK or ITK code is
-%   used, and neither is needed to run it.
-%
 %   See also loadRTKProjections, readRTKGeometry, readMetaImage
 
 projections = '';

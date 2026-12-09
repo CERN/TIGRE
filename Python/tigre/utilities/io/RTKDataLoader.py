@@ -4,9 +4,6 @@ RTK stores a scan as its projections in an ITK MetaImage file (``.mha`` or
 ``.mhd``) and its geometry in an XML file (``ThreeDCircularProjectionGeometry``,
 usually ``geometry.xml``). RTK writes this format for every scanner it reads
 (Elekta, Varian, medPhoton and others), and the COBRA2026 dataset uses it.
-
-Written for TIGRE from the format descriptions; no RTK or ITK code is used,
-and neither is needed to run it.
 """
 
 from pathlib import Path

@@ -1,7 +1,10 @@
 """Read ITK MetaImage files (``.mha``, or ``.mhd`` with a separate data file).
 
-Written for TIGRE from the MetaImage format description, with numpy and the
-Python standard library only (no ITK). Used by :func:`RTKDataLoader`.
+Written for TIGRE from ITK's MetaIO documentation,
+https://docs.itk.org/en/latest/learn/metaio.html. The documentation does not
+describe compressed data: ITK writes it as one zlib stream, which is how this
+reads it (checked against files written by ITK).
+Used by :func:`RTKDataLoader`.
 """
 
 from pathlib import Path
