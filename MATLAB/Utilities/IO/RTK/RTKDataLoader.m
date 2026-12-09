@@ -1,0 +1,90 @@
+function [proj, geo, angles] = RTKDataLoader(filepath, varargin)
+%RTKDataLoader(filepath) Loads scans in RTK's format into TIGRE standard
+%
+%   RTK, the Reconstruction Toolkit (https://www.openrtk.org), stores a scan
+%   as its projections in an ITK MetaImage file (.mha or .mhd) and its
+%   geometry in an XML file (ThreeDCircularProjectionGeometry, usually
+%   geometry.xml). RTK writes this format for every scanner it reads
+%   (Elekta, Varian, medPhoton and others), and the COBRA2026 dataset uses it.
+%
+%   FILEPATH is the folder of the scan, or its geometry .xml file. In a
+%   folder, the geometry is geometry.xml (or the only .xml file) and the
+%   projections are projections.mha or projections.mhd.
+%
+%   RTKDataLoader(filepath, OPT, VAL, ...) uses options and values.
+%      The possible options in OPT are:
+%           'projections': the projections file, if it is not
+%                  projections.mha / projections.mhd in the folder. A path
+%                  relative to the folder, or a full path.
+%           'I0': the intensity of the unattenuated beam, used to convert
+%                  the projections to line integrals, -log(I/I0). Default:
+%                  the largest value in the projections plus 1. Projections
+%                  stored as floating-point numbers are taken to be line
+%                  integrals already and are not converted, unless 'I0' is
+%                  given.
+%           'sampling': type of sampling. default 'equidistant' Can be:
+%                  'equidistant': equidistantly sample the entire set
+%                       of angles. 'num_angles' should be set for partial
+%                       loading of the data.
+%                  'step': sample the entire set of projections every
+%                         'sampling_step' angles.
+%                  'continuous': Load the first 'num_angles' amount of
+%                             angles only.
+%           'num_angles': Number of total angles to load. Default all of
+%                    them. Useful for 'equidistant' and 'continuous' loading
+%           'sampling_step': step to load when loading projections.
+%                   Default=1. Useful for 'step' loading.
+%
+%   Written for TIGRE from the format descriptions; no RTK or ITK code is
+%   used, and neither is needed to run it.
+%
+%   See also loadRTKProjections, readRTKGeometry, readMetaImage
+
+projections = '';
+keep = true(size(varargin));
+for ii = 1:2:numel(varargin)
+    if strcmpi(varargin{ii}, 'projections') && ii < numel(varargin)
+        projections = varargin{ii+1};
+        keep(ii:ii+1) = false;
+    end
+end
+[geometryFile, projectionFile] = findFiles(filepath, projections);
+[geo, angles] = readRTKGeometry(geometryFile);
+[proj, indices] = loadRTKProjections(projectionFile, varargin{keep});
+% TODO (#1026): keep the geometry of the projections that were loaded only
+angles = angles(:, indices);
+end
+
+
+function [geometryFile, projectionFile] = findFiles(filepath, projections)
+[folder, ~, ext] = fileparts(filepath);
+if strcmpi(ext, '.xml')
+    geometryFile = filepath;
+else
+    folder = filepath;
+    if exist(fullfile(folder, 'geometry.xml'), 'file')
+        geometryFile = fullfile(folder, 'geometry.xml');
+    else
+        xmlFiles = dir(fullfile(folder, '*.xml'));
+        if numel(xmlFiles) ~= 1
+            error('TIGRE:RTKDataLoader:files', 'No geometry.xml in %s, and not exactly one other .xml file', folder);
+        end
+        geometryFile = fullfile(folder, xmlFiles(1).name);
+    end
+end
+
+if ~isempty(projections)
+    if exist(projections, 'file') && ~exist(fullfile(folder, projections), 'file')
+        projectionFile = projections; % a full path
+    else
+        projectionFile = fullfile(folder, projections);
+    end
+elseif exist(fullfile(folder, 'projections.mha'), 'file')
+    projectionFile = fullfile(folder, 'projections.mha');
+elseif exist(fullfile(folder, 'projections.mhd'), 'file')
+    projectionFile = fullfile(folder, 'projections.mhd');
+else
+    error('TIGRE:RTKDataLoader:files', ...
+        'No projections.mha or projections.mhd in %s: give the projections file with ''projections''', folder);
+end
+end
