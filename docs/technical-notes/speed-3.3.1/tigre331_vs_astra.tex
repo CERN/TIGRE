@@ -85,8 +85,10 @@ kernels' stream instead of waiting for the GPU; GPU arrays written to directly b
 projections in one texture on thin detectors; the per-kernel constants in ordinary host memory.\\
 \#911 & Cone backprojectors: no wait for the GPU between the kernels of a chunk of projections.\\
 \#912 & Backprojectors read the projections from a layered 2D texture (bilinear fetch) instead of a 3D
-texture (trilinear fetch at an exact projection index: the same value at half the texture rate). The
-parallel-beam kernel gets the per-projection set-up folded on the host, as the cone kernels already had.\\
+texture (trilinear fetch at an exact projection index: the same value at half the texture rate), as ASTRA's
+backprojectors do in its development code~\cite{astra632} and TIGRE's did until 2019. The parallel-beam kernel gets the per-projection
+set-up folded on the host, as ASTRA's backprojectors have~\cite{astracode} and TIGRE's cone kernels already had
+(\#901, TIGRE 3.3.0). Both are taken from ASTRA's design, the first also TIGRE's own; see below.\\
 \#913, \#916 & Siddon forward projectors: several steps of the ray walk per pass, with selects instead of
 branches, so that several texture fetches are in flight at once (the same sums): four for the usual detector,
 fewer when the rays are far apart in a large image, where more fetches in flight evict each other from the
@@ -103,6 +105,25 @@ pageable memory; a crash of the backprojection on 4+ GPUs when a GPU gets no sli
 \end{tabular}
 \end{table}
 FDK and the iterative algorithms (\#914, \#915) are not compared in this note, which covers the operators only.
+
+\paragraph{Taken from ASTRA, and from TIGRE's past.} The two backprojector changes of \#912, and the cone-beam
+one of TIGRE 3.3.0 that the second extends, follow the design of ASTRA's backprojectors, and we credit them to
+the ASTRA Toolbox~\cite{astra2016} and its developers. The first is also the design of the original TIGRE, which
+we credit as well.
+\begin{itemize}
+\item \emph{Layered textures.} TIGRE's original backprojectors read the projections from a layered 2D texture,
+from 2017 (TIGRE 1.2) until the multi-GPU rewrite of 2019 (TIGRE 1.5), which moved them to 3D textures and lost
+the layered fetch; no measurement of that loss is recorded. ASTRA's development code reads the projections in its
+3D backprojectors from a layered 2D texture since its pull request \#632~\cite{astra632}, merged in November 2026,
+after ASTRA 2.5. While preparing TIGRE 3.3.1 we read that code and made the same change in TIGRE's three
+backprojectors (\#912), which brings back what TIGRE 1.2--1.4 did. The ASTRA 2.5 measured in this note does not
+have it: its 3D backprojectors use 3D textures.
+\item \emph{The set-up of each projection on the host.} ASTRA's backprojectors compute, on the host and once per
+projection, the coefficients that map a voxel's indices to its detector coordinates, and each thread steps them
+along its column of voxels~\cite{astracode}. TIGRE 3.3.0 (\#901) did the same for the cone-beam backprojectors,
+after comparing their operation count with ASTRA's, and \#912 for the parallel-beam one, written after reading
+ASTRA's parallel-beam kernel.
+\end{itemize}
 
 \section{Setup}\label{sec:setup}
 \paragraph{Machines.}
@@ -247,10 +268,12 @@ GPUs, for the reasons given in the previous section.
 
 \paragraph{The interpolated forward projector (1.0--8.3$\times$).}
 TIGRE's interpolated projector samples the image with trilinear 3D texture fetches every
-\texttt{geo.accuracy}\,=\,0.5 voxels along the ray. ASTRA's projector (Joseph's method) takes one sample per
-slice crossed, with a bilinear fetch from a layered 2D texture. A trilinear fetch costs twice a bilinear one on
-NVIDIA GPUs (the effect that made TIGRE's backprojectors faster in 3.3.1, Section~\ref{sec:changes}), and at the
-default step TIGRE takes about twice as many samples. Table~\ref{tab:interp} shows the cost of the step: at
+\texttt{geo.accuracy}\,=\,0.5 voxels along the ray, also in 2D. ASTRA 2.5's projector (Joseph's method) takes one
+sample per slice crossed: in 2D with a bilinear 2D texture fetch, in 3D with a 3D texture fetch, as TIGRE does.
+(ASTRA's development code reads the image from a layered 2D texture in 3D too~\cite{astra632}.) A trilinear
+fetch costs twice a bilinear one on NVIDIA GPUs (the effect that made TIGRE's backprojectors faster in 3.3.1,
+Section~\ref{sec:changes}), which counts in 2D, and at the default step TIGRE takes about twice as many
+samples, in 2D and 3D. Table~\ref{tab:interp} shows the cost of the step: at
 one sample per voxel TIGRE is still 1.7--4 times slower. A Joseph-type kernel would close the gap; it was not
 part of this release. TIGRE's Siddon projector, which computes exact intersection lengths, is the faster
 choice in 3D.
@@ -326,8 +349,8 @@ for every 2D problem and every 3D one from $128^3$ ($256^3$ on the Quadro). The 
 where the backprojectors are slower than ASTRA's with host arrays from $512^3$ (Section~\ref{sec:why}). The changes that
 brought this were of two kinds. Most of 3.3.1's work removed fixed costs that did not grow with the problem and
 that had dominated small and 2D problems. The largest single change was not in the host code: reading the
-projections through a layered 2D texture instead of a 3D one halves the cost of every texture fetch in the
-backprojectors, without changing a bit of the results. ASTRA's remaining advantages come from an algorithmic
+projections through a layered 2D texture instead of a 3D one, as ASTRA's backprojectors do~\cite{astra632},
+halves the cost of every texture fetch in the backprojectors, without changing a bit of the results. ASTRA's remaining advantages come from an algorithmic
 choice (Joseph's interpolation against Siddon's exact lengths, in 2D), from the fixed cost of a call on the
 smallest images, or from the interpolated projector, which this release left as it was.
 
@@ -388,6 +411,11 @@ and easy to use iterative computed tomographic reconstruction toolbox for real d
 \bibitem{astra2016} W.~van~Aarle, W.~J.~Palenstijn, J.~Cant, E.~Janssens, F.~Bleichrodt, A.~Dabravolski,
 J.~De~Beenhouwer, K.~J.~Batenburg, J.~Sijbers, ``Fast and flexible X-ray tomography using the ASTRA toolbox,''
 \emph{Optics Express} 24(22):25129--25147, 2016.
+\bibitem{astra632} W.~J.~Palenstijn, ASTRA Toolbox pull request \#632 (\texttt{wjp/layered}): 3D CUDA
+projectors on layered textures, merged 3 November 2026.
+\url{https://github.com/astra-toolbox/astra-toolbox/pull/632}.
+\bibitem{astracode} The ASTRA Toolbox, source code: \path{cuda/3d/cone_bp.cu} and \path{cuda/3d/par3d_bp.cu}
+(the same design since ASTRA 1.8 or earlier). \url{https://github.com/astra-toolbox/astra-toolbox}.
 \bibitem{tigre2025siddon} A.~Biguri, ``Siddon--Jacobs ray tracing on GPUs: a technical note on a consistent and
 accurate implementation,'' TIGRE technical note, November 2026, revised for TIGRE 3.3.1.
 \end{thebibliography}

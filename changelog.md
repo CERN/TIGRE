@@ -13,6 +13,13 @@ thank you.
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
   their noise changes.
 
+### Changed
+- The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
+  backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
+  the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
+  (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
+  a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
+
 ### Deprecated
 - `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
   most attenuated ray always keeps 37 % of the photons, whatever the object. `attenuation=1/proj.max()`
@@ -229,9 +236,11 @@ thank you.
 - Faster projection operators; results are bit-identical to 3.3.0 except where noted. The technical note
   `docs/technical-notes/speed-3.3.1/` measures them against ASTRA 2.5 on one and several GPUs.
   - Backprojection (`Atb`): the projections are read through layered 2D textures, a bilinear fetch instead
-    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Cone beam: no wait
-    for the GPU between the kernels of a chunk (#911). Parallel beam: the per-projection set-up is computed on
-    the host; results change by ~2e-6 (#912).
+    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Taken from the
+    ASTRA Toolbox's backprojectors (its pull request #632); TIGRE 1.2–1.4 did the same, until the 2019 multi-GPU
+    rewrite. Cone beam: no wait for the GPU between the kernels of a
+    chunk (#911). Parallel beam: the per-projection set-up is computed on the host, as in ASTRA's backprojectors;
+    results change by ~2e-6 (#912).
   - Siddon `Ax`: several steps of the ray walk per pass, without branches, so that several texture reads are
     in flight; 1, 2 or 4 steps, chosen from the ray spacing and the image size (#913, #916). The constants of
     the next launch are computed while the kernels run (#913). 3D: 1.1–2.2× faster; fan beam: 5–10×.
@@ -278,9 +287,10 @@ thank you.
 
 ### Changed
 - Backprojection (`Atb`, cone beam) is faster: the kernels step each voxel's position up its column instead of
-  rebuilding it from the indices, the per-projection set-up is precomputed on the host, and `matched` computes its
-  weight from numbers the kernel already has. Kernel time, RTX 4070: `matched` 0.73 of before, FDK weights 0.91;
-  Quadro RTX 6000, measured before the host precomputation: 0.65 and 0.86. Results change by float rounding
+  rebuilding it from the indices, and the per-projection set-up is precomputed on the host, as in the ASTRA
+  Toolbox's backprojectors; `matched` computes its weight from numbers the kernel already has. Kernel time, RTX
+  4070: `matched` 0.73 of before, FDK weights 0.91; Quadro RTX 6000, measured before the host precomputation: 0.65
+  and 0.86. Results change by float rounding
   (~5e-5 of the maximum), and `matched` as described under Fixed.
 - `Ax` and `Atb` with NumPy arrays no longer check `np.isreal` on the input, which the `float32` check already
   implies: it allocated two arrays the size of the input on every call (~0.1 s per call at 512³).

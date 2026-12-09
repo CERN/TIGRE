@@ -111,7 +111,8 @@ const int VOXELS_PER_THREAD = 8;  // Number of voxels to be computed by s single
 // Per projection, the texture coordinates of the voxel (i,j,k) are linear in i, j and k (parallel rays: the voxel
 // projects straight onto the detector): u = U.w + i*U.x + j*U.y + k*U.z and v = V.w + i*V.x + j*V.y + k*V.z,
 // with U = projUVArrayDevParallel[2*p] and V = projUVArrayDevParallel[2*p+1], folded on the host (rotation,
-// offsets, COR, detector rotation and the texel centre included).
+// offsets, COR, detector rotation and the texel centre included). This follows the design of the ASTRA Toolbox's
+// backprojectors (cuda/3d/par3d_bp.cu), which fold each projection's set-up on the host the same way.
 __constant__ float4 projUVArrayDevParallel[2*PROJ_PER_KERNEL];
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -284,6 +285,10 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
             cudaSetDevice(devIds[dev]);
             if (directOut) dimage[dev]=result;
             else           err=cudaMalloc((void**)&dimage[dev], num_bytes_img);
+            // The projections are a layered 2D texture, one layer per projection, read with a bilinear fetch (a 3D texture
+            // would do a trilinear fetch, at half the texture rate, for the same value). Credit: this is the design of the
+            // original TIGRE (v1.2, 2017, until the 2019 multi-GPU rewrite dropped it) and of the ASTRA Toolbox's
+            // backprojectors (astra-toolbox pull request #632), from which TIGRE 3.3.1 took it back (#912).
             for (int a = 0; a < nArrays && err==cudaSuccess; a++)
                 err=cudaMalloc3DArray(&d_cuArrTex[2*dev+a], &channelDesc, extentProj, cudaArrayLayered);
         }
@@ -546,6 +551,7 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
         //cuda Array
         if (alloc){
+        // A layered 2D texture, as in voxel_backprojection_parallel above (see the credit there).
         tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[0], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection_parallel:GPUmemory", "Backprojection (parallel beam)", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
         cudaCheckErrors("Texture memory allocation fail");
         }
