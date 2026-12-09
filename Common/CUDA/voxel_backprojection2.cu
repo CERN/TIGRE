@@ -693,6 +693,10 @@ void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cud
             //cudaArray Descriptor
             cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
             //cuda Array
+            // The projections are a layered 2D texture, one layer per projection, read with a bilinear fetch (a 3D texture
+            // would do a trilinear fetch, at half the texture rate, for the same value). Credit: this is the design of the
+            // original TIGRE (v1.2, 2017, until the 2019 multi-GPU rewrite dropped it) and of the ASTRA Toolbox's
+            // backprojectors (astra-toolbox pull request #632), from which TIGRE 3.3.1 took it back (#912).
             tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[dev], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection2:GPUmemory", "Backprojection", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
             
         }
@@ -746,6 +750,8 @@ void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cud
 //                        [5]    (1/d_n, dDetecU^2, dDetecV^2) for the weight; d_n=source.x-(DSO-DSD) is the distance
 //                               from the source to the detector plane
 //                        [6]    unused
+//                      This set-up per projection on the host follows the design of the ASTRA Toolbox's
+//                      backprojectors (cuda/3d/cone_bp.cu), which fold it the same way.
 //______________________________________________________________________________
 
 static void matchedKernelParams(const Geometry& geo, int i, Point3D* params)

@@ -744,6 +744,10 @@ void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cuda
             //cudaArray Descriptor
             cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
             //cuda Array
+            // The projections are a layered 2D texture, one layer per projection, read with a bilinear fetch (a 3D texture
+            // would do a trilinear fetch, at half the texture rate, for the same value). Credit: this is the design of the
+            // original TIGRE (v1.2, 2017, until the 2019 multi-GPU rewrite dropped it) and of the ASTRA Toolbox's
+            // backprojectors (astra-toolbox pull request #632), from which TIGRE 3.3.1 took it back (#912).
             tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[dev], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection:GPUmemory", "Backprojection", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
             
         }
@@ -903,6 +907,8 @@ void rollPitchYawT(Geometry geo,int i, Point3Ddouble* point){
 //                        [4]    (DSO-DSD-source.x, source.y+nDetecU/2, source.z+nDetecV/2): t=[4].x/vectX, u=vectY*t+[4].y
 //                        [5]    the FDK weight's denominator, (DSO+realy*sin(alpha)-realx*cos(alpha))/DSO with realx,
 //                               realy the voxel's centre, as w0 + i*wx + j*wy (the weight is 1/den^2)
+//                      This set-up per projection on the host follows the design of the ASTRA Toolbox's
+//                      backprojectors (cuda/3d/cone_bp.cu), which fold it the same way.
 //______________________________________________________________________________
 
 static void fdkKernelParams(const Geometry& geo, int i, float sinalpha, float cosalpha, Point3D* params)

@@ -61,6 +61,29 @@ Siddon projector now takes several steps of its ray walk per pass (see
 [](../siddon/index.md)). Results are bit-identical to 3.3.0, except where a
 sum is now ordered differently (relative differences of 10⁻⁶ or less).
 
+### Taken from ASTRA, and from TIGRE's past
+
+Two backprojector changes follow the design of the
+[ASTRA Toolbox](https://github.com/astra-toolbox/astra-toolbox)'s
+backprojectors, and we credit them to ASTRA and its developers. The first is
+also the design of the original TIGRE:
+
+- **Layered 2D textures** (#912). TIGRE's original backprojectors read the
+  projections from a layered 2D texture, from 2017 (TIGRE 1.2) until the
+  multi-GPU rewrite of 2019 (TIGRE 1.5), which lost it. ASTRA's development
+  code reads the projections in its 3D backprojectors from a layered 2D
+  texture since its
+  [pull request #632](https://github.com/astra-toolbox/astra-toolbox/pull/632)
+  (W. J. Palenstijn, merged in November 2026, after ASTRA 2.5). We read that
+  code while preparing 3.3.1 and made the same change in TIGRE, which brings
+  back what TIGRE 1.2–1.4 did. ASTRA 2.5, the version measured in the note,
+  does not have it yet.
+- **The set-up of each projection computed on the host** (cone beam in 3.3.0,
+  #901; parallel beam in 3.3.1, #912). ASTRA's backprojectors compute, once per
+  projection, the coefficients that map a voxel's indices to its detector
+  coordinates, and each thread steps them along its column of voxels. TIGRE's
+  backprojectors now do the same.
+
 The full list of changes, by pull request, is in the note and in the
 [release notes](../../changelog.md).
 
