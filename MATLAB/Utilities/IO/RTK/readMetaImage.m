@@ -1,4 +1,4 @@
-function [data, header] = readMetaImage(filename)
+function [data, header] = readMetaImage(filename, varargin)
 %READMETAIMAGE Read an ITK MetaImage file (.mha, or .mhd with a separate data file).
 %
 %   [DATA, HEADER] = readMetaImage(FILENAME) reads the image in FILENAME.
@@ -12,6 +12,9 @@ function [data, header] = readMetaImage(filename)
 %   size [nu nv n]. HEADER is a struct with the header fields as text, for
 %   example HEADER.ElementSpacing.
 %
+%   [~, HEADER] = readMetaImage(FILENAME, 'HeaderOnly', true) reads the
+%   header only, and returns [] for DATA.
+%
 %   Written for TIGRE from ITK's MetaIO documentation,
 %   https://docs.itk.org/en/latest/learn/metaio.html. The documentation
 %   does not describe compressed data: ITK writes it as one zlib stream, which is how this
@@ -20,7 +23,19 @@ function [data, header] = readMetaImage(filename)
 %
 %   See also RTKDataLoader, loadRTKProjections
 
+headerOnly = false;
+for ii = 1:2:numel(varargin)
+    if strcmpi(varargin{ii}, 'HeaderOnly')
+        headerOnly = varargin{ii+1};
+    else
+        error('TIGRE:readMetaImage:InvalidInput', 'Optional parameter "%s" does not exist', varargin{ii});
+    end
+end
 [header, dataStart] = readHeader(filename);
+if headerOnly
+    data = [];
+    return
+end
 
 required = {'NDims', 'DimSize', 'ElementType', 'ElementDataFile'};
 for ii = 1:numel(required)

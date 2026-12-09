@@ -31,7 +31,7 @@ _ELEMENT_TYPES = {
 _CHUNK = 16 * 2**20  # bytes read at a time from compressed data
 
 
-def read_metaimage(filename):
+def read_metaimage(filename, header_only=False):
     """Read an ITK MetaImage file into a numpy array.
 
     Reads ``.mha`` files (header and data in one file) and ``.mhd`` files
@@ -44,10 +44,12 @@ def read_metaimage(filename):
     ----------
     filename : str or pathlib.Path
         The ``.mha`` or ``.mhd`` file.
+    header_only : bool, optional
+        Read the header only, and return ``None`` for the data. Default False.
 
     Returns
     -------
-    data : numpy.ndarray
+    data : numpy.ndarray or None
         The image, in the type it is stored in. Its axes are reversed from
         the order in ``DimSize``, so for a stack of projections with
         ``DimSize = nu nv n`` the shape is ``(n, nv, nu)``.
@@ -56,6 +58,8 @@ def read_metaimage(filename):
     """
     filename = Path(filename)
     header, data_start = _read_header(filename)
+    if header_only:
+        return None, header
 
     for key in ("NDims", "DimSize", "ElementType", "ElementDataFile"):
         if key not in header:

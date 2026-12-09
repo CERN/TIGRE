@@ -46,9 +46,17 @@ for ii = 1:2:numel(varargin)
     end
 end
 [geometryFile, projectionFile] = findFiles(filepath, projections);
-[geo, angles] = readRTKGeometry(geometryFile);
+[geo, angles] = readRTKGeometry(geometryFile, projectionFile);
 [proj, indices] = loadRTKProjections(projectionFile, varargin{keep});
-% TODO (#1026): keep the geometry of the projections that were loaded only
+if numel(geo.DSO) ~= size(angles, 2) || max(indices) > size(angles, 2)
+    error('TIGRE:RTKDataLoader:files', '%s and %s have different numbers of projections', geometryFile, projectionFile);
+end
+% keep the geometry of the projections that were loaded
+geo.DSD = geo.DSD(indices);
+geo.DSO = geo.DSO(indices);
+geo.offOrigin = geo.offOrigin(:, indices);
+geo.offDetector = geo.offDetector(:, indices);
+geo.rotDetector = geo.rotDetector(:, indices);
 angles = angles(:, indices);
 end
 
