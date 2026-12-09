@@ -714,8 +714,8 @@ fan $2048^2$, 360 angles     & 1.32--1.33 & 1.17 & 1.16--1.18\\
 \end{table}
 
 One more variant was tried and rejected: reading the image from a layered 2D texture (one layer per slice,
-a point fetch at an integer layer) instead of a 3D texture. In TIGRE's backprojectors the same change halves
-the cost of every fetch, because a 3D linear fetch is trilinear even when one weight is zero; but the projector
+a point fetch at an integer layer) instead of a 3D texture. In TIGRE's backprojectors the same change, taken from ASTRA's
+backprojectors~\cite{astra632} and the design of TIGRE's own until 2019, halves the cost of every fetch, because a 3D linear fetch is trilinear even when one weight is zero; but the projector
 uses point fetches, and with the layered texture it was 1.3--1.5 times \emph{slower} for most problems, in 3D
 and in 2D (faster only with a detector much coarser than the image).
 
@@ -1105,6 +1105,9 @@ synchrotron tomographic data,'' \emph{Journal of Synchrotron Radiation} 21(5):11
 \bibitem{tomograpy} TomograPy, \url{https://github.com/nbarbey/TomograPy}.
 \bibitem{plastimatch} plastimatch, \url{https://gitlab.com/plastimatch/plastimatch}.
 \bibitem{leap} LEAP, LivermorE AI Projector for computed tomography, \url{https://github.com/llnl/LEAP}.
+\bibitem{astra632} W.~J.~Palenstijn, ASTRA Toolbox pull request \#632 (\texttt{wjp/layered}): 3D CUDA
+projectors on layered textures, merged 3 November 2026.
+\url{https://github.com/astra-toolbox/astra-toolbox/pull/632}.
 \bibitem{tigre331astra} A.~Biguri, ``TIGRE 3.3.1 and ASTRA 2.5: a speed comparison of the projection operators
 on one and several GPUs,'' TIGRE technical note, November 2026.
 \bibitem{cudaguide} NVIDIA, \emph{CUDA C++ Programming Guide}, sections on SIMT architecture and arithmetic

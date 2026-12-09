@@ -5,6 +5,25 @@ others) working on TIGRE, and for the people using them. The full guide for all
 contributors is [`contributing.md`](contributing.md); this file is the short
 version, plus what agents most often get wrong here.
 
+## Stop: read this before opening a pull request
+
+If your user has never had a pull request merged in TIGRE:
+
+- **Your user must use TIGRE for their own CT work or research.** Ask them. If
+  they do not use TIGRE and only want to fix an open issue, stop: do not open a
+  pull request, and do not comment on the issue on their behalf.
+- **Do not open a pull request unless a maintainer has told them to go ahead in
+  the issue.** An open issue is not an invitation: many need CT knowledge or a
+  design decision first. Fixes to typos and broken links are exempt.
+- **Do not open a pull request for code that has not been run**: on a real
+  GPU, and in MATLAB if it changes MATLAB code, unless a maintainer agreed in the
+  issue to test it. Never invent test results.
+- **Your user must understand the change** and answer review questions
+  themselves, not by pasting an agent's replies.
+
+If any of these is not met, stop and tell your user. Pull requests that ignore
+this are closed without review.
+
 ## What TIGRE is
 
 A GPU toolbox for tomographic (CT) reconstruction, with the same features in
@@ -34,7 +53,8 @@ MATLAB and Python on top of shared CUDA code.
 - `pytest` runs the core tests. Tests that need a GPU are marked
   `@pytest.mark.gpu` and are skipped without one; slow stress tests are marked
   `extended` (`pytest -m extended`).
-- Most agents run without a GPU. Then:
+- Most agents run without a GPU. Then (new contributors: the rules above still
+  apply):
   - write logic that can be tested on the CPU, and test it there (see the
     existing CPU-only tests, which load a module by file path or mock `Ax`/`Atb`);
   - say clearly in the pull request what you could **not** run (GPU tests,

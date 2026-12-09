@@ -7,13 +7,13 @@ myst:
 
 # Python
 
-TIGRE supports Python 3.11 to 3.14 on Windows and Linux. We recommend
+TIGRE supports Python 3.11 to 3.15 on Windows and Linux. We recommend
 installing it in its own virtual environment (venv or conda).
 
 ## Prebuilt wheels
 
 Each [GitHub release](https://github.com/CERN/TIGRE/releases) has prebuilt
-wheels for x86-64 Linux and Windows. They bundle the CUDA runtime, so you need
+wheels for x86-64 Linux and Windows, and (since 3.3.3) for ARM64 Linux. They bundle the CUDA runtime, so you need
 no CUDA toolkit or compiler: only an NVIDIA GPU and its driver (see
 [what the wheels need](#what-the-wheels-need)).
 
@@ -32,10 +32,16 @@ your Python version or system, install from source instead, or try the
 
 - **Linux on x86-64** with glibc 2.28 or newer: Ubuntu 18.10+, Debian 10+,
   RHEL/Rocky/Alma 8+, Fedora 29+ and most current distributions; or
-  **Windows 10 or 11 on x86-64**.
+  **Windows 10 or 11 on x86-64**; or
+  **Linux on ARM64** (aarch64) with glibc 2.28 or newer, with an NVIDIA GPU:
+  Grace Hopper (GH200) and Grace Blackwell (GB200, DGX Spark) systems. The
+  ARM64 wheels have not been tested on such hardware yet. They do not run on
+  NVIDIA Jetson boards, which need their own CUDA: install from source there.
 - **An NVIDIA GPU of compute capability 5.0 or newer** (Maxwell, from 2014,
   to Blackwell). Look your GPU up on
-  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus).
+  [NVIDIA's list](https://developer.nvidia.com/cuda-gpus). On a GPU newer
+  than Blackwell the wheels stop with `no kernel image is available`: see
+  [Troubleshooting](../user-guide/troubleshooting.md) and please tell us.
 - **An NVIDIA driver for CUDA 12.8**: version 570 or newer on Linux, 572.61 or
   newer on Windows. Older drivers of the CUDA 12 series (from 525 on Linux)
   support all of CUDA 12 through NVIDIA's
@@ -53,9 +59,10 @@ a few minutes.
 ::::::{tab-set}
 
 ::::{tab-item} Windows
-- Python 3.11–3.14
-- An NVIDIA GPU
-- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads)
+- Python 3.11–3.15
+- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
+- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads), or
+  [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
   with the C++ workload and the Windows SDK
 
@@ -67,11 +74,11 @@ Your Windows user name must not contain spaces.
 ::::
 
 ::::{tab-item} Linux
-- Python 3.11–3.14
-- An NVIDIA GPU
+- Python 3.11–3.15
+- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
-  carefully
+  carefully; or [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
 - gcc, in a version your CUDA toolkit supports
 
 Tested on Ubuntu 16.04 and newer.
@@ -142,12 +149,97 @@ The build prints which backend it chose and why. To choose one yourself, set
 `TIGRE_BACKEND`, for example `TIGRE_BACKEND=cuda pip install .`
 (`set TIGRE_BACKEND=cuda` first on Windows).
 
-`cuda` and `sycl` can be built (`sycl`: see [SYCL build](#sycl-build-intel-oneapi)
-below). The others are being added: `hip` in
-[#747](https://github.com/CERN/TIGRE/pull/747) and `metal` in
-[#876](https://github.com/CERN/TIGRE/issues/876). If the build picks one of
-them, it stops and says so; set `TIGRE_BACKEND=cuda` or `TIGRE_BACKEND=sycl`
-to choose a supported backend.
+`cuda`, `hip` and `sycl` can be built (`sycl`: see [SYCL build](#sycl-build-intel-oneapi)
+below). `metal` is being added in [#876](https://github.com/CERN/TIGRE/issues/876);
+if the build picks it, it stops and says so, and `TIGRE_BACKEND` chooses another.
+
+### Building for specific GPUs
+
+By default the build compiles for every NVIDIA GPU your CUDA toolkit supports,
+or for the AMD GPUs in your machine. To choose yourself:
+
+- NVIDIA: set `TIGRE_CUDA_ARCH` to the compute capability without the dot,
+  for example `TIGRE_CUDA_ARCH=89` for an RTX 40xx, a comma-separated list such
+  as `75,89`, or `native` for the GPUs in this machine. The build is then
+  several times faster, but the result runs only on those GPUs.
+- AMD: set `HIP_ARCH` to the architecture `rocminfo` lists for your GPU, for
+  example `HIP_ARCH=gfx1100`, or a comma-separated list such as
+  `HIP_ARCH=gfx90a,gfx1100`. You need it when building on a machine without
+  the GPU.
+
+### AMD GPUs (ROCm)
+
+The `hip` backend builds TIGRE for Python on AMD GPUs (the MATLAB build is
+CUDA only). There are no prebuilt AMD wheels yet: build from source as below.
+It compiles the same `.cu` sources with `hipcc` from
+[ROCm](https://rocm.docs.amd.com/) and links the HIP runtime (`amdhip64`)
+instead of `cudart`. You need ROCm 7.2 or newer and an AMD GPU with texture
+hardware: Radeon RX 6000, 7000 and 9000 (and their PRO versions), Ryzen AI, and
+Instinct MI100 and MI200. Instinct MI300 and MI350 have no texture hardware and
+are not supported yet
+([#1000](https://github.com/CERN/TIGRE/issues/1000)). On Instinct MI200 the
+interpolated projector and the backprojectors interpolate in software, because
+the GPU cannot do it in hardware for 3D textures: results match to within
+float rounding, but are slower.
+
+```sh
+export TIGRE_BACKEND=hip
+export ROCM_PATH=/opt/rocm
+pip install .
+```
+
+- `ROCM_PATH` points to the ROCm install. When it is not set, the build uses
+  `HIP_PATH`, then the prefix of the `hipcc` on your `PATH`, then `/opt/rocm`.
+- The build compiles for the AMD GPUs in your machine and prints which ones
+  (for example `gfx1100`); set `HIP_ARCH` to choose others (see
+  [Building for specific GPUs](#building-for-specific-gpus)).
+- On Windows, also set `HIPCC` to the ROCm `clang++` (for example
+  `%ROCM_PATH%\lib\llvm\bin\clang++.exe`).
+
+Tested on Linux with gfx90a (Instinct MI250X) and gfx1100 (Radeon PRO W7800),
+and on Windows with gfx1201 (RDNA4) and gfx1151 (Radeon 8060S).
+
+## Reading HDF5 data
+
+`DXChangeDataLoader` (DXchange files, used at synchrotrons) needs the `h5py`
+package, which TIGRE does not install by default. No other part of TIGRE uses
+it. Install it in the environment where you use TIGRE.
+
+With conda, from conda-forge (this works on every Python that TIGRE supports):
+
+```sh
+conda install -c conda-forge h5py
+```
+
+With pip, add the `hdf5` extra when you install TIGRE:
+
+```sh
+# from GitHub
+pip install "tigre[hdf5] @ git+https://github.com/CERN/TIGRE.git"
+
+# from a local clone, in the TIGRE folder
+pip install ".[hdf5]"
+```
+
+or, if TIGRE is already installed (from a wheel, for example), run
+`pip install h5py`. These commands work as written in Windows cmd and in
+Linux shells.
+
+:::{note}
+As of December 2026, pip has no prebuilt h5py for Python 3.15 (conda-forge
+has). On Python 3.15, `pip install h5py` tries to compile h5py, which needs the
+HDF5 library installed on your system. Install h5py with conda instead, or use
+an environment with Python 3.14. With conda, this makes a new environment
+called `tigre` with Python 3.14 and h5py:
+
+```sh
+conda create -n tigre -c conda-forge python=3.14 h5py
+conda activate tigre
+```
+
+Then install TIGRE in it with pip, as above. Your other environments are not
+changed.
+:::
 
 ## Conda (unofficial)
 
@@ -251,8 +343,8 @@ available in the SYCL build. `CTnoise.add` uses a different random number
 generator than the CUDA build, so its values differ for the same input; the
 same seed still gives the same noise.
 
-CPUs: Intel CPUs, through the Intel OpenCL CPU runtime. AMD x86 CPUs are
-untested.
+CPUs: Intel CPUs, through the Intel OpenCL CPU runtime. It also runs on AMD x86
+CPUs: the CI runs the SYCL tests on an AMD EPYC.
 
 Tested with oneAPI 2025.2 on Linux with an Intel Xeon processor (Intel OpenCL
 CPU runtime), and on Windows 11 with an Intel Arc Pro B70 GPU (Level Zero) and

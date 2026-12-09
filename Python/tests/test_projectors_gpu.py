@@ -273,9 +273,10 @@ def _anisotropic_geometry(mode):
 
 @pytest.mark.parametrize("mode", ["cone", "parallel"])
 def test_matched_adjoint_scale(mode):
-    # <Ax, y> / <x, Atb y> with "matched" is dDetecV / (magnification * dVoxelZ) in cone beam and
-    # dDetecV / dVoxelZ in parallel beam, as astra's. Parallel beam was dVoxelX * dVoxelY / dDetecU before
-    # its matched backprojector was scaled like the cone beam one (0.17 here, instead of 2).
+    # "matched" weights each voxel by voxel volume / pixel area, which assumes magnification * dVoxelZ / dDetecV
+    # rays cross it in v. With many slices and rows that averages out and <Ax, y> / <x, Atb y> is about 1. Here,
+    # one slice and one row, only one ray does, so the ratio is dDetecV / (magnification * dVoxelZ), as astra's:
+    # 1 in cone beam, 2 in parallel beam. Parallel beam was dVoxelX * dVoxelY / dDetecU (0.17 here) before #997.
     geo = _anisotropic_geometry(mode)
     a = angles(90)
     x = random_volume(geo, seed=0)

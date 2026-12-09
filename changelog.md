@@ -16,6 +16,50 @@ thank you.
 - `docs/technical-notes/sycl/backend_times.py`: times the projectors and algorithms on the backend
   TIGRE was built with and saves the measurements as JSON, so that CUDA and SYCL builds can be
   compared on the same problem (`--compare`).
+- `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
+  1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
+  and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
+  their noise changes.
+
+### Changed
+- The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
+  backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
+  the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
+  (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
+  a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
+
+### Deprecated
+- `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
+  most attenuated ray always keeps 37 % of the photons, whatever the object. `attenuation=1/proj.max()`
+  (`'Attenuation',1/max(proj(:))`) gives that noise without the warning. In TIGRE 4 the default will be 1 (an image in
+  1/mm), with an error if the most attenuated ray would then get less than one photon.
+
+### Fixed
+- `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
+  reading, which made strong streaks. Readings below one photon are now set to one photon.
+- MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
+  was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
+
+## 3.3.3 (2026-12-06)
+
+### Changed
+- Python 3.15 is supported (wheels and source installs). TIGRE now builds against the newest NumPy (the build no
+  longer caps it below 2.5.1) and needs NumPy 1.24 or newer (it said 1.20). NumPy 1.23 is not supported: its
+  bundled OpenBLAS solves linear systems wrongly on some Intel Xeon CPUs.
+- `h5py` is now optional: only `DXChangeDataLoader` needs it. Install it with `conda install -c conda-forge h5py`,
+  `pip install "tigre[hdf5]"` or `pip install h5py`. pip has no prebuilt h5py for Python 3.15 yet: on 3.15 install it
+  with conda, or use Python 3.14 for that loader.
+
+### Added
+- Prebuilt wheels for Linux on ARM64 (aarch64), for NVIDIA Grace Hopper and Grace Blackwell systems
+  (GH200, GB200, DGX Spark). They have not been tested on such hardware yet; they do not run on Jetson boards.
+
+- When TIGRE has no GPU code for your GPU (`no kernel image is available`, usually a GPU newer than the CUDA a
+  wheel was built with), the error now says so and how to fix it, in Python and MATLAB.
+
+### Fixed
+- Python 3.15: running the tests without the proton CT plugin compiled stopped pytest with an internal error,
+  because of how the plugin re-raised its ImportError.
 
 ## 3.3.2 (2026-11-30)
 
@@ -93,6 +137,10 @@ thank you.
   values, at the top and at the bottom, using the existing `COR`, `rotDetector` and `offOrigin` fields (#98).
 - `tigre.__version__` and `tigre.show_versions()` (Python), and `tigreVersion` (MATLAB), which print
   the versions of TIGRE, Python or MATLAB, the OS and the GPUs, for bug reports.
+- Python build: `TIGRE_BACKEND=hip` builds for AMD GPUs with ROCm. `ROCM_PATH` locates ROCm and
+  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
+  `sycl` and `metal` are still pending (#747). Needs an AMD GPU with texture hardware: Instinct MI300 and
+  MI350 are not supported yet (#1000).
 - Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
   NVIDIA driver, not the CUDA toolkit.
 - Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option
@@ -102,13 +150,14 @@ thank you.
 - Parallel beam: `Atb(..., 'matched')` (MATLAB) and `tigre.Atb(..., "matched")` (Python, also with GPU arrays and the
   PyTorch bindings) are now multiplied by the voxel volume over the detector pixel area,
   `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`, as the cone beam matched backprojector always was. Before, the two
-  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was `dVoxelX*dVoxelY/dDetecU` instead of
-  `dDetecV/dVoxelZ` (1 when the detector rows are as tall as the voxels). Code that called the parallel matched
+  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was about `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`
+  instead of about 1 (0.996 after the fix on a 64³ image with 1.5 mm pixels). With one slice and one detector row the
+  ratio is `dDetecV/(magnification*dVoxelZ)` in both modes, as in astra. Code that called the parallel matched
   backprojector directly sees a constant factor change; with 1 mm voxels and pixels nothing changes. `'FDK'`, and
   so FBP, SIRT and OS-SART, is unchanged. Of the algorithms that use `'matched'`, MLEM/OSEM and FISTA with the
   estimated `hyper` give the same results (the factor cancels). CGLS, LSQR, LSMR, the hybrid, GMRES and IRN methods,
   and FISTA with a `hyper` you set yourself, change in parallel beam when the voxel volume is not the pixel area: their
-  steps assume `Atb` is the transpose of `Ax`, which it now is (up to `dDetecV/dVoxelZ`).
+  steps assume `Atb` is the transpose of `Ax`, which it now is, up to a ratio of about 1.
 - MATLAB dual energy: `MakeVMproj` used 10 keV instead of 100 keV for one point of the NIST attenuation table, so
   virtual monoenergetic images at energies between the table's points were off by up to about 7% (at tabulated
   energies, such as 60 keV, they were right). `DeDecompose` ignored the `kVl`/`kVh` options (always 80/140 kV),
@@ -195,9 +244,11 @@ thank you.
 - Faster projection operators; results are bit-identical to 3.3.0 except where noted. The technical note
   `docs/technical-notes/speed-3.3.1/` measures them against ASTRA 2.5 on one and several GPUs.
   - Backprojection (`Atb`): the projections are read through layered 2D textures, a bilinear fetch instead
-    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Cone beam: no wait
-    for the GPU between the kernels of a chunk (#911). Parallel beam: the per-projection set-up is computed on
-    the host; results change by ~2e-6 (#912).
+    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Taken from the
+    ASTRA Toolbox's backprojectors (its pull request #632); TIGRE 1.2–1.4 did the same, until the 2019 multi-GPU
+    rewrite. Cone beam: no wait for the GPU between the kernels of a
+    chunk (#911). Parallel beam: the per-projection set-up is computed on the host, as in ASTRA's backprojectors;
+    results change by ~2e-6 (#912).
   - Siddon `Ax`: several steps of the ray walk per pass, without branches, so that several texture reads are
     in flight; 1, 2 or 4 steps, chosen from the ray spacing and the image size (#913, #916). The constants of
     the next launch are computed while the kernels run (#913). 3D: 1.1–2.2× faster; fan beam: 5–10×.
@@ -244,9 +295,10 @@ thank you.
 
 ### Changed
 - Backprojection (`Atb`, cone beam) is faster: the kernels step each voxel's position up its column instead of
-  rebuilding it from the indices, the per-projection set-up is precomputed on the host, and `matched` computes its
-  weight from numbers the kernel already has. Kernel time, RTX 4070: `matched` 0.73 of before, FDK weights 0.91;
-  Quadro RTX 6000, measured before the host precomputation: 0.65 and 0.86. Results change by float rounding
+  rebuilding it from the indices, and the per-projection set-up is precomputed on the host, as in the ASTRA
+  Toolbox's backprojectors; `matched` computes its weight from numbers the kernel already has. Kernel time, RTX
+  4070: `matched` 0.73 of before, FDK weights 0.91; Quadro RTX 6000, measured before the host precomputation: 0.65
+  and 0.86. Results change by float rounding
   (~5e-5 of the maximum), and `matched` as described under Fixed.
 - `Ax` and `Atb` with NumPy arrays no longer check `np.isreal` on the input, which the `float32` check already
   implies: it allocated two arrays the size of the input on every call (~0.1 s per call at 512³).

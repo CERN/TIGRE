@@ -35,7 +35,7 @@ head=headPhantom(geo.nVoxel);
 % generate projections
 projections=Ax(head,geo,angles,'interpolated');
 % add noise
-noise_projections=addCTnoise(projections);
+noise_projections=addCTnoise(projections,'Attenuation',0.046);
 
 %% Reconstruct image using OS-SART and FDK
 

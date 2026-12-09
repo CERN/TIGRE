@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <stdexcept>
 #include <string>
+#include <string.h>
 void mexPrintf(const char*, ...);
 // Python build: errors throw std::runtime_error, which Cython's `except +`
 // turns into a Python RuntimeError (#853). Warnings are queued and raised as
@@ -23,10 +24,22 @@ void mexWarnMsgIdAndTxt(const char* pcTag, const char* pcMsg);
 size_t tigreWarningCount();
 const char* tigreWarningText(size_t i);
 void tigreClearWarnings();
+// Extra text for the CUDA errors that mean "TIGRE has no GPU code for this
+// GPU", usually a GPU newer than the CUDA that TIGRE was built with. TIGRE does
+// not ship portable PTX code (it would run, but slower), so this is an error.
+inline const char* tigreNoKernelHint(const char* what) {
+    if (what && (strstr(what, "no kernel image") || strstr(what, "invalid device function")))
+        return ". TIGRE was not compiled for this GPU. If you installed a prebuilt TIGRE wheel, your GPU is"
+               " probably newer than the CUDA it was built with: please tell us at"
+               " https://github.com/CERN/TIGRE/issues (with your GPU model) so we can update the wheels,"
+               " and meanwhile install TIGRE from source with a CUDA that supports your GPU. If you"
+               " compiled TIGRE yourself, recompile it with such a CUDA.";
+    return "";
+}
 // Report a failed CUDA call. `where` is what TIGRE was doing, `what` the CUDA
 // error string.
 inline void tigreCudaError(const char* tag, const char* where, const char* what) {
-    throw std::runtime_error(std::string(tag) + ": " + where + ": " + what);
+    throw std::runtime_error(std::string(tag) + ": " + where + ": " + what + tigreNoKernelHint(what));
 }
 // Code that only runs in the MATLAB build. Used for the cudaDeviceReset() some
 // error macros do before raising: in Python, where the error can now be caught,
@@ -40,9 +53,17 @@ inline void tigreCudaError(const char* tag, const char* where, const char* what)
 #include "tmwtypes.h"
 // MATLAB build: unchanged behaviour, print where it failed and raise a MATLAB
 // error.
+#include <string.h>
+inline const char* tigreNoKernelHint(const char* what) {
+    if (what && (strstr(what, "no kernel image") || strstr(what, "invalid device function")))
+        return ". TIGRE was not compiled for this GPU: recompile it (Compile) with a CUDA version that"
+               " supports your GPU. If your GPU is newer than any CUDA TIGRE builds with, please tell us at"
+               " https://github.com/CERN/TIGRE/issues.";
+    return "";
+}
 inline void tigreCudaError(const char* tag, const char* where, const char* what) {
     mexPrintf("%s \n", where);
-    mexErrMsgIdAndTxt(tag, what);
+    mexErrMsgIdAndTxt(tag, "%s%s", what, tigreNoKernelHint(what));
 }
 #define TIGRE_MATLAB_ONLY(code) code
 #endif  // IS_TIGRE_FOR_PYTHON

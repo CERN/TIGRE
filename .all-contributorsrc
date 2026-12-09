@@ -149,6 +149,16 @@
         "test",
         "userTesting"
       ]
+    },
+    {
+      "login": "jeffdaily",
+      "name": "Jeff Daily",
+      "avatar_url": "https://avatars.githubusercontent.com/u/904248?v=4",
+      "profile": "https://github.com/jeffdaily",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,

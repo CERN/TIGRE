@@ -45,8 +45,7 @@
 
 #define  PI_2 1.57079632679489661923
 #include <algorithm>
-#include <cuda_runtime_api.h>
-#include <cuda.h>
+#include "cuda_to_hip.h"
 #include "voxel_backprojection.hpp"
 #include "TIGRE_common.hpp"
 #include "tigre_release_on_error.hpp"
@@ -108,7 +107,13 @@ do { \
 // (e.g. 16.2 s vs. ~62 s).
 
 const int PROJ_PER_KERNEL = 32;  // Number of 2D projections to be analyzed by a single thread. This can be tweaked to see what works best. 32 was the optimal value in the paper by Zinsser and Keck.
+#if defined(USE_HIP)
+// 8 voxels per thread needs more than the 128 registers HIP allows a thread on some AMD GPUs (MI250X), and the
+// spilling made the backprojection about twice as slow as with 4.
+const int VOXELS_PER_THREAD = 4;
+#else
 const int VOXELS_PER_THREAD = 8;  // Number of voxels to be computed by s single thread. Can be tweaked to see what works best. 4 was the optimal value in the paper by Zinsser and Keck.
+#endif
 
 // We have PROJ_PER_KERNEL projections and we need 6 parameters for each projection:
 //   deltaX, deltaY, deltaZ, xyzOrigin, offOrig, offDetec
@@ -238,9 +243,9 @@ __global__ void kernelPixelBackprojectionFDK(const Geometry geo, float* image,co
             
             // Get Value in the computed (U,V) and multiply by the corresponding weight.
 #if IS_FOR_MATLAB_TIGRE
-            voxelColumn[colIdx]+=tex2DLayered<float>(tex, v, u, layer)*weight;
+            voxelColumn[colIdx]+=tex2DLayered_TIGRE(tex, v, u, layer)*weight;
 #else
-            voxelColumn[colIdx]+=tex2DLayered<float>(tex, u, v, layer)*weight;
+            voxelColumn[colIdx]+=tex2DLayered_TIGRE(tex, u, v, layer)*weight;
 #endif
             vectX+=deltaZ.x; vectY+=deltaZ.y; vectZ+=deltaZ.z;
         }  // END iterating through column of voxels
@@ -739,6 +744,10 @@ void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cuda
             //cudaArray Descriptor
             cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
             //cuda Array
+            // The projections are a layered 2D texture, one layer per projection, read with a bilinear fetch (a 3D texture
+            // would do a trilinear fetch, at half the texture rate, for the same value). Credit: this is the design of the
+            // original TIGRE (v1.2, 2017, until the 2019 multi-GPU rewrite dropped it) and of the ASTRA Toolbox's
+            // backprojectors (astra-toolbox pull request #632), from which TIGRE 3.3.1 took it back (#912).
             tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[dev], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection:GPUmemory", "Backprojection", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
             
         }
@@ -764,7 +773,7 @@ void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cuda
         cudaTextureDesc     texDescr;
         memset(&texDescr, 0, sizeof(cudaTextureDesc));
         texDescr.normalizedCoords = false;
-        texDescr.filterMode = cudaFilterModeLinear;
+        texDescr.filterMode = tigre_hw_linear_supported() ? cudaFilterModeLinear : cudaFilterModePoint;
         texDescr.addressMode[0] = cudaAddressModeBorder;
         texDescr.addressMode[1] = cudaAddressModeBorder;
         texDescr.addressMode[2] = cudaAddressModeBorder;
@@ -898,6 +907,8 @@ void rollPitchYawT(Geometry geo,int i, Point3Ddouble* point){
 //                        [4]    (DSO-DSD-source.x, source.y+nDetecU/2, source.z+nDetecV/2): t=[4].x/vectX, u=vectY*t+[4].y
 //                        [5]    the FDK weight's denominator, (DSO+realy*sin(alpha)-realx*cos(alpha))/DSO with realx,
 //                               realy the voxel's centre, as w0 + i*wx + j*wy (the weight is 1/den^2)
+//                      This set-up per projection on the host follows the design of the ASTRA Toolbox's
+//                      backprojectors (cuda/3d/cone_bp.cu), which fold it the same way.
 //______________________________________________________________________________
 
 static void fdkKernelParams(const Geometry& geo, int i, float sinalpha, float cosalpha, Point3D* params)

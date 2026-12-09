@@ -28,7 +28,8 @@ jobs:
       matrix:
         # macos-13 is an intel runner, macos-14 is apple silicon
         #os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-13, macos-14]
-        os: [ubuntu-latest]
+        # ubuntu-24.04-arm builds the Linux ARM64 (aarch64) wheels.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v7
       - name: Build wheels
