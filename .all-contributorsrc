@@ -159,6 +159,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "connorourke",
+      "name": "Conn O'Rourke",
+      "avatar_url": "https://avatars.githubusercontent.com/u/13691703?v=4",
+      "profile": "https://github.com/connorourke",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
