@@ -22,10 +22,53 @@ Everything TIGRE takes or returns is an ordinary array:
 
 So any reader that produces such an array (`tifffile`, `h5py`, `imageio`,
 `pydicom`, MATLAB's `imread` or `h5read`) can feed TIGRE, and the results
-can be saved with the same tools. Remember that TIGRE expects line integrals,
+can be saved with the same tools. To keep the voxel size and position, save them
+with TIGRE's own writer: see [](#saving-volumes). Remember that TIGRE expects line integrals,
 not raw intensities: see [](loading-data.md). For scanners that TIGRE reads
 directly (Nikon, Bruker, YXLON, Diondo, Varian, DXchange, DICOM), the loaders
 on that page also build the geometry for you.
+
+## Saving volumes
+
+`save_volume` (Python) and `saveVolume` (MATLAB) save a reconstruction with
+its voxel size (`geo.dVoxel`) and position (centred on `geo.offOrigin`), in
+millimetres, so other software shows it at the right size. The format comes
+from the file extension:
+
+| Extension | Format | Opens in |
+|---|---|---|
+| `.nrrd` | NRRD, one file | 3D Slicer, StradView, ParaView, ITK/SimpleITK, `pynrrd` |
+| `.nhdr` | NRRD, header plus a `.raw` data file | the same |
+
+Values are saved as they are (`float32` / `single` for reconstructions).
+`compress=True` (`'Compress', true`) gzips the data: smaller, but much slower
+for large volumes. TIGRE has no patient orientation, so medical viewers may
+show the volume mirrored compared with the scanner's own reconstruction.
+More formats, medical and industrial, are planned; to request one, comment on
+[issue #979](https://github.com/CERN/TIGRE/issues/979).
+
+::::{tab-set}
+:sync-group: lang
+
+:::{tab-item} Python
+:sync: python
+```python
+import tigre.algorithms as algs
+from tigre.utilities.io import save_volume
+
+img = algs.fdk(proj, geo, angles)
+save_volume(img, geo, "reconstruction.nrrd")
+```
+:::
+
+:::{tab-item} MATLAB
+:sync: matlab
+```matlab
+img = FDK(proj, geo, angles);
+saveVolume(img, geo, 'reconstruction.nrrd');
+```
+:::
+::::
 
 ## PyTorch
 
