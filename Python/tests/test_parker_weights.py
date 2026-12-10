@@ -71,7 +71,7 @@ def test_unequal_angle_steps():
     np.testing.assert_allclose(w, 2 * np.pi / (n - 1) * local[:-1], rtol=0.02)
 
     # short scan with Parker weights: every detector column again counts over 2*pi in total
-    geo, _ = _short_scan(4, 128)
+    geo, _ = _short_scan(4, 128, nangles=n)
     angles = (np.pi + 0.4) * bunched[::-1]  # decreasing, as in COBRA's A028
     parker = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
     total = angular_weights(angles, parker=True) @ parker

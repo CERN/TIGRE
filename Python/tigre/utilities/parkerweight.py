@@ -25,22 +25,36 @@ def parkerweight(proj, geo, angles, q):
 
     proj has shape (nangles, V, U); the fan of a circular scan runs along U.
     q is the smoothing parameter of Wesarg et al. (q=1 gives Parker's weights).
+    Each projection's fan angles take its own offDetector, COR, DSD and DSO.
     Follows MATLAB's ParkerWeight.m.
     """
     angles = np.asarray(angles, dtype=float)
     if angles.ndim > 1:
         angles = angles[:, 0]
-    if np.unique(np.atleast_1d(geo.DSD)).size > 1:
-        warnings.warn("Parker weights not supported for varying geo.DSD, mean(geo.DSD) is used.")
+    n = angles.size
     start = -geo.sDetector[1] / 2 + geo.dDetector[1] / 2
     step = geo.dDetector[1]
     us = start + step * np.arange(int(geo.nDetector[1]))
-    alpha = np.arctan(us / np.mean(geo.DSD))
+    dsd = np.broadcast_to(np.ravel(np.asarray(geo.DSD, dtype=float)), (n,))
+    dso = np.broadcast_to(np.ravel(np.asarray(geo.DSO, dtype=float)), (n,))
+    off = np.broadcast_to(np.asarray(getattr(geo, "offDetector", np.zeros(2)), dtype=float)[..., 1], (n,))
+    cor = np.broadcast_to(np.ravel(np.asarray(getattr(geo, "COR", 0.0), dtype=float)), (n,))
+    shifted = np.any(off != 0) or np.any(cor != 0) or np.any(dsd != dsd[0])
+    if not shifted:
+        alpha = np.arctan(us / np.mean(geo.DSD))
+        alphas = np.broadcast_to(alpha, (n, us.size))
+    else:
+        # fan angle of each column of each projection, from the ray through the rotation axis: offDetector
+        # moves the detector, COR moves the source and the detector (that ray then meets the detector at
+        # -COR * DSD / DSO from the point closest to the source)
+        alphas = np.arctan((us[np.newaxis, :] + off[:, np.newaxis]) / dsd[:, np.newaxis]) \
+            + np.arctan(cor / dso)[:, np.newaxis]
     if angles[-1] >= angles[0]:
         # for increasing angles, flip alpha left-right (as MATLAB does). The direction is that of the
         # whole scan: a real gantry can step back by a few thousandths of a degree where it stops
-        alpha = -alpha
-    delta = abs(alpha[0] - alpha[-1]) / 2
+        alphas = -alphas
+    # half the fan angle
+    delta = abs(alphas[0, 0] - alphas[0, -1]) / 2 if not shifted else np.abs(alphas).max()
     totangles = abs(angles[0] - angles[-1])
 
     if totangles >= 2 * np.pi:
@@ -60,7 +74,7 @@ def parkerweight(proj, geo, angles, q):
         # at the edge column of a scan of exactly pi + fan angle, b is 0: the 0/0
         # gives NaN, which s_function maps to 0, as in MATLAB
         with np.errstate(divide="ignore", invalid="ignore"):
-            w = _weights(beta, alpha, delta, epsilon, q)
+            w = _weights(beta, alphas[ii], delta, epsilon, q)
         # w varies along U, the last axis
         proj[ii] *= w[np.newaxis, :].astype(proj.dtype)
 

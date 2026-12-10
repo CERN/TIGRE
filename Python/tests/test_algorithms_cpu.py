@@ -169,3 +169,27 @@ def test_algorithms_leave_geo_unchanged(problem, alg):
     assert after.keys() == before.keys()
     for key in before:
         np.testing.assert_array_equal(np.asarray(after[key]), np.asarray(before[key]), err_msg=key)
+
+
+def test_fdk_detector_offset_per_projection(monkeypatch):
+    # FDK used to fail on a per-projection offDetector (N, 2) with Wang weights (full circle, displaced
+    # detector), and padded the detector by the second projection's v offset. Each projection must now be
+    # weighted with its own offset: as it is when the whole scan has that offset.
+    from tigre.algorithms import single_pass_algorithms as spa
+
+    filtered = []
+    monkeypatch.setattr(spa, "Atb", lambda proj, *args, **kwargs: filtered.append(proj.copy()))
+    geo = tigre.geometry(mode="cone", nVoxel=np.array([4, 4, 4]), default=True)
+    geo.nDetector = np.array([4, 64])
+    geo.dDetector = np.array([0.8, 0.8])
+    geo.sDetector = geo.nDetector * geo.dDetector
+    angles = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    proj = np.random.default_rng(0).random((40, 4, 64), dtype=np.float32)
+    for off in (-20.0, -20.2):
+        geo.offDetector = np.array([0.0, off])
+        algs.fdk(proj.copy(), geo, angles)
+    geo.offDetector = np.array([[0.0, -20.0], [0.0, -20.2]] * 20)  # the two offsets in turn
+    algs.fdk(proj.copy(), geo, angles)
+    first, second, both = filtered
+    np.testing.assert_allclose(both[0::2], first[0::2], rtol=1e-6, atol=1e-7)
+    np.testing.assert_allclose(both[1::2], second[1::2], rtol=1e-6, atol=1e-7)
