@@ -17,12 +17,13 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              detector: before the ramp filter, each detector row is
 %              continued past both edges instead of padded with zeros, which
 %              would give a bright ring at the edge of the field of view.
-%              'edge': the edge value, fading to zero. 'mirror': the row
-%              mirrored at its edge, fading to zero (Ohnesorge et al. 2000,
-%              as RTK). 'cylinder': the projection of a cylinder of
+%              'cylinder' (the default): the projection of a cylinder of
 %              attenuation 'truncationmu' matching the row's value and slope
-%              at the edge (Hsieh et al. 2004). Default 'edge'; 'none' turns
-%              it off (plain FDK). When the object fits on the detector, the
+%              at the edge (Hsieh et al. 2004); closest to RTK on clinical
+%              CBCT. 'edge': the edge value, fading to zero. 'mirror': the
+%              row mirrored at its edge, fading to zero (Ohnesorge et al.
+%              2000). These two continue heavily truncated rows too far,
+%              which darkens the image. 'none' turns it off (plain FDK). When the object fits on the detector, the
 %              rows end near zero and so does the extension.
 %
 %   'truncationwidth': how far the rows are continued at most, as a
@@ -30,7 +31,10 @@ function [res]=FDK(proj,geo,angles,varargin)
 %
 %   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
 %              the geometry's length unit. Default 0.02 (water, per mm, at
-%              about 70 keV)
+%              about 70 keV). Too large a value corrects too little (the ring
+%              partly comes back); too small a value corrects a little too
+%              much. Change it for objects that are not mostly water, or
+%              geometries not in mm.
 %
 %   'filter': selection of filter. Default 'ram-lak' (ramp)
 %              options are: 
@@ -237,7 +241,7 @@ for ii=1:length(opts)
             end
         case 'truncation'
             if default
-                truncation.method = 'edge';
+                truncation.method = 'cylinder';
             else
                 if ~ischar(val) || ~any(strcmpi(val, {'none','edge','mirror','cylinder'}))
                     error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
