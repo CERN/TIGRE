@@ -65,10 +65,11 @@ def FDK(proj, geo, angles, **kwargs):
         field of view. ``"cylinder"`` (the default): the projection of a
         cylinder of attenuation ``truncation_mu`` matching the row's value and
         slope at the edge (Hsieh et al. 2004); closest to RTK on clinical CBCT.
-        ``"edge"``: the edge value, fading to zero. ``"mirror"``: the row
-        mirrored at its edge, fading to zero (Ohnesorge et al. 2000). These two
-        continue heavily truncated rows too far, which darkens the image. None
-        turns it off (plain FDK). When
+        ``"edge"``: the edge value, fading to zero; it continues heavily
+        truncated rows too far, which darkens the image. ``"mirror"``: the row
+        reflected through its edge value, with a cos**0.75 taper (Ohnesorge et
+        al. 2000, who used ``truncation_width=0.07``). None turns it off (plain
+        FDK). When
         the object fits on the detector, the rows end near zero and so does the
         extension.
     truncation_width : float, optional

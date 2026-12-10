@@ -20,11 +20,13 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              'cylinder' (the default): the projection of a cylinder of
 %              attenuation 'truncationmu' matching the row's value and slope
 %              at the edge (Hsieh et al. 2004); closest to RTK on clinical
-%              CBCT. 'edge': the edge value, fading to zero. 'mirror': the
-%              row mirrored at its edge, fading to zero (Ohnesorge et al.
-%              2000). These two continue heavily truncated rows too far,
-%              which darkens the image. 'none' turns it off (plain FDK). When the object fits on the detector, the
-%              rows end near zero and so does the extension.
+%              CBCT. 'edge': the edge value, fading to zero; it continues
+%              heavily truncated rows too far, which darkens the image.
+%              'mirror': the row reflected through its edge value, with a
+%              cos^0.75 taper (Ohnesorge et al. 2000, who used
+%              'truncationwidth' 0.07). 'none' turns it off (plain FDK).
+%              When the object fits on the detector, the rows end near zero
+%              and so does the extension.
 %
 %   'truncationwidth': how far the rows are continued at most, as a
 %              fraction of the detector width. Default 0.5

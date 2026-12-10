@@ -184,8 +184,11 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
 
     - "edge": the row's edge value, falling to zero over ext pixels with half a cosine. Removes the ring;
       treats the object as if it went on as thick as at the edge, so values come out a little low.
-    - "mirror": the row mirrored at its edge (the value k pixels inside goes k pixels outside), times the same
-      half cosine. Symmetric mirroring as in Ohnesorge et al., Med. Phys. 27(1):39-46, 2000.
+    - "mirror": the row reflected through its edge value, as in Ohnesorge et al., Med. Phys. 27(1):39-46, 2000:
+      k pixels outside goes 2*edge - (the value k pixels inside), so value and slope continue, up to the first
+      pixel inside that is more than twice the edge value (where the reflection would go negative), times a
+      cos**0.75 taper from 1 at the edge to 0 at the end of that stretch. Ohnesorge used about a fifteenth of
+      the detector width (truncation_width=0.07).
     - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
       at the edge (a line fitted to its last EDGE_FIT samples), as in Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
       without their smoothing across views. It falls to zero where that cylinder ends; when that is further
@@ -199,6 +202,8 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
         fall = np.ones(ext)
         tail = k > 0.8 * ext
         fall[tail] = 0.5 * (1 + np.cos(np.pi * (k[tail] - 0.8 * ext) / (0.2 * ext + 1)))
+    elif method == "mirror":
+        fall = np.ones(ext)  # the reflection is tapered by its own length, below
     else:
         fall = 0.5 * (1 + np.cos(np.pi * k / (ext + 1)))  # from almost 1 to almost 0
     fall = fall.astype(np.float32)
@@ -230,7 +235,13 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
             if method == "edge":
                 e = inner(rows, 1)  # the edge value
             elif method == "mirror":
-                e = inner(rows, min(nu, ext + 1))[..., 1:]  # k = 1, 2, ... pixels inside the edge
+                n = min(nu - 1, ext)
+                inn = inner(rows, n + 1)
+                s, q = inn[..., :1], inn[..., 1:]  # the edge value; k = 1, 2, ... pixels inside it
+                length = (np.cumsum(q > 2 * s, -1) == 0).sum(-1, keepdims=True)  # before the first q > 2*edge
+                kk = k[:n]
+                taper = np.where(kk <= length, np.maximum(np.cos(np.pi / 2 * kk / (length + 1)), 0) ** 0.75, 0)
+                e = ((2 * s - q) * taper).astype(rows.dtype)
                 if e.shape[-1] < ext:
                     e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
             else:

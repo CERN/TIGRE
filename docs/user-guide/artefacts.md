@@ -142,9 +142,9 @@ row end in a step instead of falling to zero, and that step makes the ring.
 continue each detector row past its edges instead of padding it with zeros
 (option `truncation`: `"cylinder"`, the default, continues it with the projection
 of a water cylinder matching the edge's value and slope; `"edge"` continues the
-edge value fading to zero; `"mirror"` mirrors the row at its edge; `None` turns
-it off). On heavily truncated scans the edge and mirror methods continue the
-rows too far and darken the image, so the cylinder is the default. This removes
+edge value fading to zero; `"mirror"` reflects the row through its edge value, as Ohnesorge et al. did; `None` turns
+it off). On heavily truncated scans the edge method continues the rows too far
+and darkens the image; the cylinder is the default. This removes
 most of the ring, but not the missing information: values near the edge stay
 approximate, and nothing outside the field of view can be recovered. For objects that are not mostly water, set `truncation_mu`
 (see the FDK help). If you can, scan again with the whole object in view, or with an

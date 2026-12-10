@@ -45,7 +45,9 @@ end
 first = round(filt_len/2-nu/2+1);
 last = round(filt_len/2+nu/2);
 k = (1:ext)';
-if strcmpi(truncation.method,'cylinder')
+if strcmpi(truncation.method,'mirror')
+    fall = ones(ext,1); % tapered by the reflection's own length, in rowExtension
+elseif strcmpi(truncation.method,'cylinder')
     fall = ones(ext,1); % the cylinder falls to zero by itself; brought to zero over the last fifth of ext if not
     tail = k > 0.8*ext;
     fall(tail) = 0.5*(1+cos(pi*(k(tail)-0.8*ext)/(0.2*ext+1)));
@@ -89,8 +91,9 @@ function e = rowExtension(inner, truncation, ext, fall, du)
 % to it), for every row. inner holds the measured samples going inwards from the edge (inner(1,:) at it).
 % Same as _row_extension in Python's filtering.py.
 %   'edge': the edge value times a half cosine falling to zero over ext pixels.
-%   'mirror': the row mirrored at its edge (the value k pixels inside goes k pixels outside), times the
-%       same half cosine (symmetric mirroring, Ohnesorge et al., Med. Phys. 27(1):39-46, 2000).
+%   'mirror': the row reflected through its edge value (Ohnesorge et al., Med. Phys. 27(1):39-46, 2000):
+%       k pixels outside goes 2*edge - (the value k pixels inside), up to the first pixel inside that is more
+%       than twice the edge value, times a cos^0.75 taper from 1 at the edge to 0 at the end of that stretch.
 %   'cylinder': the projection of a cylinder of attenuation truncation.mu whose projection has the value
 %       and slope of a line fitted to the last 8 samples (Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
 %       without their smoothing across views), down to zero where the cylinder ends.
@@ -100,8 +103,12 @@ switch lower(truncation.method)
     case 'mirror'
         e = zeros(ext, size(inner,2), 'like', inner);
         n = min(ext, size(inner,1)-1);
-        e(1:n,:) = inner(2:n+1,:);
-        e = fall.*e;
+        s = inner(1,:);
+        q = inner(2:n+1,:);
+        len = sum(cumsum(q > 2*s, 1) == 0, 1); % before the first sample above twice the edge value
+        kk = (1:n)';
+        taper = max(cos(pi/2*kk./(len+1)), 0).^0.75 .* (kk <= len);
+        e(1:n,:) = (2*s - q).*taper;
     case 'cylinder'
         mu = truncation.mu;
         m = min(8, size(inner,1));
