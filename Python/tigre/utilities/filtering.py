@@ -192,15 +192,17 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
 
     - "edge": the row's edge value, falling to zero over ext pixels with half a cosine. Removes the ring;
       treats the object as if it went on as thick as at the edge, so values come out a little low.
-    - "reflect": Ohnesorge et al., Med. Phys. 27(1):39-46, 2000 ("symmetric mirroring"), Eqs. (1)-(5): only
+    - "reflect": Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, doi:10.1118/1.598855 ("symmetric mirroring";
+      TIGRE.bib: Ohnesorge2000truncation), Eqs. (1)-(5): only
       edges whose last nu/100 samples average more than REFLECT_THRESHOLD; there, k pixels outside goes
       2*edge - (the value k pixels inside), so value and slope continue, up to the first pixel inside that is
       more than twice the edge value (where the reflection would go negative) and at most ext pixels, times
       a cos**0.75 taper from 1 on the first pixel outside to 0 on the last one filled. Their ext is about a
       fifteenth of the detector width, the default here.
     - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
-      at the edge (a line fitted to its last EDGE_FIT samples), as in Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
-      without their smoothing across views. It falls to zero where that cylinder ends; when that is further
+      at the edge (a line fitted to its last EDGE_FIT samples): the local fit of Hsieh et al., Med. Phys.
+      31(9):2385-2391, 2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4),
+      without their correction across views (Eqs. (3)-(10)), which needs views that are not truncated. It falls to zero where that cylinder ends; when that is further
       than ext pixels, a half cosine over the last fifth of ext brings it to zero there.
     """
     if ext == 0 or method is None:

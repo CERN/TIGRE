@@ -99,13 +99,15 @@ function e = rowExtension(inner, truncation, ext, fall, du, nu)
 % to it), for every row. inner holds the measured samples going inwards from the edge (inner(1,:) at it).
 % Same as _row_extension in Python's filtering.py.
 %   'edge': the edge value times a half cosine falling to zero over ext pixels.
-%   'reflect': Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, Eqs. (1)-(5): only edges whose last nu/100
+%   'reflect': Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, doi:10.1118/1.598855 (TIGRE.bib:
+%       Ohnesorge2000truncation), Eqs. (1)-(5): only edges whose last nu/100
 %       samples average more than 0.1 (about 5 mm of water); there, k pixels outside goes 2*edge - (the value
 %       k pixels inside), up to the first pixel inside that is more than twice the edge value, times a
 %       cos^0.75 taper from 1 on the first pixel outside to 0 on the last one filled.
 %   'cylinder': the projection of a cylinder of attenuation truncation.mu whose projection has the value
-%       and slope of a line fitted to the last 8 samples (Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
-%       without their smoothing across views), down to zero where the cylinder ends.
+%       and slope of a line fitted to the last 8 samples (the local fit of Hsieh et al., Med. Phys.
+%       31(9):2385-2391, 2004, doi:10.1118/1.1776673, TIGRE.bib: Hsieh2004truncation, without their
+%       correction across views), down to zero where the cylinder ends.
 switch lower(truncation.method)
     case 'edge'
         e = fall.*inner(1,:);

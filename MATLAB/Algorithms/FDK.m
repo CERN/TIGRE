@@ -17,13 +17,15 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              detector: before the ramp filter, each detector row is
 %              continued past both edges instead of padded with zeros, which
 %              would give a bright ring at the edge of the field of view.
-%              'reflect' (the default): Ohnesorge et al. 2000, as in their
+%              'reflect' (the default): Ohnesorge et al. 2000
+%              (doi:10.1118/1.598855), as in their
 %              paper: on edges that are truncated (above about 5 mm of
 %              water), the row reflected through its edge value (2*edge
 %              minus the values inside), with a cos^0.75 taper, over at most
 %              a fifteenth of the detector width. 'cylinder': the projection
 %              of a cylinder of attenuation 'truncationmu' matching the row's
-%              value and slope at the edge (Hsieh et al. 2004). 'edge': the
+%              value and slope at the edge (Hsieh et al. 2004,
+%              doi:10.1118/1.1776673). 'edge': the
 %              edge value, fading to zero; it continues heavily truncated
 %              rows too far, which darkens the image. 'none' turns it off
 %              (plain FDK).
