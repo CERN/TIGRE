@@ -19,8 +19,10 @@ if length(unique(geo.DSD))>1
 end
 
 alpha = atan([-geo.sDetector(1)/2+geo.dDetector(1)/2:geo.dDetector(1):geo.sDetector(1)/2-geo.dDetector(1)/2]/mean(geo.DSD));
-diff_angles = diff(angles);
-if (all(diff_angles>=0)) % if angles are incremental, flip alpha in the left-right direction
+angles = angles(1,:); % the rotation angle, also for 3xN angles
+% if angles are incremental, flip alpha in the left-right direction. The direction is that of the whole
+% scan: a real gantry can step back by a few thousandths of a degree where it stops
+if angles(end)>=angles(1)
    alpha=-alpha;
 end
 delta = abs(alpha(end)-alpha(1))/2;

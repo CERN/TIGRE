@@ -36,8 +36,9 @@ def parkerweight(proj, geo, angles, q):
     step = geo.dDetector[1]
     us = start + step * np.arange(int(geo.nDetector[1]))
     alpha = np.arctan(us / np.mean(geo.DSD))
-    if np.all(np.diff(angles) >= 0):
-        # for increasing angles, flip alpha left-right (as MATLAB does)
+    if angles[-1] >= angles[0]:
+        # for increasing angles, flip alpha left-right (as MATLAB does). The direction is that of the
+        # whole scan: a real gantry can step back by a few thousandths of a degree where it stops
         alpha = -alpha
     delta = abs(alpha[0] - alpha[-1]) / 2
     totangles = abs(angles[0] - angles[-1])

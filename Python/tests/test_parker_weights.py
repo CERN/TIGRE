@@ -77,6 +77,14 @@ def test_unequal_angle_steps():
     total = angular_weights(angles, parker=True) @ parker
     np.testing.assert_allclose(total, 2 * np.pi, rtol=0.01)
 
+    # where the gantry stops it can step back a little (A028: 0.007 degrees): the scan still runs one way
+    angles = np.linspace(0, np.pi + 0.4, n)
+    angles[-1] = angles[-2] - 1e-4
+    jitter = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
+    angles[-1] = angles[-2] + 1e-4
+    clean = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
+    np.testing.assert_allclose(jitter[:-1], clean[:-1], atol=0.01)
+
 
 @pytest.mark.gpu
 def test_fdk_short_scan_is_better_with_parker_weights():
