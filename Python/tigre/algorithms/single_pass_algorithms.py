@@ -58,23 +58,25 @@ def FDK(proj, geo, angles, **kwargs):
         counted twice. Default: on when the scan is circular and covers less
         than a full circle (the same rule as MATLAB). A number sets the
         smoothing parameter q of Wesarg et al. (True means q=1).
-    truncation : {"edge", "mirror", "cylinder"} or None, optional
+    truncation : {"reflect", "cylinder", "edge"} or None, optional
         Truncation correction, for objects wider than the detector: before the
         ramp filter, each detector row is continued past both edges instead of
         padded with zeros, which would give a bright ring at the edge of the
-        field of view. ``"cylinder"`` (the default): the projection of a
-        cylinder of attenuation ``truncation_mu`` matching the row's value and
-        slope at the edge (Hsieh et al. 2004); closest to RTK on clinical CBCT.
-        ``"edge"``: the edge value, fading to zero; it continues heavily
-        truncated rows too far, which darkens the image. ``"mirror"``: the row
-        reflected through its edge value, with a cos**0.75 taper (Ohnesorge et
-        al. 2000, who used ``truncation_width=0.07``). None turns it off (plain
-        FDK). When
+        field of view. ``"reflect"`` (the default): Ohnesorge et al. 2000, as
+        in their paper: on edges that are truncated (above about 5 mm of
+        water), the row reflected through its edge value (2*edge minus the
+        values inside), with a cos**0.75 taper, over at most a fifteenth of the
+        detector width. ``"cylinder"``: the projection of a cylinder of
+        attenuation ``truncation_mu`` matching the row's value and slope at the
+        edge (Hsieh et al. 2004). ``"edge"``: the edge value, fading to zero;
+        it continues heavily truncated rows too far, which darkens the image.
+        None turns it off (plain FDK). When
         the object fits on the detector, the rows end near zero and so does the
         extension.
     truncation_width : float, optional
         How far the rows are continued at most, as a fraction of the detector
-        width. Default 0.5.
+        width. Default: 1/15 for ``"reflect"`` (as Ohnesorge et al.), 0.5 for
+        the others.
     truncation_mu : float, optional
         Attenuation of the ``"cylinder"`` model, in the inverse of the
         geometry's length unit. Default 0.02 (water, per mm, at about 70 keV).
@@ -161,8 +163,8 @@ def FDK(proj, geo, angles, **kwargs):
 
 def _truncation_options(kwargs):
     """FDK's and fbp's truncation options, with their defaults, for filtering."""
-    return {"truncation": kwargs.get("truncation", "cylinder"),
-            "truncation_width": kwargs.get("truncation_width", 0.5),
+    return {"truncation": kwargs.get("truncation", "reflect"),
+            "truncation_width": kwargs.get("truncation_width", None),
             "truncation_mu": kwargs.get("truncation_mu", 0.02)}
 
 
@@ -248,7 +250,7 @@ def fbp(proj, geo, angles, **kwargs):
     filter : {"ram_lak", "shepp_logan", "cosine", "hamming", "hann"}, optional
         Filter applied to the projections. Default ``"ram_lak"``.
     truncation, truncation_width, truncation_mu : optional
-        Truncation correction, as in ``fdk``. Default ``"cylinder"``; None turns it off.
+        Truncation correction, as in ``fdk``. Default ``"reflect"``; None turns it off.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional

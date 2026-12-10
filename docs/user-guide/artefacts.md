@@ -140,13 +140,15 @@ row end in a step instead of falling to zero, and that step makes the ring.
 
 **Fix:** FDK and FBP correct for this by default: before filtering, they
 continue each detector row past its edges instead of padding it with zeros
-(option `truncation`: `"cylinder"`, the default, continues it with the projection
-of a water cylinder matching the edge's value and slope; `"edge"` continues the
-edge value fading to zero; `"mirror"` reflects the row through its edge value, as Ohnesorge et al. did; `None` turns
-it off). On heavily truncated scans the edge method continues the rows too far
-and darkens the image; the cylinder is the default. This removes
+(option `truncation`: `"reflect"`, the default, is Ohnesorge et al.'s method:
+each truncated row is reflected through its edge value, so its value and slope
+carry on, and faded to zero over at most a fifteenth of the detector width;
+`"cylinder"` continues it with the projection of a water cylinder matching the
+edge's value and slope; `"edge"` continues the edge value fading to zero, which
+on heavily truncated scans goes too far and darkens the image; `None` turns it
+off). This removes
 most of the ring, but not the missing information: values near the edge stay
-approximate, and nothing outside the field of view can be recovered. For objects that are not mostly water, set `truncation_mu`
+approximate, and nothing outside the field of view can be recovered. With `"cylinder"`, for objects that are not mostly water, set `truncation_mu`
 (see the FDK help). If you can, scan again with the whole object in view, or with an
 offset detector. Iterative algorithms and a reconstruction region limited to
 what the detector sees also help. Check with `plot_geometry`

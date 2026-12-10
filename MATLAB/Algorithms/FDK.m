@@ -17,19 +17,22 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              detector: before the ramp filter, each detector row is
 %              continued past both edges instead of padded with zeros, which
 %              would give a bright ring at the edge of the field of view.
-%              'cylinder' (the default): the projection of a cylinder of
-%              attenuation 'truncationmu' matching the row's value and slope
-%              at the edge (Hsieh et al. 2004); closest to RTK on clinical
-%              CBCT. 'edge': the edge value, fading to zero; it continues
-%              heavily truncated rows too far, which darkens the image.
-%              'mirror': the row reflected through its edge value, with a
-%              cos^0.75 taper (Ohnesorge et al. 2000, who used
-%              'truncationwidth' 0.07). 'none' turns it off (plain FDK).
+%              'reflect' (the default): Ohnesorge et al. 2000, as in their
+%              paper: on edges that are truncated (above about 5 mm of
+%              water), the row reflected through its edge value (2*edge
+%              minus the values inside), with a cos^0.75 taper, over at most
+%              a fifteenth of the detector width. 'cylinder': the projection
+%              of a cylinder of attenuation 'truncationmu' matching the row's
+%              value and slope at the edge (Hsieh et al. 2004). 'edge': the
+%              edge value, fading to zero; it continues heavily truncated
+%              rows too far, which darkens the image. 'none' turns it off
+%              (plain FDK).
 %              When the object fits on the detector, the rows end near zero
 %              and so does the extension.
 %
 %   'truncationwidth': how far the rows are continued at most, as a
-%              fraction of the detector width. Default 0.5
+%              fraction of the detector width. Default 1/15 for 'reflect' (as
+%              Ohnesorge et al.), 0.5 for the others
 %
 %   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
 %              the geometry's length unit. Default 0.02 (water, per mm, at
@@ -243,16 +246,16 @@ for ii=1:length(opts)
             end
         case 'truncation'
             if default
-                truncation.method = 'cylinder';
+                truncation.method = 'reflect';
             else
-                if ~ischar(val) || ~any(strcmpi(val, {'none','edge','mirror','cylinder'}))
-                    error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+                if ~ischar(val) || ~any(strcmpi(val, {'none','reflect','cylinder','edge'}))
+                    error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
                 end
                 truncation.method = lower(val);
             end
         case 'truncationwidth'
             if default
-                truncation.width = 0.5;
+                truncation.width = []; % filtering.m: 1/15 for 'reflect', 0.5 for the others
             else
                 if ~isscalar(val) || val < 0
                     error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')

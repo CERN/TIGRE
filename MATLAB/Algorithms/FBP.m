@@ -20,7 +20,7 @@ function [res,errorL2]=FBP(proj,geo,angles,varargin)
 %   'parker': adds Parker weights for short scans. Default false
 %
 %   'truncation', 'truncationwidth', 'truncationmu': truncation
-%              correction, as in FDK. Default 'cylinder'; 'none' turns it off.
+%              correction, as in FDK. Default 'reflect'; 'none' turns it off.
 %
 % OUTPUTS:
 %
@@ -131,16 +131,16 @@ for ii=1:length(opts)
             end
         case 'truncation'
             if default
-                truncation.method='cylinder';
+                truncation.method='reflect';
             else
-                if ~ischar(val) || ~any(strcmpi(val, {'none','edge','mirror','cylinder'}))
-                    error('TIGRE:FBP:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+                if ~ischar(val) || ~any(strcmpi(val, {'none','reflect','cylinder','edge'}))
+                    error('TIGRE:FBP:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
                 end
                 truncation.method=lower(val);
             end
         case 'truncationwidth'
             if default
-                truncation.width=0.5;
+                truncation.width=[]; % filtering.m: 1/15 for 'reflect', 0.5 for the others
             else
                 if ~isscalar(val) || val < 0
                     error('TIGRE:FBP:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')

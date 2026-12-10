@@ -87,7 +87,7 @@ def test_default_workers(monkeypatch):
 
 
 @pytest.mark.parametrize("nv", [1, 40])  # one-row detectors go through the thin-detector path
-@pytest.mark.parametrize("method", ["edge", "mirror", "cylinder"])
+@pytest.mark.parametrize("method", ["reflect", "cylinder", "edge"])
 def test_truncation_correction(nv, method):
     # Rows that do not end at zero (an object wider than the detector) end in a step after the zero padding,
     # which the ramp filter turns into an overshoot at the edges: a bright ring in FDK. Continuing the rows

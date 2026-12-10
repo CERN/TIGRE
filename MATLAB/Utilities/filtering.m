@@ -25,9 +25,10 @@ if parker
 end 
 % weight of each projection: its share of the angle range
 w = angularWeights(angles,parker);
-% truncation correction: struct with method ('none', 'edge', 'mirror' or 'cylinder'), width (the most it
-% continues each row past each edge, as a fraction of the detector width) and mu (attenuation of the
-% 'cylinder' model). See rowExtension. Without it, zero padding, as plain FDK.
+% truncation correction: struct with method ('none', 'reflect', 'cylinder' or 'edge'), width (the most it
+% continues each row past each edge, as a fraction of the detector width; empty: 1/15 for 'reflect', as
+% Ohnesorge et al., 0.5 for the others) and mu (attenuation of the 'cylinder' model). See rowExtension.
+% Without it, zero padding, as plain FDK.
 if nargin<5 || isempty(truncation)
     truncation = struct('method','none','width',0,'mu',0.02);
 end
@@ -35,6 +36,13 @@ nu = geo.nDetector(1);
 if strcmpi(truncation.method,'none')
     ext = 0;
 else
+    if ~isfield(truncation,'width') || isempty(truncation.width)
+        if strcmpi(truncation.method,'reflect')
+            truncation.width = 1/15;
+        else
+            truncation.width = 0.5;
+        end
+    end
     ext = round(truncation.width*nu);
 end
 
@@ -45,7 +53,7 @@ end
 first = round(filt_len/2-nu/2+1);
 last = round(filt_len/2+nu/2);
 k = (1:ext)';
-if strcmpi(truncation.method,'mirror')
+if strcmpi(truncation.method,'reflect')
     fall = ones(ext,1); % tapered by the reflection's own length, in rowExtension
 elseif strcmpi(truncation.method,'cylinder')
     fall = ones(ext,1); % the cylinder falls to zero by itself; brought to zero over the last fifth of ext if not
@@ -69,8 +77,8 @@ for ii=1:size(angles,2)
         % continue each row past the detector's edges instead of leaving zeros there
         du = geo.dDetector(1)*geo.DSO(ii)/geo.DSD(ii); % pixel size at the isocentre
         n = min(nu, max(ext+1, 8));
-        fproj(last+1:last+ext,:) = rowExtension(fproj(last:-1:last-n+1,:), truncation, ext, fall, du);
-        fproj(first-ext:first-1,:) = flipud(rowExtension(fproj(first:first+n-1,:), truncation, ext, fall, du));
+        fproj(last+1:last+ext,:) = rowExtension(fproj(last:-1:last-n+1,:), truncation, ext, fall, du, nu);
+        fproj(first-ext:first-1,:) = flipud(rowExtension(fproj(first:first+n-1,:), truncation, ext, fall, du, nu));
     end
     
     fproj = fft(fproj);   
@@ -86,21 +94,22 @@ end
 proj=permute(proj,[2 1 3]);
 end
 
-function e = rowExtension(inner, truncation, ext, fall, du)
+function e = rowExtension(inner, truncation, ext, fall, du, nu)
 % Truncation correction for one edge of a projection: the ext values outside the edge (the first one next
 % to it), for every row. inner holds the measured samples going inwards from the edge (inner(1,:) at it).
 % Same as _row_extension in Python's filtering.py.
 %   'edge': the edge value times a half cosine falling to zero over ext pixels.
-%   'mirror': the row reflected through its edge value (Ohnesorge et al., Med. Phys. 27(1):39-46, 2000):
-%       k pixels outside goes 2*edge - (the value k pixels inside), up to the first pixel inside that is more
-%       than twice the edge value, times a cos^0.75 taper from 1 at the edge to 0 at the end of that stretch.
+%   'reflect': Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, Eqs. (1)-(5): only edges whose last nu/100
+%       samples average more than 0.1 (about 5 mm of water); there, k pixels outside goes 2*edge - (the value
+%       k pixels inside), up to the first pixel inside that is more than twice the edge value, times a
+%       cos^0.75 taper from 1 on the first pixel outside to 0 on the last one filled.
 %   'cylinder': the projection of a cylinder of attenuation truncation.mu whose projection has the value
 %       and slope of a line fitted to the last 8 samples (Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
 %       without their smoothing across views), down to zero where the cylinder ends.
 switch lower(truncation.method)
     case 'edge'
         e = fall.*inner(1,:);
-    case 'mirror'
+    case 'reflect'
         e = zeros(ext, size(inner,2), 'like', inner);
         n = min(ext, size(inner,1)-1);
         s = inner(1,:);
@@ -109,7 +118,10 @@ switch lower(truncation.method)
         kk = (1:n)';
         % Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
         taper = max(cos(pi/2*(kk-1)./max(len-1,1)), 0).^0.75 .* (kk <= len & len >= 2);
-        e(1:n,:) = (2*s - q).*taper;
+        % Eq. (1): the edge counts as truncated only if its last nu/100 samples are above 0.1
+        nth = min(max(1, round(nu/100)), size(inner,1));
+        gate = mean(inner(1:nth,:),1) > 0.1;
+        e(1:n,:) = (2*s - q).*taper.*gate;
     case 'cylinder'
         mu = truncation.mu;
         m = min(8, size(inner,1));
@@ -127,7 +139,7 @@ switch lower(truncation.method)
         u = du*((1:ext)' + x(end)); % distance outwards from the middle of the fitted samples
         e = 2*mu*sqrt(max(q.^2 + d.^2 - (u + d).^2, 0)).*fall;
     otherwise
-        error('TIGRE:filtering:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+        error('TIGRE:filtering:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
 end
 end
 
