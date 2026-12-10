@@ -69,7 +69,7 @@ do { \
     
     
 // Declare the texture reference.
-void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind);
+void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind, const GpuIds& gpuids, bool staged);
 
 
 #define MAXTREADS 1024
@@ -438,6 +438,9 @@ int siddon_ray_projection_parallel(float* img, Geometry geo, float** result,floa
 
     // Page-lock the image when it is copied in pieces or to more than two GPUs: the copies are then faster and asynchronous.
     bool registered=false;
+    // Two GPUs and an image that is not split: the image is not page-locked (worthPageLocking), so it goes to both GPUs
+    // at the same time through small page-locked buffers instead (page_locking.hpp).
+    const bool staged = stageImage(gpuData, splits, deviceCount);
 #ifndef NO_PINNED_MEMORY
     int isHostRegisterSupported = 0;
 #if CUDART_VERSION >= 9020
@@ -516,7 +519,7 @@ int siddon_ray_projection_parallel(float* img, Geometry geo, float** result,floa
     for (unsigned int sp=0;sp<splits;sp++){
         // The pieces are all the size of the first one but the last.
         const size_t linear_idx_start=(size_t)sp*(size_t)geoArray[0].nVoxelX*(size_t)geoArray[0].nVoxelY*(size_t)geoArray[0].nVoxelZ;
-        CreateTextureParallel(devIds.data(),deviceCount,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,stream,kindIn);
+        CreateTextureParallel(devIds.data(),deviceCount,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,stream,kindIn,gpuids,staged);
         cudaCheckErrors("Texture object creation fail");
         // Steps per pass of the walk along each ray (see the kernel): from how far apart neighbouring rays are, in
         // voxels, and the size of this piece of the image.
@@ -738,7 +741,7 @@ void computeDeltas_Siddon_parallel(Geometry geo, float angles,int i, Point3D* uv
     
     *source=S2;
 }
-void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind){
+void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind, const GpuIds& gpuids, bool staged){
     // Copy this image piece into each GPU's 3D array and make a texture object of it. The arrays were allocated for
     // the largest piece; for a smaller (last) piece the array is allocated again at its size, so that the texture's
     // border, not slices left over from the previous piece, lies beyond its last slice.
@@ -753,6 +756,7 @@ void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo
             if (d_cuArrTex[dev]) { cudaFreeArray(d_cuArrTex[dev]); d_cuArrTex[dev] = 0; }
             tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[dev], &channelDesc, extent), "Ax:Siddon_projection_parallel:GPUmemory", "Forward projection (Siddon, parallel beam)", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
         }
+        if (staged) continue;  // copied below, to both GPUs at the same time
         cudaMemcpy3DParms copyParams = {0};
         copyParams.srcPtr   = make_cudaPitchedPtr((void *)image, extent.width*sizeof(float), extent.width, extent.height);
         copyParams.dstArray = d_cuArrTex[dev];
@@ -760,6 +764,8 @@ void CreateTextureParallel(const int* devs, int ndev, float* image, Geometry geo
         copyParams.kind     = kind;
         cudaMemcpy3DAsync(&copyParams,stream[dev*2]);  // the kernels' stream: ordered before them
     }
+    if (staged)  // to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, image, extent, d_cuArrTex, stream, 2, 0);
     for (int dev = 0; dev < ndev; dev++){
         cudaSetDevice(devs[dev]);
         cudaResourceDesc    texRes;
