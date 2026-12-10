@@ -44,18 +44,11 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     filt=filter(geo.filter,ramp_kernel[0],filt_len,d,verbose=verbose)
 
     padding = int((filt_len-geo.nDetector[1])//2 )
-    if parker:
-        # Parker weights already account for the redundant rays, so scale by the
-        # angular step instead of 2*pi/nangles (as MATLAB's filtering.m does)
-        first=np.asarray(angles,dtype=float)
-        first=first[:,0] if first.ndim>1 else first
-        angle_step=np.mean(np.abs(np.diff(first))) if first.size>1 else 2*np.pi
-        angular_weight=2*angle_step
-    else:
-        angular_weight=2*np.pi/len(angles)
-    scale_factor = (geo.DSD[0]/geo.DSO[0]) * angular_weight / ( 4 * geo.dDetector[1] ) 
-
     nangles=angles.shape[0]
+    # per projection: its share of the angle range, and DSD/DSO (as MATLAB's filtering.m)
+    ratio=np.broadcast_to(np.ravel(geo.DSD)/np.ravel(geo.DSO),(nangles,))
+    scale_factor=ratio*angular_weights(angles,parker)/(4*geo.dDetector[1])
+
     nrows=int(geo.nDetector[0])
     cols=slice(padding,padding+geo.nDetector[1])
     if workers is None:
@@ -96,9 +89,9 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
             fproj*=filt
             fproj=ifft(fproj,axis=1,overwrite_x=True)
 
-            proj[i,r0:r1]=fproj.real[:,cols] * scale_factor
+            proj[i,r0:r1]=fproj.real[:,cols] * scale_factor[i]
             if i+1<nangles:
-                proj[i+1,r0:r1]=fproj.imag[:,cols] * scale_factor
+                proj[i+1,r0:r1]=fproj.imag[:,cols] * scale_factor[i+1]
 
     tasks=[(i,r0,min(r0+block,nrows)) for i in range(0,nangles,2) for r0 in range(0,nrows,block)]
     #a detector with few rows gives small tasks: hand them to the threads several at a time
@@ -140,8 +133,8 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
         f*=filt
         f=ifft(f,axis=1,overwrite_x=True)
         f=f.reshape(even.shape[0],nrows,filt_len)
-        proj[i0:i1:2]=f.real[:,:,cols]*scale_factor
-        proj[i0+1:i1:2]=f.imag[:odd.shape[0],:,cols]*scale_factor
+        proj[i0:i1:2]=f.real[:,:,cols]*scale_factor[i0:i1:2,None,None]
+        proj[i0+1:i1:2]=f.imag[:odd.shape[0],:,cols]*scale_factor[i0+1:i1:2,None,None]
 
     workers=min(workers,len(starts))
     if workers>1:
@@ -151,6 +144,36 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
         for i0 in starts:
             filter_pairs(i0)
     return proj
+
+
+def angular_weights(angles, parker):
+    """Weight of each projection in FDK's backprojection: its share of the angle range.
+
+    Each projection gets half the angle between its two neighbours, so scans whose angles are not equally
+    spaced (a gantry that speeds up and slows down, repeated angles) are weighted right. At the ends of a
+    short scan a projection gets the angle to its one neighbour; on a full circle the steps wrap around
+    2*pi. With Parker weights, which make the redundant rays add up to one, the weight is twice the step;
+    without, the steps are scaled to add up to 2*pi. For equally spaced angles these are 2*step and
+    2*pi/nangles, as before. Uses the first Euler angle of (nangles, 3) angles.
+    """
+    a=np.asarray(angles,dtype=float)
+    a=a[:,0] if a.ndim>1 else a
+    n=a.size
+    if n<2:
+        return np.full(n,4*np.pi if parker else 2*np.pi)
+    order=np.argsort(a,kind="stable")
+    gaps=np.diff(a[order])
+    if 2*np.pi-(a[order[-1]]-a[order[0]])<=1.5*gaps.max():
+        # full circle (the same test as FDK's is_short_scan): steps around 2*pi
+        order=np.argsort(np.mod(a,2*np.pi),kind="stable")
+        s=np.mod(a,2*np.pi)[order]
+        gaps=np.diff(np.append(s,s[0]+2*np.pi))
+        step=(gaps+np.roll(gaps,1))/2
+    else:
+        step=(np.append(gaps[0],gaps)+np.append(gaps,gaps[-1]))/2
+    w=np.empty(n)
+    w[order]=step
+    return 2*w if parker else w*(2*np.pi/w.sum())
 
 
 def default_workers():

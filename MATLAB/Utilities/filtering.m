@@ -22,8 +22,9 @@ function [ proj ] = filtering(proj,geo,angles,parker)
 
 if parker
 	proj = permute(ParkerWeight(permute(proj,[2 1 3]),geo,angles,parker),[2 1 3]);
-	diff_angles = diff(angles(1,:)); angle_step = mean(abs(diff_angles)); % to be used later
 end 
+% weight of each projection: its share of the angle range
+w = angularWeights(angles,parker);
 
 filt_len = max(64,2^nextpow2(2*geo.nDetector(1)));
 [ramp_kernel] = ramp_flat(filt_len);
@@ -44,11 +45,7 @@ for ii=1:size(angles,2)
     
     fproj = (real(ifft(fproj)));
     
-    if parker
-        proj(:,:,ii) = fproj(round(end/2-geo.nDetector(1)/2+1):round(end/2+geo.nDetector(1)/2),:)/2/geo.dDetector(1)*(2*pi/  (pi/angle_step)   )/2*(geo.DSD(ii)/geo.DSO(ii));
-    else
-    	proj(:,:,ii) = fproj(round(end/2-geo.nDetector(1)/2+1):round(end/2+geo.nDetector(1)/2),:)/2/geo.dDetector(1)*(2*pi/  size(angles,2)   )/2*(geo.DSD(ii)/geo.DSO(ii));
-    end 
+    proj(:,:,ii) = fproj(round(end/2-geo.nDetector(1)/2+1):round(end/2+geo.nDetector(1)/2),:)/2/geo.dDetector(1)*w(ii)/2*(geo.DSD(ii)/geo.DSO(ii));
     
 end
 
@@ -91,4 +88,37 @@ filt(w>pi*d) = 0;                      % Crop the frequency response
 filt = [filt , filt(end-1:-1:2)];    % Symmetry of the filter
 return
 
+end
+
+function w = angularWeights(angles,parker)
+% Weight of each projection in FDK's backprojection: its share of the angle range.
+% Each projection gets half the angle between its two neighbours, so scans whose angles are not equally
+% spaced (a gantry that speeds up and slows down, repeated angles) are weighted right. At the ends of a
+% short scan a projection gets the angle to its one neighbour; on a full circle the steps wrap around
+% 2*pi. With Parker weights, which make the redundant rays add up to one, the weight is twice the step;
+% without, the steps are scaled to add up to 2*pi. For equally spaced angles these are 2*step and
+% 2*pi/nangles. Same as angular_weights in Python's filtering.py.
+a = angles(1,:);
+n = numel(a);
+if n < 2
+    w = 2*pi*(1+(parker~=0))*ones(1,n);
+    return
+end
+[s,order] = sort(a);
+gaps = diff(s);
+if 2*pi-(s(end)-s(1)) <= 1.5*max(gaps)
+    % full circle (the same test as FDK's short-scan test): steps around 2*pi
+    [s,order] = sort(mod(a,2*pi));
+    gaps = diff([s, s(1)+2*pi]);
+    step = (gaps+gaps([end 1:end-1]))/2;
+else
+    step = ([gaps(1) gaps]+[gaps gaps(end)])/2;
+end
+w = zeros(1,n);
+w(order) = step;
+if parker
+    w = 2*w;
+else
+    w = w*(2*pi/sum(w));
+end
 end

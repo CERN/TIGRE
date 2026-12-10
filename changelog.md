@@ -36,6 +36,11 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- `FDK` (Python and MATLAB) weighted every projection by the same angular step, so scans whose angles are not
+  equally spaced were weighted wrong: on a clinical Elekta short scan, where the gantry speeds up and slows down at
+  the ends, the image was about 5% too dark. Each projection now counts for half the angle between its neighbours.
+  Equally spaced angles give the same result as before. Python also uses each projection's `DSD/DSO` in this weight,
+  as MATLAB did, instead of the first projection's.
 - `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
