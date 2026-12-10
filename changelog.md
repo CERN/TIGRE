@@ -36,6 +36,23 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- `FDK` (Python and MATLAB) weighted every projection by the same angular step, so scans whose angles are not
+  equally spaced were weighted wrong: on a clinical Elekta short scan, where the gantry speeds up and slows down at
+  the ends, the image was about 5% too dark. Each projection now counts for half the angle between its neighbours.
+  Equally spaced angles give the same result as before. Python also uses each projection's `DSD/DSO` in this weight,
+  as MATLAB did, instead of the first projection's.
+- Parker weights (Python and MATLAB) decided whether a short scan's angles go up or down from every step, so a scan
+  whose gantry steps back by a few thousandths of a degree where it stops (as clinical Elekta scans do) got the
+  weights of the other direction, and strong streaks. The direction is now that of the whole scan, from the first to
+  the last angle. MATLAB's `ParkerWeight` also uses only the rotation angle of 3xN angles.
+- `FDK` with a detector offset that changes from projection to projection (`offDetector` of shape (N, 2) in Python,
+  2xN in MATLAB), as real scanners have. Python failed with Wang weights (full circle, displaced detector) and padded
+  the detector by the wrong offset; MATLAB used the first projection's offset for all, or refused Wang weights. Each
+  projection now gets its own Wang weights, cosine weights (Python ignored the offset in these) and Parker weights
+  (both languages ignored the offset there), with its own `DSD`, `DSO` and `COR`. A centred detector gives the same
+  result as before; with an offset, the weights above now include it, and Wang weights take `COR` into account the
+  same way everywhere (the padding ignored it in Python, the ramp's width in both). MATLAB's FDK warns that Wang weights are skipped on a short scan only when the detector
+  is offset, and its Parker default tests decreasing angles correctly.
 - `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise

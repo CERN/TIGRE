@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import tigre
-from tigre.utilities.filtering import filtering
+from tigre.utilities.filtering import angular_weights, filtering
 from tigre.utilities.parkerweight import parkerweight
 
 
@@ -54,6 +54,36 @@ def test_filtering_applies_weights_and_step_scaling():
     ratio = (2 * step) / (2 * np.pi / len(angles))
     np.testing.assert_allclose(with_parker, plain * ratio, rtol=1e-5,
                                atol=1e-6 * np.abs(plain).max())
+
+
+def test_unequal_angle_steps():
+    # A gantry that speeds up and slows down bunches the projections at the ends of the scan (COBRA's
+    # Elekta scans have steps from 0.001 to 1.15 degrees): each projection must count for its own step.
+    n = 300
+    t = np.linspace(0, 1, n)
+    bunched = t - 0.9 * np.sin(2 * np.pi * t) / (2 * np.pi)  # steps 10 times smaller at the ends
+    local = 1 - 0.9 * np.cos(2 * np.pi * t)  # relative step of each projection
+
+    # full circle, starting at 180 degrees: the steps follow the gantry speed and add up to 2*pi
+    angles = np.pi + 2 * np.pi * bunched[:-1]
+    w = angular_weights(angles, parker=False)
+    np.testing.assert_allclose(w.sum(), 2 * np.pi)
+    np.testing.assert_allclose(w, 2 * np.pi / (n - 1) * local[:-1], rtol=0.02)
+
+    # short scan with Parker weights: every detector column again counts over 2*pi in total
+    geo, _ = _short_scan(4, 128, nangles=n)
+    angles = (np.pi + 0.4) * bunched[::-1]  # decreasing, as in COBRA's A028
+    parker = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
+    total = angular_weights(angles, parker=True) @ parker
+    np.testing.assert_allclose(total, 2 * np.pi, rtol=0.01)
+
+    # where the gantry stops it can step back a little (A028: 0.007 degrees): the scan still runs one way
+    angles = np.linspace(0, np.pi + 0.4, n)
+    angles[-1] = angles[-2] - 1e-4
+    jitter = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
+    angles[-1] = angles[-2] + 1e-4
+    clean = parkerweight(np.ones((n, 4, 128), dtype=np.float32), geo, angles, 1.0)[:, 0, :]
+    np.testing.assert_allclose(jitter[:-1], clean[:-1], atol=0.01)
 
 
 @pytest.mark.gpu
