@@ -107,7 +107,8 @@ switch lower(truncation.method)
         q = inner(2:n+1,:);
         len = sum(cumsum(q > 2*s, 1) == 0, 1); % before the first sample above twice the edge value
         kk = (1:n)';
-        taper = max(cos(pi/2*kk./(len+1)), 0).^0.75 .* (kk <= len);
+        % Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
+        taper = max(cos(pi/2*(kk-1)./max(len-1,1)), 0).^0.75 .* (kk <= len & len >= 2);
         e(1:n,:) = (2*s - q).*taper;
     case 'cylinder'
         mu = truncation.mu;

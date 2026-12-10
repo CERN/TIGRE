@@ -240,7 +240,9 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
                 s, q = inn[..., :1], inn[..., 1:]  # the edge value; k = 1, 2, ... pixels inside it
                 length = (np.cumsum(q > 2 * s, -1) == 0).sum(-1, keepdims=True)  # before the first q > 2*edge
                 kk = k[:n]
-                taper = np.where(kk <= length, np.maximum(np.cos(np.pi / 2 * kk / (length + 1)), 0) ** 0.75, 0)
+                # Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
+                ramp = np.cos(np.pi / 2 * (kk - 1) / np.maximum(length - 1, 1))
+                taper = np.where((kk <= length) & (length >= 2), np.maximum(ramp, 0) ** 0.75, 0)
                 e = ((2 * s - q) * taper).astype(rows.dtype)
                 if e.shape[-1] < ext:
                     e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
