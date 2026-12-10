@@ -97,7 +97,7 @@ do { \
  *
  *
  **/
-void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind);
+void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind, const GpuIds& gpuids, bool staged);
 __constant__ Point3D projParamsArrayDev[4*PROJ_PER_BLOCK];  // Dev means it is on device
 __constant__ float projFloatsArrayDev[2*PROJ_PER_BLOCK];  // Dev means it is on device
 
@@ -322,6 +322,9 @@ int interpolation_projection_parallel(float* img, Geometry geo, float** result,f
 
     // Page-lock the image when it is copied in pieces or to more than two GPUs: the copies are then faster and asynchronous.
     bool registered=false;
+    // Two GPUs and an image that is not split: the image is not page-locked (worthPageLocking), so it goes to both GPUs
+    // at the same time through small page-locked buffers instead (page_locking.hpp).
+    const bool staged = stageImage(gpuData, splits, deviceCount);
 #ifndef NO_PINNED_MEMORY
     int isHostRegisterSupported = 0;
 #if CUDART_VERSION >= 9020
@@ -404,7 +407,7 @@ int interpolation_projection_parallel(float* img, Geometry geo, float** result,f
     for (unsigned int sp=0;sp<splits;sp++){
         // The pieces are all the size of the first one but the last.
         const size_t linear_idx_start=(size_t)sp*(size_t)geoArray[0].nVoxelX*(size_t)geoArray[0].nVoxelY*(size_t)geoArray[0].nVoxelZ;
-        CreateTextureParallelInterp(devIds.data(),deviceCount,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,stream,kindIn);
+        CreateTextureParallelInterp(devIds.data(),deviceCount,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,stream,kindIn,gpuids,staged);
         cudaCheckErrors("Texture object creation fail");
 
         for (unsigned int i=0; i<noOfKernelCalls; i++){
@@ -622,7 +625,7 @@ void computeDeltas_parallel(Geometry geo, float alpha,unsigned int i, Point3D* u
     
     *source=S;
 }
-void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind){
+void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geometry geo, cudaArray** d_cuArrTex, cudaTextureObject_t *texImage, cudaStream_t* stream, cudaMemcpyKind kind, const GpuIds& gpuids, bool staged){
     // Copy this image piece into each GPU's 3D array and make a texture object of it. The arrays were allocated for
     // the largest piece; for a smaller (last) piece the array is allocated again at its size, so that the texture's
     // border, not slices left over from the previous piece, lies beyond its last slice.
@@ -637,6 +640,7 @@ void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geomet
             if (d_cuArrTex[dev]) { cudaFreeArray(d_cuArrTex[dev]); d_cuArrTex[dev] = 0; }
             tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[dev], &channelDesc, extent), "Ax:Interpolated_projection_parallel:GPUmemory", "Forward projection (interpolated, parallel beam)", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
         }
+        if (staged) continue;  // copied below, to both GPUs at the same time
         cudaMemcpy3DParms copyParams = {0};
         copyParams.srcPtr   = make_cudaPitchedPtr((void *)image, extent.width*sizeof(float), extent.width, extent.height);
         copyParams.dstArray = d_cuArrTex[dev];
@@ -644,6 +648,8 @@ void CreateTextureParallelInterp(const int* devs, int ndev, float* image, Geomet
         copyParams.kind     = kind;
         cudaMemcpy3DAsync(&copyParams,stream[dev*2]);  // the kernels' stream: ordered before them
     }
+    if (staged)  // to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, image, extent, d_cuArrTex, stream, 2, 0);
     for (int dev = 0; dev < ndev; dev++){
         cudaSetDevice(devs[dev]);
         cudaResourceDesc    texRes;
