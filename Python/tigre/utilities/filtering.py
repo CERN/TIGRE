@@ -21,10 +21,13 @@ THIN_ROWS = 16
 THIN_BLOCK_BYTES = 2**21
 
 
-def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=None, out=None, truncation=0.0):
+def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=None, out=None, truncation=None,
+              truncation_width=0.5, truncation_mu=0.02):
     # parker: False, True (q=1) or the smoothing parameter q of the Parker weights
-    # truncation: how far past each side of the detector the rows are continued before the ramp filter, as a
-    #   fraction of the detector width (0: not at all, the zero padding of plain FDK). See _row_extension
+    # truncation: None (zero padding, plain FDK) or how the rows are continued past both edges of the detector
+    #   before the ramp filter: "edge", "mirror" or "cylinder" (see _row_extension). truncation_width: how far, at
+    #   most, as a fraction of the detector width. truncation_mu: the attenuation the "cylinder" model assumes, in
+    #   the inverse of geo's length unit (0.02/mm: water at about 70 keV)
     # weights: optional (nDetecV, nDetecU) array the projections are multiplied by first (FDK's cosine weights),
     #   while each block is copied into the FFT buffer, instead of in a pass of its own over all the projections
     # out: optional float32 array of proj's shape for the result; proj is then not changed. Default: in place
@@ -40,9 +43,13 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
         proj=out
 
     nu=int(geo.nDetector[1])
-    if truncation<0:
-        raise ValueError("truncation must be 0 or more (a fraction of the detector width)")
-    ext=int(round(truncation*nu))
+    if truncation in (None, False, "none"):
+        truncation=None
+    elif truncation not in TRUNCATION_METHODS:
+        raise ValueError("truncation must be None or one of "+", ".join(repr(m) for m in TRUNCATION_METHODS))
+    if truncation_width<0:
+        raise ValueError("truncation_width must be 0 or more (a fraction of the detector width)")
+    ext=0 if truncation is None else int(round(truncation_width*nu))
     filt_len=max(64,2**nextpow2(2*nu))
     while (filt_len-nu)//2<ext:  # room for the extension on both sides (the default, 0.5, always fits)
         filt_len*=2
@@ -59,7 +66,9 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
 
     nrows=int(geo.nDetector[0])
     cols=slice(padding,padding+geo.nDetector[1])
-    extend=_row_extension(padding,nu,ext)
+    # detector pixel size at the isocentre, for the "cylinder" model
+    du_iso=np.broadcast_to(geo.dDetector[1]*np.ravel(geo.DSO)/np.ravel(geo.DSD),(nangles,))
+    extend=_row_extension(padding,nu,ext,truncation,du_iso,truncation_mu)
     if workers is None:
         workers=default_workers()
 
@@ -90,11 +99,11 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
             fproj=local.fproj[:r1-r0]
             fproj.fill(0)
             copy_rows(fproj.real[:,cols],i,r0,r1)
-            extend(fproj.real)
+            extend(fproj.real,i)
             #if odd number of projections filter last solo
             if i+1<nangles:
                 copy_rows(fproj.imag[:,cols],i+1,r0,r1)
-                extend(fproj.imag)
+                extend(fproj.imag,i+1)
 
             fproj=fft(fproj,axis=1,overwrite_x=True)
             fproj*=filt
@@ -139,8 +148,8 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
         fproj=np.zeros((even.shape[0],nrows,filt_len),dtype=np.complex64)
         fproj.real[:,:,cols]=even
         fproj.imag[:odd.shape[0],:,cols]=odd
-        extend(fproj.real)
-        extend(fproj.imag[:odd.shape[0]])
+        extend(fproj.real,np.arange(i0,i1,2))
+        extend(fproj.imag[:odd.shape[0]],np.arange(i0+1,i1,2))
         f=fproj.reshape(-1,filt_len)
         f=fft(f,axis=1,overwrite_x=True)
         f*=filt
@@ -159,28 +168,77 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
     return proj
 
 
-def _row_extension(padding, nu, ext):
-    """Truncation correction: a function that continues every row of the FFT buffer past both edges of the
-    detector, in place, instead of leaving zeros there. Each side takes the row's value at that edge and lets
-    it fall to zero over ext pixels with half a cosine (like the symmetric extrapolation of Ohnesorge et al.,
-    Med. Phys. 27(1):39-46, 2000, but simpler: the edge value, not the mirrored data).
+TRUNCATION_METHODS = ("edge", "mirror", "cylinder")
+EDGE_FIT = 8  # samples at each edge the "cylinder" model fits its value and slope to
+
+
+def _row_extension(padding, nu, ext, method, du_iso, mu):
+    """Truncation correction: a function extend(rows, i) that continues the rows of projection(s) i in the FFT
+    buffer past both edges of the detector, in place, instead of leaving zeros there. ext is the most pixels it
+    may fill on each side.
 
     Plain FDK pads the rows with zeros. When the object is wider than the detector, the rows then end in a
     step, which the ramp filter turns into a bright ring at the edge of the field of view and too-high values
-    near it. When the object is inside, the rows already end near zero, and so does their extension. The rows
-    are filtered with the extension and cropped back to the detector: only measured pixels are backprojected.
-    """
-    if ext == 0:
-        return lambda rows: None
-    k = np.arange(1, ext + 1)
-    fall = (0.5 * (1 + np.cos(np.pi * k / (ext + 1)))).astype(np.float32)  # from almost 1 to almost 0
-    first, last = padding, padding + nu - 1
-    right = slice(last + 1, last + 1 + ext)
-    left = slice(first - ext, first)
+    near it. The rows are filtered with the extension and cropped back to the detector: only measured pixels
+    are backprojected. When the object is inside, the rows end near zero, and so does every extension here.
 
-    def extend(rows):
-        rows[..., right] = rows[..., last:last + 1] * fall
-        rows[..., left] = rows[..., first:first + 1] * fall[::-1]
+    - "edge": the row's edge value, falling to zero over ext pixels with half a cosine. Removes the ring;
+      treats the object as if it went on as thick as at the edge, so values come out a little low.
+    - "mirror": the row mirrored at its edge (the value k pixels inside goes k pixels outside), times the same
+      half cosine. Symmetric mirroring as in Ohnesorge et al., Med. Phys. 27(1):39-46, 2000.
+    - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
+      at the edge (a line fitted to its last EDGE_FIT samples), as in Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
+      without their smoothing across views. It falls to zero where that cylinder ends; when that is further
+      than ext pixels, a half cosine over the last fifth of ext brings it to zero there.
+    """
+    if ext == 0 or method is None:
+        return lambda rows, i: None
+    first, last = padding, padding + nu - 1
+    k = np.arange(1, ext + 1)
+    if method == "cylinder":
+        fall = np.ones(ext)
+        tail = k > 0.8 * ext
+        fall[tail] = 0.5 * (1 + np.cos(np.pi * (k[tail] - 0.8 * ext) / (0.2 * ext + 1)))
+    else:
+        fall = 0.5 * (1 + np.cos(np.pi * k / (ext + 1)))  # from almost 1 to almost 0
+    fall = fall.astype(np.float32)
+    m = min(EDGE_FIT, nu)
+    x = np.arange(m) - (m - 1) / 2  # positions of the fitted samples, centred
+    sides = (  # (where the extension goes, the measured samples next to the edge going inwards)
+        (slice(last + 1, last + 1 + ext), lambda r, n: r[..., last - n + 1:last + 1][..., ::-1]),
+        (slice(first - ext, first), lambda r, n: r[..., first:first + n]),
+    )
+
+    def cylinder(inner, du):
+        """inner[..., j]: the measured samples going inwards from the edge (j = 0 at the edge).
+        Returns the extension going outwards, ext samples."""
+        y = inner[..., :m].astype(np.float64)[..., ::-1]  # outwards: the edge sample last
+        # value and slope (outwards) of a line fitted to the samples, at their middle, where they are most exact
+        p0 = y.mean(-1)
+        slope = (y * x).sum(-1) / (x * x).sum() / du if m > 1 else np.zeros(y.shape[:-1])
+        q = np.maximum(p0, 0) / (2 * mu)  # half the chord through the cylinder there
+        d = -slope * q / (2 * mu)  # how far that point is beyond the cylinder's centre, outwards
+        r2 = q * q + d * d
+        u = du[..., None] * (k + x[-1])  # distance outwards from the middle of the fitted samples
+        chord = r2[..., None] - (u + d[..., None]) ** 2
+        return 2 * mu * np.sqrt(np.maximum(chord, 0))
+
+    def extend(rows, i):
+        du = np.asarray(du_iso[i], dtype=np.float64)
+        du = du.reshape(du.shape + (1,) * (rows.ndim - 1 - du.ndim))
+        for out, inner in sides:
+            if method == "edge":
+                e = inner(rows, 1)  # the edge value
+            elif method == "mirror":
+                e = inner(rows, min(nu, ext + 1))[..., 1:]  # k = 1, 2, ... pixels inside the edge
+                if e.shape[-1] < ext:
+                    e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
+            else:
+                e = cylinder(inner(rows, m), du)
+            if out.start < first:
+                rows[..., out] = (e * fall)[..., ::-1]
+            else:
+                rows[..., out] = e * fall
 
     return extend
 

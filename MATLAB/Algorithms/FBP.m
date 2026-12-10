@@ -19,8 +19,8 @@ function [res,errorL2]=FBP(proj,geo,angles,varargin)
 %
 %   'parker': adds Parker weights for short scans. Default false
 %
-%   'truncation': truncation correction, as in FDK. Default 0.5; 0 turns
-%              it off.
+%   'truncation', 'truncationwidth', 'truncationmu': truncation
+%              correction, as in FDK. Default 'edge'; 'none' turns it off.
 %
 % OUTPUTS:
 %
@@ -89,7 +89,7 @@ end
 end
 
 function [filter, parker, truncation]=parse_inputs(proj,geo,alpha,argin)
-opts=     {'filter','parker','truncation'};
+opts=     {'filter','parker','truncation','truncationwidth','truncationmu'};
 defaults=ones(length(opts),1);
 % Check inputs
 nVarargs = length(argin);
@@ -131,12 +131,27 @@ for ii=1:length(opts)
             end
         case 'truncation'
             if default
-                truncation=0.5;
+                truncation.method='edge';
+            else
+                if ~ischar(val) || ~any(strcmpi(val, {'none','edge','mirror','cylinder'}))
+                    error('TIGRE:FBP:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+                end
+                truncation.method=lower(val);
+            end
+        case 'truncationwidth'
+            if default
+                truncation.width=0.5;
             else
                 if ~isscalar(val) || val < 0
-                    error('TIGRE:FBP:InvalidInput','truncation must be 0 or more (a fraction of the detector width)')
+                    error('TIGRE:FBP:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
                 end
-                truncation=val;
+                truncation.width=val;
+            end
+        case 'truncationmu'
+            if default
+                truncation.mu=0.02;
+            else
+                truncation.mu=val;
             end
            
         case 'filter'

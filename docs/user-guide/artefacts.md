@@ -139,11 +139,14 @@ rays through the object are missing. FDK's ramp filter then sees each detector
 row end in a step instead of falling to zero, and that step makes the ring.
 
 **Fix:** FDK and FBP correct for this by default: before filtering, they
-continue each detector row past its edges, falling smoothly to zero (option
-`truncation`, a fraction of the detector width; 0.5 by default, 0 turns it
-off). This removes most of the ring, but not the missing information: values
+continue each detector row past its edges instead of padding it with zeros
+(option `truncation`: `"edge"`, the default, continues the edge value fading to
+zero; `"mirror"` mirrors the row at its edge, as RTK does; `"cylinder"` fits
+the projection of a water cylinder to the edge's value and slope; `None` turns
+it off). This removes most of the ring, but not the missing information: values
 near the edge stay approximate, and nothing outside the field of view can be
-recovered. If you can, scan again with the whole object in view, or with an
+recovered. Which method is closest depends on the object; see
+`truncation_width` and `truncation_mu` in the FDK help. If you can, scan again with the whole object in view, or with an
 offset detector. Iterative algorithms and a reconstruction region limited to
 what the detector sees also help. Check with `plot_geometry`
 (Python) or `plotgeometry` (MATLAB) that the image fits inside the cone of

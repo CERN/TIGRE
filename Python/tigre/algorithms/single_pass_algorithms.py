@@ -58,13 +58,23 @@ def FDK(proj, geo, angles, **kwargs):
         counted twice. Default: on when the scan is circular and covers less
         than a full circle (the same rule as MATLAB). A number sets the
         smoothing parameter q of Wesarg et al. (True means q=1).
-    truncation : float, optional
+    truncation : {"edge", "mirror", "cylinder"} or None, optional
         Truncation correction, for objects wider than the detector: before the
-        ramp filter, each detector row is continued past both edges with its
-        edge value, falling to zero over this fraction of the detector width.
-        Without it a truncated scan gets a bright ring at the edge of the field
-        of view. Default 0.5; 0 turns it off (plain FDK). When the object fits
-        on the detector the rows end near zero and the correction does nothing.
+        ramp filter, each detector row is continued past both edges instead of
+        padded with zeros, which would give a bright ring at the edge of the
+        field of view. ``"edge"``: the edge value, fading to zero. ``"mirror"``:
+        the row mirrored at its edge, fading to zero (Ohnesorge et al. 2000, as
+        RTK). ``"cylinder"``: the projection of a cylinder of attenuation
+        ``truncation_mu`` matching the row's value and slope at the edge (Hsieh
+        et al. 2004). Default ``"edge"``; None turns it off (plain FDK). When
+        the object fits on the detector, the rows end near zero and so does the
+        extension.
+    truncation_width : float, optional
+        How far the rows are continued at most, as a fraction of the detector
+        width. Default 0.5.
+    truncation_mu : float, optional
+        Attenuation of the ``"cylinder"`` model, in the inverse of the
+        geometry's length unit. Default 0.02 (water, per mm, at about 70 keV).
     dowang : bool, optional
         Wang weights for a detector shifted with ``geo.offDetector`` (half-fan
         scans), each projection with its own offset. Default True; skipped on
@@ -138,9 +148,16 @@ def FDK(proj, geo, angles, **kwargs):
         proj, weights = proj_filt, None
     proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=weights,
                           out=proj_filt if weights is not None else None,
-                          truncation=kwargs.get("truncation", 0.5))
+                          **_truncation_options(kwargs))
 
     return Atb(proj_filt, geo, geo.angles, "FDK", gpuids=gpuids)
+
+
+def _truncation_options(kwargs):
+    """FDK's and fbp's truncation options, with their defaults, for filtering."""
+    return {"truncation": kwargs.get("truncation", "edge"),
+            "truncation_width": kwargs.get("truncation_width", 0.5),
+            "truncation_mu": kwargs.get("truncation_mu", 0.02)}
 
 
 def _same_for_all(values):
@@ -224,8 +241,8 @@ def fbp(proj, geo, angles, **kwargs):
     ----------------
     filter : {"ram_lak", "shepp_logan", "cosine", "hamming", "hann"}, optional
         Filter applied to the projections. Default ``"ram_lak"``.
-    truncation : float, optional
-        Truncation correction, as in ``fdk``. Default 0.5; 0 turns it off.
+    truncation, truncation_width, truncation_mu : optional
+        Truncation correction, as in ``fdk``. Default ``"edge"``; None turns it off.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional
@@ -252,7 +269,7 @@ def fbp(proj, geo, angles, **kwargs):
     geox.filter = kwargs["filter"] if "filter" in kwargs else None
 
     proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers,
-                          truncation=kwargs.get("truncation", 0.5))
+                          **_truncation_options(kwargs))
     if not isinstance(geo.DSO, np.ndarray):
         weight= np.float32(geo.DSO / geo.DSD)
     else:

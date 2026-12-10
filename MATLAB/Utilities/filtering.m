@@ -25,13 +25,18 @@ if parker
 end 
 % weight of each projection: its share of the angle range
 w = angularWeights(angles,parker);
-% truncation correction: how far past each edge the rows are continued, as a fraction of the detector width
-% (0: zero padding, as plain FDK). See rowExtension.
-if nargin<5
-    truncation = 0;
+% truncation correction: struct with method ('none', 'edge', 'mirror' or 'cylinder'), width (the most it
+% continues each row past each edge, as a fraction of the detector width) and mu (attenuation of the
+% 'cylinder' model). See rowExtension. Without it, zero padding, as plain FDK.
+if nargin<5 || isempty(truncation)
+    truncation = struct('method','none','width',0,'mu',0.02);
 end
 nu = geo.nDetector(1);
-ext = round(truncation*nu);
+if strcmpi(truncation.method,'none')
+    ext = 0;
+else
+    ext = round(truncation.width*nu);
+end
 
 filt_len = max(64,2^nextpow2(2*nu));
 while min(round(filt_len/2-nu/2+1)-1, filt_len-round(filt_len/2+nu/2)) < ext
@@ -39,7 +44,14 @@ while min(round(filt_len/2-nu/2+1)-1, filt_len-round(filt_len/2+nu/2)) < ext
 end
 first = round(filt_len/2-nu/2+1);
 last = round(filt_len/2+nu/2);
-fall = 0.5*(1+cos(pi*(1:ext)'/(ext+1))); % from almost 1 to almost 0
+k = (1:ext)';
+if strcmpi(truncation.method,'cylinder')
+    fall = ones(ext,1); % the cylinder falls to zero by itself; brought to zero over the last fifth of ext if not
+    tail = k > 0.8*ext;
+    fall(tail) = 0.5*(1+cos(pi*(k(tail)-0.8*ext)/(0.2*ext+1)));
+else
+    fall = 0.5*(1+cos(pi*k/(ext+1))); % from almost 1 to almost 0
+end
 [ramp_kernel] = ramp_flat(filt_len);
 
 d = 1; % cut off (0~1)
@@ -52,9 +64,11 @@ for ii=1:size(angles,2)
     
     fproj(first:last,:) = proj(:,:,ii);
     if ext > 0
-        % continue each row past the detector's edges with its edge value, falling to zero, instead of zeros
-        fproj(last+1:last+ext,:) = fall.*fproj(last,:);
-        fproj(first-ext:first-1,:) = flipud(fall).*fproj(first,:);
+        % continue each row past the detector's edges instead of leaving zeros there
+        du = geo.dDetector(1)*geo.DSO(ii)/geo.DSD(ii); % pixel size at the isocentre
+        n = min(nu, max(ext+1, 8));
+        fproj(last+1:last+ext,:) = rowExtension(fproj(last:-1:last-n+1,:), truncation, ext, fall, du);
+        fproj(first-ext:first-1,:) = flipud(rowExtension(fproj(first:first+n-1,:), truncation, ext, fall, du));
     end
     
     fproj = fft(fproj);   
@@ -68,6 +82,45 @@ for ii=1:size(angles,2)
 end
 
 proj=permute(proj,[2 1 3]);
+end
+
+function e = rowExtension(inner, truncation, ext, fall, du)
+% Truncation correction for one edge of a projection: the ext values outside the edge (the first one next
+% to it), for every row. inner holds the measured samples going inwards from the edge (inner(1,:) at it).
+% Same as _row_extension in Python's filtering.py.
+%   'edge': the edge value times a half cosine falling to zero over ext pixels.
+%   'mirror': the row mirrored at its edge (the value k pixels inside goes k pixels outside), times the
+%       same half cosine (symmetric mirroring, Ohnesorge et al., Med. Phys. 27(1):39-46, 2000).
+%   'cylinder': the projection of a cylinder of attenuation truncation.mu whose projection has the value
+%       and slope of a line fitted to the last 8 samples (Hsieh et al., Med. Phys. 31(9):2385-2391, 2004,
+%       without their smoothing across views), down to zero where the cylinder ends.
+switch lower(truncation.method)
+    case 'edge'
+        e = fall.*inner(1,:);
+    case 'mirror'
+        e = zeros(ext, size(inner,2), 'like', inner);
+        n = min(ext, size(inner,1)-1);
+        e(1:n,:) = inner(2:n+1,:);
+        e = fall.*e;
+    case 'cylinder'
+        mu = truncation.mu;
+        m = min(8, size(inner,1));
+        y = double(flipud(inner(1:m,:))); % outwards, the edge sample last
+        x = ((0:m-1)' - (m-1)/2);
+        % value and slope (outwards) of a line fitted to the samples, at their middle
+        p0 = mean(y,1);
+        if m > 1
+            slope = sum(y.*x,1)/sum(x.^2)/du;
+        else
+            slope = zeros(1, size(y,2));
+        end
+        q = max(p0,0)/(2*mu); % half the chord through the cylinder there
+        d = -slope.*q/(2*mu); % how far that point is beyond the cylinder's centre, outwards
+        u = du*((1:ext)' + x(end)); % distance outwards from the middle of the fitted samples
+        e = 2*mu*sqrt(max(q.^2 + d.^2 - (u + d).^2, 0)).*fall;
+    otherwise
+        error('TIGRE:filtering:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+end
 end
 
 function [h, nn] = ramp_flat(n)

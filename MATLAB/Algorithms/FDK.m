@@ -15,11 +15,22 @@ function [res]=FDK(proj,geo,angles,varargin)
 %
 %   'truncation': truncation correction, for objects wider than the
 %              detector: before the ramp filter, each detector row is
-%              continued past both edges with its edge value, falling to
-%              zero over this fraction of the detector width. Without it a
-%              truncated scan gets a bright ring at the edge of the field of
-%              view. Default 0.5; 0 turns it off (plain FDK). When the
-%              object fits on the detector it does nothing.
+%              continued past both edges instead of padded with zeros, which
+%              would give a bright ring at the edge of the field of view.
+%              'edge': the edge value, fading to zero. 'mirror': the row
+%              mirrored at its edge, fading to zero (Ohnesorge et al. 2000,
+%              as RTK). 'cylinder': the projection of a cylinder of
+%              attenuation 'truncationmu' matching the row's value and slope
+%              at the edge (Hsieh et al. 2004). Default 'edge'; 'none' turns
+%              it off (plain FDK). When the object fits on the detector, the
+%              rows end near zero and so does the extension.
+%
+%   'truncationwidth': how far the rows are continued at most, as a
+%              fraction of the detector width. Default 0.5
+%
+%   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
+%              the geometry's length unit. Default 0.02 (water, per mm, at
+%              about 70 keV)
 %
 %   'filter': selection of filter. Default 'ram-lak' (ramp)
 %              options are: 
@@ -157,7 +168,7 @@ end
 
 function [filter, parker, wang, gpuids, truncation]=parse_inputs(angles,argin)
 
-opts =  {'filter','parker','wang','gpuids','truncation'};
+opts =  {'filter','parker','wang','gpuids','truncation','truncationwidth','truncationmu'};
 defaults=ones(length(opts),1);
 
 % Check inputs
@@ -226,12 +237,27 @@ for ii=1:length(opts)
             end
         case 'truncation'
             if default
-                truncation = 0.5;
+                truncation.method = 'edge';
+            else
+                if ~ischar(val) || ~any(strcmpi(val, {'none','edge','mirror','cylinder'}))
+                    error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''edge'', ''mirror'' or ''cylinder''')
+                end
+                truncation.method = lower(val);
+            end
+        case 'truncationwidth'
+            if default
+                truncation.width = 0.5;
             else
                 if ~isscalar(val) || val < 0
-                    error('TIGRE:FDK:InvalidInput','truncation must be 0 or more (a fraction of the detector width)')
+                    error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
                 end
-                truncation = val;
+                truncation.width = val;
+            end
+        case 'truncationmu'
+            if default
+                truncation.mu = 0.02;
+            else
+                truncation.mu = val;
             end
        
         otherwise

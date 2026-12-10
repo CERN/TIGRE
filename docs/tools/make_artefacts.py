@@ -194,7 +194,7 @@ def main():
         p = tigre.Ax(head, g, angles)
         figure(out, "truncation", [
             ("Whole object on the detector", axial(good), None),
-            ("Detector too narrow, truncation=0", axial(algs.fdk(p, g, angles, truncation=0)), None),
+            ("Detector too narrow, truncation=None", axial(algs.fdk(p, g, angles, truncation=None)), None),
             ("Same, FDK's default correction", axial(algs.fdk(p, g, angles)), None),
         ])
 

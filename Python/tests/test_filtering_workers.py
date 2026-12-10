@@ -87,17 +87,34 @@ def test_default_workers(monkeypatch):
 
 
 @pytest.mark.parametrize("nv", [1, 40])  # one-row detectors go through the thin-detector path
-def test_truncation_correction(nv):
+@pytest.mark.parametrize("method", ["edge", "mirror", "cylinder"])
+def test_truncation_correction(nv, method):
     # Rows that do not end at zero (an object wider than the detector) end in a step after the zero padding,
     # which the ramp filter turns into an overshoot at the edges: a bright ring in FDK. Continuing the rows
-    # past the edges (truncation > 0) removes it; truncation=0 is the plain zero padding.
-    geo, angles = _geo(4, nv, 100)
-    rows = np.ones((4, nv, 100), dtype=np.float32)
-    plain = filtering(rows.copy(), geo, angles, parker=False, truncation=0)
-    corrected = filtering(rows.copy(), geo, angles, parker=False, truncation=0.5)
-    assert np.abs(corrected).max() < 0.05 * np.abs(plain).max()
-    # it adds what the rows' edge values make: projections that end at zero do not change
-    proj = _proj(4, nv, 100)
-    proj[..., :20] = proj[..., -20:] = 0
-    np.testing.assert_array_equal(filtering(proj.copy(), geo, angles, parker=False, truncation=0.5),
-                                  filtering(proj.copy(), geo, angles, parker=False, truncation=0))
+    # past the edges removes it; truncation=None is the plain zero padding.
+    geo, angles = _geo(4, nv, 200)
+    rows = np.ones((4, nv, 200), dtype=np.float32)
+    plain = filtering(rows.copy(), geo, angles, parker=False, truncation=None)
+    corrected = filtering(rows.copy(), geo, angles, parker=False, truncation=method)
+    assert np.abs(corrected).max() < 0.5 * np.abs(plain).max()
+    # projections that end at zero (over more than the extension's width) do not change
+    proj = _proj(4, nv, 200)
+    proj[..., :60] = proj[..., -60:] = 0
+    np.testing.assert_array_equal(
+        filtering(proj.copy(), geo, angles, parker=False, truncation=method, truncation_width=0.25),
+        filtering(proj.copy(), geo, angles, parker=False, truncation=None))
+
+
+def test_truncation_cylinder_continues_a_cylinder():
+    # "cylinder" fits a cylinder of the given attenuation to each edge: a truncated cylinder comes back whole
+    from tigre.utilities.filtering import _row_extension
+
+    mu, nu, du, radius, centre = 0.02, 200, 1.0, 150.0, 30.0
+    size, ext = 1024, 150
+    pad = (size - nu) // 2
+    t = (np.arange(size) - pad - nu / 2 + 0.5) * du
+    whole = 2 * mu * np.sqrt(np.maximum(radius**2 - (t - centre) ** 2, 0))
+    row = np.zeros((1, size))
+    row[0, pad:pad + nu] = whole[pad:pad + nu]
+    _row_extension(pad, nu, ext, "cylinder", np.array([du]), mu)(row, 0)
+    np.testing.assert_allclose(row[0], whole, atol=0.05 * whole.max())

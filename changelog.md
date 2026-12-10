@@ -15,11 +15,14 @@ thank you.
 
 ### Changed
 - `FDK` and `FBP` (Python and MATLAB) now correct for truncation by default: when the object is wider than the
-  detector, each detector row is continued past its edges before the ramp filter, with its edge value falling to
-  zero over half the detector width, instead of zeros. This removes most of the bright ring at the edge of the
-  field of view, and the too-high values near it, that truncated scans (most clinical CBCT) had. Option
-  `truncation` (fraction of the detector width); `truncation=0` gives the old zero padding. Scans whose projections
-  end near zero at the detector edges are almost unchanged.
+  detector, each detector row is continued past its edges before the ramp filter, instead of padded with zeros.
+  This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
+  truncated scans (most clinical CBCT) had. Option `truncation`: `"edge"` (default; the edge value, fading to zero
+  with half a cosine), `"mirror"` (the row mirrored at its edge, as RTK, after Ohnesorge et al. 2000) or
+  `"cylinder"` (the projection of a cylinder matching the edge's value and slope, after Hsieh et al. 2004);
+  `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of the detector
+  width, default 0.5) and `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans
+  whose projections end near zero at the detector edges are almost unchanged.
 - The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
   backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
   the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
