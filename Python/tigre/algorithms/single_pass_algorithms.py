@@ -161,13 +161,15 @@ def _wang_weights(proj, geo):
     that the filtered projections reach the whole field of view, and returns the padded projections (new
     array) and geometry. A pixel at distance t from the axis ray (at the isocentre, positive on the long
     side) gets twice 0 / 0.5 (1 + sin(pi/2 atan(t/DSO) / atan(T/DSO))) / 1 for t < -T / |t| <= T / t > T,
-    where T is how far the detector reaches on its short side."""
+    where T is how far the detector reaches on its short side: the least of all projections, so that the
+    weights of a ray and of the same ray seen from the other side add up to 2 also when the offset changes."""
     off = _axis_offset(geo)
     side = 1.0 if off.mean() > 0 else -1.0  # the side the detector is moved to
     du = geo.dDetector[1]
     pad = int(max(0.0, (2 * side * off).max()) / du)  # columns that make the longest projection symmetric
     nu = int(geo.nDetector[1])
     reach = geo.sDetector[1] / 2 - side * off  # how far each projection reaches on the short side, mm
+    big_t = np.abs(reach * geo.DSO / geo.DSD).min()  # the same ramp for all projections, at the isocentre
 
     zgeo = copy.deepcopy(geo)
     zgeo.nDetector[1] = nu + pad
@@ -181,7 +183,6 @@ def _wang_weights(proj, geo):
     for i in range(proj.shape[0]):
         dso, dsd = geo.DSO[i], geo.DSD[i]
         t = side * (uz + (zgeo.offDetector[i, 1] + dsd / dso * geo.COR[i])) * dso / dsd
-        big_t = abs(reach[i] * dso / dsd)
         w = np.ones(nu + pad)
         ramp = np.abs(t) <= big_t
         w[ramp] = 0.5 * (np.sin((np.pi / 2) * np.arctan(t[ramp] / geo.DSO[i])

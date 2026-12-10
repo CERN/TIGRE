@@ -105,7 +105,9 @@ function [zproj, zgeo] = wangWeights(proj, geo)
 % offset, COR, DSD and DSO. Pads the short side of the detector with zeros, so that the filtered
 % projections reach the whole field of view. A pixel at distance t from the axis ray (at the isocentre,
 % positive on the long side) gets twice 0 / 0.5*(1+sin(pi/2*atan(t/DSO)/atan(T/DSO))) / 1 for
-% t < -T / |t| <= T / t > T, where T is how far the detector reaches on its short side.
+% t < -T / |t| <= T / t > T, where T is how far the detector reaches on its short side: the least of all
+% projections, so that the weights of a ray and of the same ray seen from the other side add up to 2 also
+% when the offset changes.
 % Same as _wang_weights in Python's single_pass_algorithms.py.
 % Ref: Wang, Ge. X-ray micro-CT with a displaced detector array. Medical Physics, 2002, 29(7):1634-1636.
 off = axisOffset(geo);
@@ -118,6 +120,7 @@ du = geo.dDetector(1);
 pad = fix(max(0, max(2*side*off))/du); % columns that make the longest projection symmetric
 nu = geo.nDetector(1);
 reach = geo.sDetector(1)/2 - side*off; % how far each projection reaches on the short side, mm
+bigT = min(abs(reach.*geo.DSO./geo.DSD)); % the same ramp for all projections, at the isocentre
 
 zgeo = geo;
 zgeo.nDetector(1) = nu + pad;
@@ -135,7 +138,6 @@ for ii = 1:size(proj,3)
     dso = geo.DSO(ii);
     dsd = geo.DSD(ii);
     t = side*(uz + (zgeo.offDetector(1,ii) + dsd/dso*geo.COR(ii)))*dso/dsd;
-    bigT = abs(reach(ii)*dso/dsd);
     w = ones(1, nu+pad);
     ramp = abs(t) <= bigT;
     w(ramp) = 0.5*(sin((pi/2)*atan(t(ramp)/dso)/atan(bigT/dso)) + 1);
