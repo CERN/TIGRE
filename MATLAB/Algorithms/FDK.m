@@ -22,7 +22,7 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              paper: on edges that are truncated (above about 5 mm of
 %              water), the row reflected through its edge value (2*edge
 %              minus the values inside), with a cos^0.75 taper, over at most
-%              a fifteenth of the detector width. 'cylinder': the projection
+%              'truncationwidth'. 'cylinder': the projection
 %              of a cylinder of attenuation 'truncationmu' matching the row's
 %              value and slope at the edge (Hsieh et al. 2004,
 %              doi:10.1118/1.1776673). 'edge': the
@@ -33,8 +33,9 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              and so does the extension.
 %
 %   'truncationwidth': how far the rows are continued at most, as a
-%              fraction of the detector width. Default 1/15 for 'reflect' (as
-%              Ohnesorge et al.), 0.5 for the others
+%              fraction of the detector width. Default 0.5. (Ohnesorge et al.
+%              used about 1/15, which leaves heavily truncated scans, such as
+%              small-field CBCT, too bright.)
 %
 %   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
 %              the geometry's length unit. Default 0.02 (water, per mm, at
@@ -257,7 +258,7 @@ for ii=1:length(opts)
             end
         case 'truncationwidth'
             if default
-                truncation.width = []; % filtering.m: 1/15 for 'reflect', 0.5 for the others
+                truncation.width = 0.5;
             else
                 if ~isscalar(val) || val < 0
                     error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')

@@ -65,8 +65,8 @@ def FDK(proj, geo, angles, **kwargs):
         field of view. ``"reflect"`` (the default): Ohnesorge et al. 2000
         (doi:10.1118/1.598855), as in their paper: on edges that are truncated (above about 5 mm of
         water), the row reflected through its edge value (2*edge minus the
-        values inside), with a cos**0.75 taper, over at most a fifteenth of the
-        detector width. ``"cylinder"``: the projection of a cylinder of
+        values inside), with a cos**0.75 taper, over at most
+        ``truncation_width``. ``"cylinder"``: the projection of a cylinder of
         attenuation ``truncation_mu`` matching the row's value and slope at the
         edge (Hsieh et al. 2004, doi:10.1118/1.1776673). ``"edge"``: the edge value, fading to zero;
         it continues heavily truncated rows too far, which darkens the image.
@@ -75,8 +75,8 @@ def FDK(proj, geo, angles, **kwargs):
         extension.
     truncation_width : float, optional
         How far the rows are continued at most, as a fraction of the detector
-        width. Default: 1/15 for ``"reflect"`` (as Ohnesorge et al.), 0.5 for
-        the others.
+        width. Default 0.5. (Ohnesorge et al. used about 1/15, which leaves
+        heavily truncated scans, such as small-field CBCT, too bright.)
     truncation_mu : float, optional
         Attenuation of the ``"cylinder"`` model, in the inverse of the
         geometry's length unit. Default 0.02 (water, per mm, at about 70 keV).
@@ -164,7 +164,7 @@ def FDK(proj, geo, angles, **kwargs):
 def _truncation_options(kwargs):
     """FDK's and fbp's truncation options, with their defaults, for filtering."""
     return {"truncation": kwargs.get("truncation", "reflect"),
-            "truncation_width": kwargs.get("truncation_width", None),
+            "truncation_width": kwargs.get("truncation_width", 0.5),
             "truncation_mu": kwargs.get("truncation_mu", 0.02)}
 
 

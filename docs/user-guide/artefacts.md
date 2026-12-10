@@ -143,7 +143,7 @@ continue each detector row past its edges instead of padding it with zeros
 (option `truncation`: `"reflect"`, the default, is the method of
 [Ohnesorge et al. 2000](https://doi.org/10.1118/1.598855):
 each truncated row is reflected through its edge value, so its value and slope
-carry on, and faded to zero over at most a fifteenth of the detector width;
+carry on, and faded to zero;
 `"cylinder"` continues it with the projection of a water cylinder matching the
 edge's value and slope, as [Hsieh et al. 2004](https://doi.org/10.1118/1.1776673); `"edge"` continues the edge value fading to zero, which
 on heavily truncated scans goes too far and darkens the image; `None` turns it

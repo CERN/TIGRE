@@ -19,11 +19,11 @@ thank you.
   This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
   truncated scans (most clinical CBCT) had. Option `truncation`: `"reflect"` (default; Ohnesorge et al. 2000's
   "symmetric mirroring" as in their paper: on truncated edges, the row reflected through its edge value with a
-  cos^0.75 taper, over at most 1/15 of the detector width), `"cylinder"` (the projection of a water cylinder
+  cos^0.75 taper), `"cylinder"` (the projection of a water cylinder
   matching the edge's value and slope, after Hsieh et al. 2004) or `"edge"` (the edge value, fading to zero with
   half a cosine); `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of
-  the detector width; default 1/15 for `"reflect"`, 0.5 for the others) and `truncation_mu` (the cylinder's
-  attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
+  the detector width, default 0.5; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
+  `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
   unchanged.
 - The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
   backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also

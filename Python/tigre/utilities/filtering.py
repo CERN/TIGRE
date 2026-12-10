@@ -22,11 +22,11 @@ THIN_BLOCK_BYTES = 2**21
 
 
 def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=None, out=None, truncation=None,
-              truncation_width=None, truncation_mu=0.02):
+              truncation_width=0.5, truncation_mu=0.02):
     # parker: False, True (q=1) or the smoothing parameter q of the Parker weights
     # truncation: None (zero padding, plain FDK) or how the rows are continued past both edges of the detector
     #   before the ramp filter: "reflect", "cylinder" or "edge" (see _row_extension). truncation_width: how far, at
-    #   most, as a fraction of the detector width (None: TRUNCATION_WIDTH, the method's own default).
+    #   most, as a fraction of the detector width (default 0.5).
     #   truncation_mu: the attenuation the "cylinder" model assumes, in
     #   the inverse of geo's length unit (0.02/mm: water at about 70 keV)
     # weights: optional (nDetecV, nDetecU) array the projections are multiplied by first (FDK's cosine weights),
@@ -49,7 +49,7 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     elif truncation not in TRUNCATION_METHODS:
         raise ValueError("truncation must be None or one of "+", ".join(repr(m) for m in TRUNCATION_METHODS))
     if truncation_width is None:
-        truncation_width=TRUNCATION_WIDTH.get(truncation,0)
+        truncation_width=0.5
     if truncation_width<0:
         raise ValueError("truncation_width must be 0 or more (a fraction of the detector width)")
     ext=0 if truncation is None else int(round(truncation_width*nu))
@@ -172,8 +172,6 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
 
 
 TRUNCATION_METHODS = ("reflect", "cylinder", "edge")
-# default truncation_width of each method: Ohnesorge et al. extend by about a fifteenth of the detector width
-TRUNCATION_WIDTH = {"reflect": 1 / 15, "cylinder": 0.5, "edge": 0.5}
 # "reflect" corrects an edge only when the mean of its last nu/100 samples is above this line integral (about
 # 5 mm of water), as Ohnesorge et al.'s Eq. (1)
 REFLECT_THRESHOLD = 0.1
@@ -198,7 +196,9 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
       2*edge - (the value k pixels inside), so value and slope continue, up to the first pixel inside that is
       more than twice the edge value (where the reflection would go negative) and at most ext pixels, times
       a cos**0.75 taper from 1 on the first pixel outside to 0 on the last one filled. Their ext is about a
-      fifteenth of the detector width, the default here.
+      fifteenth of the detector width; TIGRE's default (truncation_width=0.5) is longer, because with a
+      fifteenth heavily truncated scans (small-field CBCT) stay too bright: on a CBCT scan simulated from a CT
+      and cut to a real detector's width, the mean error was 16 HU with 0.5 and 117 HU with 1/15 (PR #1040).
     - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
       at the edge (a line fitted to its last EDGE_FIT samples): the local fit of Hsieh et al., Med. Phys.
       31(9):2385-2391, 2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4),
