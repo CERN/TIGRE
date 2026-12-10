@@ -13,6 +13,14 @@ function [res]=FDK(proj,geo,angles,varargin)
 %
 %   'wang': adds detector offset weights. Default TRUE
 %
+%   'truncation': truncation correction, for objects wider than the
+%              detector: before the ramp filter, each detector row is
+%              continued past both edges with its edge value, falling to
+%              zero over this fraction of the detector width. Without it a
+%              truncated scan gets a bright ring at the edge of the field of
+%              view. Default 0.5; 0 turns it off (plain FDK). When the
+%              object fits on the detector it does nothing.
+%
 %   'filter': selection of filter. Default 'ram-lak' (ramp)
 %              options are: 
 %                  'ram-lak' (ramp)
@@ -38,7 +46,7 @@ function [res]=FDK(proj,geo,angles,varargin)
 % Codes:              https://github.com/CERN/TIGRE/
 % Coded by:           Kyungsang Kim, modified by Ander Biguri, Brandon Nelson 
 %--------------------------------------------------------------------------
-[filter,parker,dowang,gpuids]=parse_inputs(angles,varargin);
+[filter,parker,dowang,gpuids,truncation]=parse_inputs(angles,varargin);
 
 geo=checkGeo(geo,angles);
 geo.filter=filter;
@@ -78,7 +86,7 @@ for ii=1:size(angles,2)
     proj(:,:,ii) = proj(:,:,ii).*w';
 end
 %% Fourier transform based filtering
-proj = filtering(proj,geo,angles,parker);
+proj = filtering(proj,geo,angles,parker,truncation);
 
 % RMFIELD Remove fields from a structure array.
 geo=rmfield(geo,'filter');
@@ -147,9 +155,9 @@ end
 end
 
 
-function [filter, parker, wang, gpuids]=parse_inputs(angles,argin)
+function [filter, parker, wang, gpuids, truncation]=parse_inputs(angles,argin)
 
-opts =  {'filter','parker','wang','gpuids'};
+opts =  {'filter','parker','wang','gpuids','truncation'};
 defaults=ones(length(opts),1);
 
 % Check inputs
@@ -215,6 +223,15 @@ for ii=1:length(opts)
                 gpuids = GpuIds();
             else
                 gpuids = val;
+            end
+        case 'truncation'
+            if default
+                truncation = 0.5;
+            else
+                if ~isscalar(val) || val < 0
+                    error('TIGRE:FDK:InvalidInput','truncation must be 0 or more (a fraction of the detector width)')
+                end
+                truncation = val;
             end
        
         otherwise

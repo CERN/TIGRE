@@ -1,4 +1,4 @@
-function [ proj ] = filtering(proj,geo,angles,parker)
+function [ proj ] = filtering(proj,geo,angles,parker,truncation)
 %FILTERING Summary of this function goes here
 %   Detailed explanation goes here
 %--------------------------------------------------------------------------
@@ -25,8 +25,21 @@ if parker
 end 
 % weight of each projection: its share of the angle range
 w = angularWeights(angles,parker);
+% truncation correction: how far past each edge the rows are continued, as a fraction of the detector width
+% (0: zero padding, as plain FDK). See rowExtension.
+if nargin<5
+    truncation = 0;
+end
+nu = geo.nDetector(1);
+ext = round(truncation*nu);
 
-filt_len = max(64,2^nextpow2(2*geo.nDetector(1)));
+filt_len = max(64,2^nextpow2(2*nu));
+while min(round(filt_len/2-nu/2+1)-1, filt_len-round(filt_len/2+nu/2)) < ext
+    filt_len = 2*filt_len; % room for the extension on both sides (the default, 0.5, always fits)
+end
+first = round(filt_len/2-nu/2+1);
+last = round(filt_len/2+nu/2);
+fall = 0.5*(1+cos(pi*(1:ext)'/(ext+1))); % from almost 1 to almost 0
 [ramp_kernel] = ramp_flat(filt_len);
 
 d = 1; % cut off (0~1)
@@ -37,7 +50,12 @@ for ii=1:size(angles,2)
     
     fproj = (zeros(filt_len,geo.nDetector(2),'single'));
     
-    fproj(round(filt_len/2-geo.nDetector(1)/2+1):round(filt_len/2+geo.nDetector(1)/2),:) = proj(:,:,ii);
+    fproj(first:last,:) = proj(:,:,ii);
+    if ext > 0
+        % continue each row past the detector's edges with its edge value, falling to zero, instead of zeros
+        fproj(last+1:last+ext,:) = fall.*fproj(last,:);
+        fproj(first-ext:first-1,:) = flipud(fall).*fproj(first,:);
+    end
     
     fproj = fft(fproj);   
     

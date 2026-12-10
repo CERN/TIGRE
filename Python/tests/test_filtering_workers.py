@@ -84,3 +84,20 @@ def test_default_workers(monkeypatch):
     assert 1 <= default_workers() <= filtering_module.MAX_WORKERS
     monkeypatch.setattr(filtering_module, "MAX_WORKERS", 1)
     assert default_workers() == 1
+
+
+@pytest.mark.parametrize("nv", [1, 40])  # one-row detectors go through the thin-detector path
+def test_truncation_correction(nv):
+    # Rows that do not end at zero (an object wider than the detector) end in a step after the zero padding,
+    # which the ramp filter turns into an overshoot at the edges: a bright ring in FDK. Continuing the rows
+    # past the edges (truncation > 0) removes it; truncation=0 is the plain zero padding.
+    geo, angles = _geo(4, nv, 100)
+    rows = np.ones((4, nv, 100), dtype=np.float32)
+    plain = filtering(rows.copy(), geo, angles, parker=False, truncation=0)
+    corrected = filtering(rows.copy(), geo, angles, parker=False, truncation=0.5)
+    assert np.abs(corrected).max() < 0.05 * np.abs(plain).max()
+    # it adds what the rows' edge values make: projections that end at zero do not change
+    proj = _proj(4, nv, 100)
+    proj[..., :20] = proj[..., -20:] = 0
+    np.testing.assert_array_equal(filtering(proj.copy(), geo, angles, parker=False, truncation=0.5),
+                                  filtering(proj.copy(), geo, angles, parker=False, truncation=0))

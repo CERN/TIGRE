@@ -21,8 +21,10 @@ THIN_ROWS = 16
 THIN_BLOCK_BYTES = 2**21
 
 
-def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=None, out=None):
+def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=None, out=None, truncation=0.0):
     # parker: False, True (q=1) or the smoothing parameter q of the Parker weights
+    # truncation: how far past each side of the detector the rows are continued before the ramp filter, as a
+    #   fraction of the detector width (0: not at all, the zero padding of plain FDK). See _row_extension
     # weights: optional (nDetecV, nDetecU) array the projections are multiplied by first (FDK's cosine weights),
     #   while each block is copied into the FFT buffer, instead of in a pass of its own over all the projections
     # out: optional float32 array of proj's shape for the result; proj is then not changed. Default: in place
@@ -37,7 +39,13 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     if out is not None:
         proj=out
 
-    filt_len=max(64,2**nextpow2(2*geo.nDetector[1])) 
+    nu=int(geo.nDetector[1])
+    if truncation<0:
+        raise ValueError("truncation must be 0 or more (a fraction of the detector width)")
+    ext=int(round(truncation*nu))
+    filt_len=max(64,2**nextpow2(2*nu))
+    while (filt_len-nu)//2<ext:  # room for the extension on both sides (the default, 0.5, always fits)
+        filt_len*=2
     ramp_kernel=ramp_flat(filt_len)
 
     d=1
@@ -51,6 +59,7 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
 
     nrows=int(geo.nDetector[0])
     cols=slice(padding,padding+geo.nDetector[1])
+    extend=_row_extension(padding,nu,ext)
     if workers is None:
         workers=default_workers()
 
@@ -62,7 +71,7 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     if nrows<THIN_ROWS or (nrows%THIN_ROWS==0 and 2*nrows<=block):
         # few rows: several projection pairs per FFT call. With a multiple of 16 rows the FFT packs the same
         # rows in its SIMD vectors as one pair at a time does, so the values are the same as below
-        return _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,workers)
+        return _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,workers,extend)
     local=threading.local()
 
     def copy_rows(dst,i,r0,r1):
@@ -81,9 +90,11 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
             fproj=local.fproj[:r1-r0]
             fproj.fill(0)
             copy_rows(fproj.real[:,cols],i,r0,r1)
+            extend(fproj.real)
             #if odd number of projections filter last solo
             if i+1<nangles:
                 copy_rows(fproj.imag[:,cols],i+1,r0,r1)
+                extend(fproj.imag)
 
             fproj=fft(fproj,axis=1,overwrite_x=True)
             fproj*=filt
@@ -108,7 +119,7 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     return proj
 
 
-def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,workers):
+def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,workers,extend):
     """Filtering for detectors with fewer than THIN_ROWS rows (fan beam has one): several projection pairs per
     FFT call, about THIN_BLOCK_BYTES of them, instead of one pair (a few rows) per call. Same pairs (projection
     i in the real part, i+1 in the imaginary part), same filter; on a one-row detector the Python work around
@@ -128,6 +139,8 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
         fproj=np.zeros((even.shape[0],nrows,filt_len),dtype=np.complex64)
         fproj.real[:,:,cols]=even
         fproj.imag[:odd.shape[0],:,cols]=odd
+        extend(fproj.real)
+        extend(fproj.imag[:odd.shape[0]])
         f=fproj.reshape(-1,filt_len)
         f=fft(f,axis=1,overwrite_x=True)
         f*=filt
@@ -144,6 +157,32 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
         for i0 in starts:
             filter_pairs(i0)
     return proj
+
+
+def _row_extension(padding, nu, ext):
+    """Truncation correction: a function that continues every row of the FFT buffer past both edges of the
+    detector, in place, instead of leaving zeros there. Each side takes the row's value at that edge and lets
+    it fall to zero over ext pixels with half a cosine (like the symmetric extrapolation of Ohnesorge et al.,
+    Med. Phys. 27(1):39-46, 2000, but simpler: the edge value, not the mirrored data).
+
+    Plain FDK pads the rows with zeros. When the object is wider than the detector, the rows then end in a
+    step, which the ramp filter turns into a bright ring at the edge of the field of view and too-high values
+    near it. When the object is inside, the rows already end near zero, and so does their extension. The rows
+    are filtered with the extension and cropped back to the detector: only measured pixels are backprojected.
+    """
+    if ext == 0:
+        return lambda rows: None
+    k = np.arange(1, ext + 1)
+    fall = (0.5 * (1 + np.cos(np.pi * k / (ext + 1)))).astype(np.float32)  # from almost 1 to almost 0
+    first, last = padding, padding + nu - 1
+    right = slice(last + 1, last + 1 + ext)
+    left = slice(first - ext, first)
+
+    def extend(rows):
+        rows[..., right] = rows[..., last:last + 1] * fall
+        rows[..., left] = rows[..., first:first + 1] * fall[::-1]
+
+    return extend
 
 
 def angular_weights(angles, parker):

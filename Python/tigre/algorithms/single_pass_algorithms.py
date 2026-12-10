@@ -58,6 +58,13 @@ def FDK(proj, geo, angles, **kwargs):
         counted twice. Default: on when the scan is circular and covers less
         than a full circle (the same rule as MATLAB). A number sets the
         smoothing parameter q of Wesarg et al. (True means q=1).
+    truncation : float, optional
+        Truncation correction, for objects wider than the detector: before the
+        ramp filter, each detector row is continued past both edges with its
+        edge value, falling to zero over this fraction of the detector width.
+        Without it a truncated scan gets a bright ring at the edge of the field
+        of view. Default 0.5; 0 turns it off (plain FDK). When the object fits
+        on the detector the rows end near zero and the correction does nothing.
     dowang : bool, optional
         Wang weights for a detector shifted with ``geo.offDetector`` (half-fan
         scans), each projection with its own offset. Default True; skipped on
@@ -130,7 +137,8 @@ def FDK(proj, geo, angles, **kwargs):
             np.multiply(proj[i], _cosine_weights(geo, i), out=proj_filt[i], casting="same_kind")
         proj, weights = proj_filt, None
     proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=weights,
-                          out=proj_filt if weights is not None else None)
+                          out=proj_filt if weights is not None else None,
+                          truncation=kwargs.get("truncation", 0.5))
 
     return Atb(proj_filt, geo, geo.angles, "FDK", gpuids=gpuids)
 
@@ -216,6 +224,8 @@ def fbp(proj, geo, angles, **kwargs):
     ----------------
     filter : {"ram_lak", "shepp_logan", "cosine", "hamming", "hann"}, optional
         Filter applied to the projections. Default ``"ram_lak"``.
+    truncation : float, optional
+        Truncation correction, as in ``fdk``. Default 0.5; 0 turns it off.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional
@@ -241,7 +251,8 @@ def fbp(proj, geo, angles, **kwargs):
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     geox.filter = kwargs["filter"] if "filter" in kwargs else None
 
-    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers)
+    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers,
+                          truncation=kwargs.get("truncation", 0.5))
     if not isinstance(geo.DSO, np.ndarray):
         weight= np.float32(geo.DSO / geo.DSD)
     else:
