@@ -251,8 +251,7 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
                 above = e > s2
                 length = above.argmax(-1)[..., None]
                 length[~np.take_along_axis(above, length, -1)] = n
-                # Eq. (1): the edge counts as truncated only if its last nu/100 samples are above the threshold
-                length[inner(rows, nth).mean(-1, keepdims=True) <= 0.1] = 0
+                # EXPERIMENT: no Eq. (1) gate (edges below 0.1 are corrected too)
                 np.subtract(s2, e, out=e)
                 e *= taper[length[..., 0]]
                 # the buffer is zero past the reflection: write only the n pixels it can fill
