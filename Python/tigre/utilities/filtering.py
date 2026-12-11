@@ -46,15 +46,15 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     nu=int(geo.nDetector[1])
     if truncation in (None, False, "none"):
         truncation=None
-    elif truncation not in TRUNCATION_METHODS:
-        raise ValueError("truncation must be None or one of "+", ".join(repr(m) for m in TRUNCATION_METHODS))
+    elif truncation not in ("reflect", "cylinder", "edge"):
+        raise ValueError("truncation must be None, 'reflect', 'cylinder' or 'edge'")
     if truncation_width is None:
         truncation_width=0.35
     if truncation_width<0:
         raise ValueError("truncation_width must be 0 or more (a fraction of the detector width)")
     ext=0 if truncation is None else int(round(truncation_width*nu))
     filt_len=max(64,2**nextpow2(2*nu))
-    while (filt_len-nu)//2<ext:  # room for the extension on both sides (up to 0.5, which includes the default, always fits)
+    while (filt_len-nu)//2<ext:  # room for the extension on both sides (up to 0.5 always fits)
         filt_len*=2
     ramp_kernel=ramp_flat(filt_len)
 
@@ -171,13 +171,6 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
     return proj
 
 
-TRUNCATION_METHODS = ("reflect", "cylinder", "edge")
-# "reflect" corrects an edge only when the mean of its last nu/100 samples is above this line integral (about
-# 5 mm of water), as Ohnesorge et al.'s Eq. (1)
-REFLECT_THRESHOLD = 0.1
-EDGE_FIT = 8  # samples at each edge the "cylinder" model fits its value and slope to
-
-
 def _row_extension(padding, nu, ext, method, du_iso, mu):
     """Truncation correction: a function extend(rows, i) that continues the rows of projection(s) i in the FFT
     buffer past both edges of the detector, in place, instead of leaving zeros there. ext is the most pixels it
@@ -191,20 +184,20 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
     - "edge": the row's edge value, falling to zero over ext pixels with half a cosine. Removes the ring;
       treats the object as if it went on as thick as at the edge, so values come out a little low.
     - "reflect": Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, doi:10.1118/1.598855 ("symmetric mirroring";
-      TIGRE.bib: Ohnesorge2000truncation), Eqs. (1)-(5): only
-      edges whose last nu/100 samples average more than REFLECT_THRESHOLD; there, k pixels outside goes
-      2*edge - (the value k pixels inside), so value and slope continue, up to the first pixel inside that is
-      more than twice the edge value (where the reflection would go negative) and at most ext pixels, times
-      a cos**0.75 taper from 1 on the first pixel outside to 0 on the last one filled. Their ext is about a
-      fifteenth of the detector width; TIGRE's default (truncation_width=0.35) is longer, because with a
-      fifteenth heavily truncated scans (small-field CBCT) stay too bright: on CBCT scans simulated from two
-      CTs and cut to a real detector's width, the mean error was 10-13 HU with 0.35, 15-16 HU with 0.5 and up
-      to 117 HU with 1/15 (PR #1040).
-    - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
-      at the edge (a line fitted to its last EDGE_FIT samples): the local fit of Hsieh et al., Med. Phys.
-      31(9):2385-2391, 2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4),
-      without their correction across views (Eqs. (3)-(10)), which needs views that are not truncated. It falls to zero where that cylinder ends; when that is further
-      than ext pixels, a half cosine over the last fifth of ext brings it to zero there.
+      TIGRE.bib: Ohnesorge2000truncation), Eqs. (1)-(5): only edges whose last nu/100 samples average more than 0.1
+      (a line integral: about 5 mm of water); there, k pixels outside goes 2*edge - (the value k pixels inside), so
+      value and slope continue, up to the first pixel inside that is more than twice the edge value (where the
+      reflection would go negative) and at most ext pixels, times a cos**0.75 taper from 1 on the first pixel
+      outside to 0 on the last one filled. Their ext is about a fifteenth of the detector width; TIGRE's default
+      (truncation_width=0.35) is longer, because with a fifteenth heavily truncated scans (small-field CBCT) stay
+      too bright: on CBCT scans simulated from two CTs and cut to a real detector's width, the mean error was 10-13
+      HU with 0.35, 15-16 HU with 0.5 and up to 117 HU with 1/15 (PR #1040).
+    - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope at
+      the edge (a line fitted to its last 8 samples): the local fit of Hsieh et al., Med. Phys. 31(9):2385-2391,
+      2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4), without their
+      correction across views (Eqs. (3)-(10)), which needs views that are not truncated. It falls to zero where that
+      cylinder ends; when that is further than ext pixels, a half cosine over the last fifth of ext brings it to
+      zero there.
     """
     if ext == 0 or method is None:
         return lambda rows, i: None
@@ -219,7 +212,7 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
     else:
         fall = 0.5 * (1 + np.cos(np.pi * k / (ext + 1)))  # from almost 1 to almost 0
     fall = fall.astype(np.float32)
-    m = min(EDGE_FIT, nu)
+    m = min(8, nu)  # samples at each edge the "cylinder" model fits its value and slope to
     nth = max(1, int(round(nu / 100)))
     x = np.arange(m) - (m - 1) / 2  # positions of the fitted samples, centred
     sides = (  # (where the extension goes, the measured samples next to the edge going inwards)
@@ -257,7 +250,7 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
                 ramp = np.cos(np.pi / 2 * (kk - 1) / np.maximum(length - 1, 1))
                 taper = np.where((kk <= length) & (length >= 2), np.maximum(ramp, 0) ** 0.75, 0)
                 # Eq. (1): the edge counts as truncated only if its last nu/100 samples are above the threshold
-                gate = inner(rows, nth).mean(-1, keepdims=True) > REFLECT_THRESHOLD
+                gate = inner(rows, nth).mean(-1, keepdims=True) > 0.1
                 e = ((2 * s - q) * taper * gate).astype(rows.dtype)
                 if e.shape[-1] < ext:
                     e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
