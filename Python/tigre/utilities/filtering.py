@@ -50,8 +50,13 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
         raise ValueError("truncation must be None or one of "+", ".join(repr(m) for m in TRUNCATION_METHODS))
     if truncation_width is None:
         truncation_width=0.5
+    fit=isinstance(truncation_width,str)
+    if fit and (truncation_width!="fit" or truncation!="reflect"):
+        raise ValueError('truncation_width "fit" goes with truncation="reflect" only')
+    if fit:
+        truncation_width=FIT_MAX_WIDTH
     if truncation_width<0:
-        raise ValueError("truncation_width must be 0 or more (a fraction of the detector width)")
+        raise ValueError("truncation_width must be 0 or more (a fraction of the detector width), or \"fit\"")
     ext=0 if truncation is None else int(round(truncation_width*nu))
     filt_len=max(64,2**nextpow2(2*nu))
     while (filt_len-nu)//2<ext:  # room for the extension on both sides (the default, 0.5, always fits)
@@ -71,7 +76,7 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
     cols=slice(padding,padding+geo.nDetector[1])
     # detector pixel size at the isocentre, for the "cylinder" model
     du_iso=np.broadcast_to(geo.dDetector[1]*np.ravel(geo.DSO)/np.ravel(geo.DSD),(nangles,))
-    extend=_row_extension(padding,nu,ext,truncation,du_iso,truncation_mu)
+    extend=_row_extension(padding,nu,ext,truncation,du_iso,truncation_mu,fit)
     if workers is None:
         workers=default_workers()
 
@@ -171,14 +176,18 @@ def _filter_thin(src,proj,weights,nangles,nrows,filt_len,filt,cols,scale_factor,
     return proj
 
 
-TRUNCATION_METHODS = ("reflect", "cylinder", "edge")
+TRUNCATION_METHODS = ("reflect", "ellipse", "cylinder", "edge")
+# "reflect" with truncation_width="fit", and "ellipse": samples next to each edge that the square of the row is
+# fitted to (a parabola: exact for a homogeneous ellipse), and the most they may extend, as with a width
+FIT_SAMPLES = 16
+FIT_MAX_WIDTH = 0.5
 # "reflect" corrects an edge only when the mean of its last nu/100 samples is above this line integral (about
 # 5 mm of water), as Ohnesorge et al.'s Eq. (1)
 REFLECT_THRESHOLD = 0.1
 EDGE_FIT = 8  # samples at each edge the "cylinder" model fits its value and slope to
 
 
-def _row_extension(padding, nu, ext, method, du_iso, mu):
+def _row_extension(padding, nu, ext, method, du_iso, mu, fit=False):
     """Truncation correction: a function extend(rows, i) that continues the rows of projection(s) i in the FFT
     buffer past both edges of the detector, in place, instead of leaving zeros there. ext is the most pixels it
     may fill on each side.
@@ -199,6 +208,15 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
       fifteenth of the detector width; TIGRE's default (truncation_width=0.5) is longer, because with a
       fifteenth heavily truncated scans (small-field CBCT) stay too bright: on a CBCT scan simulated from a CT
       and cut to a real detector's width, the mean error was 16 HU with 0.5 and 117 HU with 1/15 (PR #1040).
+    - "reflect" with fit=True (truncation_width="fit"; experimental): as "reflect", but the reflection ends
+      where the object is estimated to end, row by row and edge by edge, instead of at most ext pixels (ext is
+      only a cap). The estimate: the square of a homogeneous ellipse's projection is a parabola across the
+      detector, p(u)**2 = a*u**2 + b*u + c, whatever the ellipse's size, position and attenuation. A parabola is
+      fitted to the squares of the last FIT_SAMPLES samples; where it reaches zero outside the detector, the
+      object ends. Where the fit is not an ellipse's (a >= 0, or no zero outside), "reflect" as usual.
+    - "ellipse" (experimental): the fitted ellipse itself, sqrt(a*u**2 + b*u + c), down to its zero, with the
+      same gate as "reflect"; "reflect" where the fit is not an ellipse's. When the zero is further than ext
+      pixels, a half cosine over the last fifth of ext brings it to zero there.
     - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope
       at the edge (a line fitted to its last EDGE_FIT samples): the local fit of Hsieh et al., Med. Phys.
       31(9):2385-2391, 2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4),
@@ -209,7 +227,7 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
         return lambda rows, i: None
     first, last = padding, padding + nu - 1
     k = np.arange(1, ext + 1)
-    if method == "cylinder":
+    if method in ("cylinder", "ellipse"):
         fall = np.ones(ext)
         tail = k > 0.8 * ext
         fall[tail] = 0.5 * (1 + np.cos(np.pi * (k[tail] - 0.8 * ext) / (0.2 * ext + 1)))
@@ -221,6 +239,10 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
     m = min(EDGE_FIT, nu)
     nth = max(1, int(round(nu / 100)))
     x = np.arange(m) - (m - 1) / 2  # positions of the fitted samples, centred
+    nf = min(FIT_SAMPLES, nu)
+    # least squares of a parabola through nf samples at t = 0, -1, ..., -(nf-1) pixels (t outwards, 0 at the edge)
+    tf = -np.arange(nf, dtype=np.float64)
+    fit_solve = np.linalg.pinv(np.stack([tf * tf, tf, np.ones(nf)], 1))  # (3, nf): (a, b, c) from the squares
     sides = (  # (where the extension goes, the measured samples next to the edge going inwards)
         (slice(last + 1, last + 1 + ext), lambda r, n: r[..., last - n + 1:last + 1][..., ::-1]),
         (slice(first - ext, first), lambda r, n: r[..., first:first + n]),
@@ -240,26 +262,53 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
         chord = r2[..., None] - (u + d[..., None]) ** 2
         return 2 * mu * np.sqrt(np.maximum(chord, 0))
 
+    def parabola(inner):
+        """a, b, c of the parabola fitted to the squares of the last nf samples, t in pixels outwards from the
+        edge, and the t > 0 where it reaches zero (nan where the fit is not an ellipse's)."""
+        y = inner[..., :nf].astype(np.float64) ** 2
+        a, b, c = np.moveaxis(y @ fit_solve.T, -1, 0)[..., None]
+        disc = b * b - 4 * a * c
+        ok = (a < 0) & (c > 0) & (disc > 0)
+        end = np.where(ok, (-b - np.sqrt(np.where(ok, disc, 0))) / (2 * np.where(ok, a, -1)), np.nan)
+        return a, b, c, np.where(end > 0, end, np.nan)
+
+    def reflection(rows, inner, n, end=None):
+        """Ohnesorge's reflection over k = 1..n pixels outwards, ending at the first sample inside above twice the
+        edge value, or at end (pixels) where given and nearer."""
+        inn = inner(rows, n + 1)
+        s, q = inn[..., :1], inn[..., 1:]  # the edge value; k = 1, 2, ... pixels inside it
+        length = (np.cumsum(q > 2 * s, -1) == 0).sum(-1, keepdims=True)  # before the first q > 2*edge
+        if end is not None:
+            length = np.where(np.isnan(end), length, np.minimum(length, np.floor(np.nan_to_num(end))))
+        kk = k[:n]
+        # Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
+        ramp = np.cos(np.pi / 2 * (kk - 1) / np.maximum(length - 1, 1))
+        taper = np.where((kk <= length) & (length >= 2), np.maximum(ramp, 0) ** 0.75, 0)
+        e = (2 * s - q) * taper
+        if e.shape[-1] < ext:
+            e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
+        return e
+
     def extend(rows, i):
         du = np.asarray(du_iso[i], dtype=np.float64)
         du = du.reshape(du.shape + (1,) * (rows.ndim - 1 - du.ndim))
         for out, inner in sides:
             if method == "edge":
                 e = inner(rows, 1)  # the edge value
-            elif method == "reflect":
+            elif method in ("reflect", "ellipse"):
                 n = min(nu - 1, ext)
-                inn = inner(rows, n + 1)
-                s, q = inn[..., :1], inn[..., 1:]  # the edge value; k = 1, 2, ... pixels inside it
-                length = (np.cumsum(q > 2 * s, -1) == 0).sum(-1, keepdims=True)  # before the first q > 2*edge
-                kk = k[:n]
-                # Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
-                ramp = np.cos(np.pi / 2 * (kk - 1) / np.maximum(length - 1, 1))
-                taper = np.where((kk <= length) & (length >= 2), np.maximum(ramp, 0) ** 0.75, 0)
                 # Eq. (1): the edge counts as truncated only if its last nu/100 samples are above the threshold
                 gate = inner(rows, nth).mean(-1, keepdims=True) > REFLECT_THRESHOLD
-                e = ((2 * s - q) * taper * gate).astype(rows.dtype)
-                if e.shape[-1] < ext:
-                    e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
+                if method == "reflect" and not fit:
+                    e = reflection(rows, inner, n)
+                else:
+                    a, b, c, end = parabola(inner(rows, nf))
+                    e = reflection(rows, inner, n, end if method == "reflect" else None)
+                    if method == "ellipse":
+                        t = k.astype(np.float64)
+                        ell = np.sqrt(np.maximum(a * t * t + b * t + c, 0))
+                        e = np.where(np.isnan(end), e, ell)
+                e = (e * gate).astype(rows.dtype)
             else:
                 e = cylinder(inner(rows, m), du)
             if out.start < first:
