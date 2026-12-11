@@ -140,7 +140,7 @@ for ii=1:length(opts)
             end
         case 'truncationwidth'
             if default
-                truncation.width=0.5;
+                truncation.width=0.35;
             else
                 if ~isscalar(val) || val < 0
                     error('TIGRE:FBP:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')

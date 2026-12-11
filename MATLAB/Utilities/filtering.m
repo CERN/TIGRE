@@ -26,7 +26,7 @@ end
 % weight of each projection: its share of the angle range
 w = angularWeights(angles,parker);
 % truncation correction: struct with method ('none', 'reflect', 'cylinder' or 'edge'), width (the most it
-% continues each row past each edge, as a fraction of the detector width; empty: 0.5) and mu (attenuation of the 'cylinder' model). See rowExtension.
+% continues each row past each edge, as a fraction of the detector width; empty: 0.35) and mu (attenuation of the 'cylinder' model). See rowExtension.
 % Without it, zero padding, as plain FDK.
 if nargin<5 || isempty(truncation)
     truncation = struct('method','none','width',0,'mu',0.02);
@@ -36,14 +36,14 @@ if strcmpi(truncation.method,'none')
     ext = 0;
 else
     if ~isfield(truncation,'width') || isempty(truncation.width)
-        truncation.width = 0.5;
+        truncation.width = 0.35;
     end
     ext = round(truncation.width*nu);
 end
 
 filt_len = max(64,2^nextpow2(2*nu));
 while min(round(filt_len/2-nu/2+1)-1, filt_len-round(filt_len/2+nu/2)) < ext
-    filt_len = 2*filt_len; % room for the extension on both sides (the default, 0.5, always fits)
+    filt_len = 2*filt_len; % room for the extension on both sides (up to 0.5, which includes the default, always fits)
 end
 first = round(filt_len/2-nu/2+1);
 last = round(filt_len/2+nu/2);

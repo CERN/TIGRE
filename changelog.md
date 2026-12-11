@@ -22,7 +22,7 @@ thank you.
   cos^0.75 taper), `"cylinder"` (the projection of a water cylinder
   matching the edge's value and slope, after Hsieh et al. 2004) or `"edge"` (the edge value, fading to zero with
   half a cosine); `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of
-  the detector width, default 0.5; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
+  the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
   `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
   unchanged.
 - The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two

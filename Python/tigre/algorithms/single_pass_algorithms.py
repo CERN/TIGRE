@@ -75,7 +75,7 @@ def FDK(proj, geo, angles, **kwargs):
         extension.
     truncation_width : float, optional
         How far the rows are continued at most, as a fraction of the detector
-        width. Default 0.5. (Ohnesorge et al. used about 1/15, which leaves
+        width. Default 0.35. (Ohnesorge et al. used about 1/15, which leaves
         heavily truncated scans, such as small-field CBCT, too bright.)
     truncation_mu : float, optional
         Attenuation of the ``"cylinder"`` model, in the inverse of the
@@ -164,7 +164,7 @@ def FDK(proj, geo, angles, **kwargs):
 def _truncation_options(kwargs):
     """FDK's and fbp's truncation options, with their defaults, for filtering."""
     return {"truncation": kwargs.get("truncation", "reflect"),
-            "truncation_width": kwargs.get("truncation_width", 0.5),
+            "truncation_width": kwargs.get("truncation_width", 0.35),
             "truncation_mu": kwargs.get("truncation_mu", 0.02)}
 
 

@@ -33,7 +33,7 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              and so does the extension.
 %
 %   'truncationwidth': how far the rows are continued at most, as a
-%              fraction of the detector width. Default 0.5. (Ohnesorge et al.
+%              fraction of the detector width. Default 0.35. (Ohnesorge et al.
 %              used about 1/15, which leaves heavily truncated scans, such as
 %              small-field CBCT, too bright.)
 %
@@ -258,7 +258,7 @@ for ii=1:length(opts)
             end
         case 'truncationwidth'
             if default
-                truncation.width = 0.5;
+                truncation.width = 0.35;
             else
                 if ~isscalar(val) || val < 0
                     error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
