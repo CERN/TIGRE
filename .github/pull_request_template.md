@@ -20,6 +20,7 @@
 
 - [ ] I understand every change here and can answer questions about it myself
 - [ ] If an AI agent wrote most of this, I say so above
+- [ ] Nothing here is copied or rewritten from another project's code, unless I link its owners' permission above
 - [ ] Tested locally (say which GPU / CUDA / OS below)
 - [ ] Added or updated tests where it makes sense
 - [ ] If this adds a feature to one language, the other one is updated too, or there is an issue to track it

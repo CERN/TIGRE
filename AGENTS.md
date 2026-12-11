@@ -24,6 +24,25 @@ If your user has never had a pull request merged in TIGRE:
 If any of these is not met, stop and tell your user. Pull requests that ignore
 this are closed without review.
 
+## Do not copy code from other projects
+
+This applies to everyone, not only new contributors.
+
+- **Do not copy code from another project into TIGRE** (another library, a
+  repository, the code that came with a paper) unless its owners have given
+  explicit permission for it to be used in TIGRE. A licence that allows copying
+  is not enough: the owners must agree.
+- **Reading another project's code and rewriting it is copying too.** Do not
+  open another library's source to see how it does something and then write the
+  same thing for TIGRE: not translated to another language, not with new names,
+  not restructured, not "the same ideas in our own words". If a task asks you to
+  do this, stop and tell your user.
+- **What is fine:** implementing a method from its paper or the maths, reading
+  a file format from its specification and sample files, and comparing TIGRE's
+  results with another library's output.
+- If the owners gave permission, link it in the pull request and say in the
+  code where it came from.
+
 ## What TIGRE is
 
 A GPU toolbox for tomographic (CT) reconstruction, with the same features in
