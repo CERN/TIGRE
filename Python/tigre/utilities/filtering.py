@@ -204,10 +204,17 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
         tail = k > 0.8 * ext
         fall[tail] = 0.5 * (1 + np.cos(np.pi * (k[tail] - 0.8 * ext) / (0.2 * ext + 1)))
     elif method == "reflect":
-        fall = np.ones(ext)  # the reflection is tapered by its own length, below
+        fall = None
+        # Ohnesorge's Eq. (5), for each length the reflection can have (row: length, column: k = 1, 2, ...): 1 on
+        # the first pixel outside, 0 on the last one the reflection fills; no reflection shorter than 2 pixels
+        n = min(nu - 1, ext)
+        lengths = np.arange(n + 1)[:, None]
+        ramp = np.cos(np.pi / 2 * (k[:n] - 1) / np.maximum(lengths - 1, 1))
+        taper = np.where((k[:n] <= lengths) & (lengths >= 2), np.maximum(ramp, 0) ** 0.75, 0).astype(np.float32)
     else:
         fall = 0.5 * (1 + np.cos(np.pi * k / (ext + 1)))  # from almost 1 to almost 0
-    fall = fall.astype(np.float32)
+    if fall is not None:
+        fall = fall.astype(np.float32)
     m = min(8, nu)  # samples at each edge the "cylinder" model fits its value and slope to
     nth = max(1, int(round(nu / 100)))
     x = np.arange(m) - (m - 1) / 2  # positions of the fitted samples, centred
@@ -237,19 +244,23 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
             if method == "edge":
                 e = inner(rows, 1)  # the edge value
             elif method == "reflect":
-                n = min(nu - 1, ext)
                 inn = inner(rows, n + 1)
-                s, q = inn[..., :1], inn[..., 1:]  # the edge value; k = 1, 2, ... pixels inside it
-                length = (np.cumsum(q > 2 * s, -1) == 0).sum(-1, keepdims=True)  # before the first q > 2*edge
-                kk = k[:n]
-                # Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
-                ramp = np.cos(np.pi / 2 * (kk - 1) / np.maximum(length - 1, 1))
-                taper = np.where((kk <= length) & (length >= 2), np.maximum(ramp, 0) ** 0.75, 0)
+                s2 = 2 * inn[..., :1]  # twice the edge value
+                e = np.ascontiguousarray(inn[..., 1:])  # k = 1, 2, ... pixels inside the edge
+                # the reflection's length: up to the first pixel inside above twice the edge value
+                above = e > s2
+                length = above.argmax(-1)[..., None]
+                length[~np.take_along_axis(above, length, -1)] = n
                 # Eq. (1): the edge counts as truncated only if its last nu/100 samples are above the threshold
-                gate = inner(rows, nth).mean(-1, keepdims=True) > 0.1
-                e = ((2 * s - q) * taper * gate).astype(rows.dtype)
-                if e.shape[-1] < ext:
-                    e = np.concatenate([e, np.zeros(e.shape[:-1] + (ext - e.shape[-1],), e.dtype)], -1)
+                length[inner(rows, nth).mean(-1, keepdims=True) <= 0.1] = 0
+                np.subtract(s2, e, out=e)
+                e *= taper[length[..., 0]]
+                # the buffer is zero past the reflection: write only the n pixels it can fill
+                if out.start < first:
+                    rows[..., first - n:first] = e[..., ::-1]
+                else:
+                    rows[..., last + 1:last + 1 + n] = e
+                continue
             else:
                 e = cylinder(inner(rows, m), du)
             if out.start < first:
