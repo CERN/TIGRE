@@ -8,6 +8,14 @@ thank you.
 ## Unreleased
 
 ### Added
+- SYCL backend (`TIGRE_BACKEND=sycl`, in `Common/SYCL`): all projectors, backprojectors, TV/PICCS
+  regularisers and noise generation, compiled with the oneAPI DPC++ compiler instead of CUDA, for
+  Intel GPUs (Level Zero) and Intel CPUs (Intel OpenCL CPU runtime). The Python build no longer
+  stops at `sycl`; without `TIGRE_BACKEND` it is chosen only when no CUDA or HIP compiler is found
+  (#885). See `docs/install/python.md`. MATLAB's `Compile -backend sycl` still stops for now.
+- `docs/technical-notes/sycl/backend_times.py`: times the projectors and algorithms on the backend
+  TIGRE was built with and saves the measurements as JSON, so that CUDA and SYCL builds can be
+  compared on the same problem (`--compare`).
 - `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
   1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
