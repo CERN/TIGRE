@@ -114,6 +114,9 @@ def FDK(proj, geo, angles, **kwargs):
 
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     dowang = kwargs["dowang"] if "dowang" in kwargs else True
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
     parker = kwargs.get("parker")
     if parker is None:
         # Same default as MATLAB's FDK: Parker weights for short circular scans
@@ -155,17 +158,10 @@ def FDK(proj, geo, angles, **kwargs):
             np.multiply(proj[i], _cosine_weights(geo, i), out=proj_filt[i], casting="same_kind")
         proj, weights = proj_filt, None
     proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=weights,
-                          out=proj_filt if weights is not None else None,
-                          **_truncation_options(kwargs))
+                          out=proj_filt if weights is not None else None, truncation=truncation,
+                          truncation_width=truncation_width, truncation_mu=truncation_mu)
 
     return Atb(proj_filt, geo, geo.angles, "FDK", gpuids=gpuids)
-
-
-def _truncation_options(kwargs):
-    """FDK's and fbp's truncation options, with their defaults, for filtering."""
-    return {"truncation": kwargs.get("truncation", "reflect"),
-            "truncation_width": kwargs.get("truncation_width", 0.35),
-            "truncation_mu": kwargs.get("truncation_mu", 0.02)}
 
 
 def _same_for_all(values):
@@ -275,9 +271,12 @@ def fbp(proj, geo, angles, **kwargs):
     workers = kwargs.get("workers")
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     geox.filter = kwargs["filter"] if "filter" in kwargs else None
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
 
     proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers,
-                          **_truncation_options(kwargs))
+                          truncation=truncation, truncation_width=truncation_width, truncation_mu=truncation_mu)
     if not isinstance(geo.DSO, np.ndarray):
         weight= np.float32(geo.DSO / geo.DSD)
     else:

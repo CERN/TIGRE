@@ -25,19 +25,16 @@ if parker
 end 
 % weight of each projection: its share of the angle range
 w = angularWeights(angles,parker);
-% truncation correction: struct with method ('none', 'reflect', 'cylinder' or 'edge'), width (the most it
-% continues each row past each edge, as a fraction of the detector width; empty: 0.35) and mu (attenuation of the 'cylinder' model). See rowExtension.
-% Without it, zero padding, as plain FDK.
-if nargin<5 || isempty(truncation)
-    truncation = struct('method','none','width',0,'mu',0.02);
+% truncation correction (from FDK's and FBP's parse_inputs): struct with method ('none', 'reflect', 'cylinder' or
+% 'edge'), width (the most it continues each row past each edge, as a fraction of the detector width) and mu
+% (attenuation of the 'cylinder' model). See rowExtension. Without it, zero padding, as plain FDK.
+if nargin<5
+    truncation.method = 'none';
 end
 nu = geo.nDetector(1);
 if strcmpi(truncation.method,'none')
     ext = 0;
 else
-    if ~isfield(truncation,'width') || isempty(truncation.width)
-        truncation.width = 0.35;
-    end
     ext = round(truncation.width*nu);
 end
 

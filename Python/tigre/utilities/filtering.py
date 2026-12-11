@@ -44,12 +44,8 @@ def filtering(proj, geo, angles, parker, verbose=False, workers=None, weights=No
         proj=out
 
     nu=int(geo.nDetector[1])
-    if truncation in (None, False, "none"):
-        truncation=None
-    elif truncation not in ("reflect", "cylinder", "edge"):
+    if truncation not in (None, "reflect", "cylinder", "edge"):
         raise ValueError("truncation must be None, 'reflect', 'cylinder' or 'edge'")
-    if truncation_width is None:
-        truncation_width=0.35
     if truncation_width<0:
         raise ValueError("truncation_width must be 0 or more (a fraction of the detector width)")
     ext=0 if truncation is None else int(round(truncation_width*nu))
