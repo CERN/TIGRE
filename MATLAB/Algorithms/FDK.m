@@ -13,6 +13,37 @@ function [res]=FDK(proj,geo,angles,varargin)
 %
 %   'wang': adds detector offset weights. Default TRUE
 %
+%   'truncation': truncation correction, for objects wider than the
+%              detector: before the ramp filter, each detector row is
+%              continued past both edges instead of padded with zeros, which
+%              would give a bright ring at the edge of the field of view.
+%              'reflect' (the default): Ohnesorge et al. 2000
+%              (doi:10.1118/1.598855), as in their
+%              paper: on edges that are truncated (above about 5 mm of
+%              water), the row reflected through its edge value (2*edge
+%              minus the values inside), with a cos^0.75 taper, over at most
+%              'truncationwidth'. 'cylinder': the projection
+%              of a cylinder of attenuation 'truncationmu' matching the row's
+%              value and slope at the edge (Hsieh et al. 2004,
+%              doi:10.1118/1.1776673). 'edge': the
+%              edge value, fading to zero; it continues heavily truncated
+%              rows too far, which darkens the image. 'none' turns it off
+%              (plain FDK).
+%              When the object fits on the detector, the rows end near zero
+%              and so does the extension.
+%
+%   'truncationwidth': how far the rows are continued at most, as a
+%              fraction of the detector width. Default 0.35. (Ohnesorge et al.
+%              used about 1/15, which leaves heavily truncated scans, such as
+%              small-field CBCT, too bright.)
+%
+%   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
+%              the geometry's length unit. Default 0.02 (water, per mm, at
+%              about 70 keV). Too large a value corrects too little (the ring
+%              partly comes back); too small a value corrects a little too
+%              much. Change it for objects that are not mostly water, or
+%              geometries not in mm.
+%
 %   'filter': selection of filter. Default 'ram-lak' (ramp)
 %              options are: 
 %                  'ram-lak' (ramp)
@@ -38,7 +69,7 @@ function [res]=FDK(proj,geo,angles,varargin)
 % Codes:              https://github.com/CERN/TIGRE/
 % Coded by:           Kyungsang Kim, modified by Ander Biguri, Brandon Nelson 
 %--------------------------------------------------------------------------
-[filter,parker,dowang,gpuids]=parse_inputs(angles,varargin);
+[filter,parker,dowang,gpuids,truncation]=parse_inputs(angles,varargin);
 
 geo=checkGeo(geo,angles);
 geo.filter=filter;
@@ -78,7 +109,7 @@ for ii=1:size(angles,2)
     proj(:,:,ii) = proj(:,:,ii).*w';
 end
 %% Fourier transform based filtering
-proj = filtering(proj,geo,angles,parker);
+proj = filtering(proj,geo,angles,parker,truncation);
 
 % RMFIELD Remove fields from a structure array.
 geo=rmfield(geo,'filter');
@@ -147,9 +178,9 @@ end
 end
 
 
-function [filter, parker, wang, gpuids]=parse_inputs(angles,argin)
+function [filter, parker, wang, gpuids, truncation]=parse_inputs(angles,argin)
 
-opts =  {'filter','parker','wang','gpuids'};
+opts =  {'filter','parker','wang','gpuids','truncation','truncationwidth','truncationmu'};
 defaults=ones(length(opts),1);
 
 % Check inputs
@@ -215,6 +246,30 @@ for ii=1:length(opts)
                 gpuids = GpuIds();
             else
                 gpuids = val;
+            end
+        case 'truncation'
+            if default
+                truncation.method = 'reflect';
+            else
+                if ~ischar(val) || ~any(strcmpi(val, {'none','reflect','cylinder','edge'}))
+                    error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
+                end
+                truncation.method = lower(val);
+            end
+        case 'truncationwidth'
+            if default
+                truncation.width = 0.35;
+            else
+                if ~isscalar(val) || val < 0
+                    error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
+                end
+                truncation.width = val;
+            end
+        case 'truncationmu'
+            if default
+                truncation.mu = 0.02;
+            else
+                truncation.mu = val;
             end
        
         otherwise

@@ -128,18 +128,31 @@ swap the detector axes, for example with `np.transpose(proj, (0, 2, 1))`.
 ## Truncation
 
 ```{image} images/artefacts/truncation.png
-:alt: Head slice reconstructed correctly, and from a detector too narrow to see the whole object
+:alt: Head slice reconstructed correctly, from a detector too narrow to see the whole object without truncation correction, and with FDK's default correction
 ```
 
 **What you see:** a bright ring at the edge of the field of view, and wrong
 values near it.
 
 **Cause:** the object is wider than the part of it the detector sees, so some
-rays through the object are missing.
+rays through the object are missing. FDK's ramp filter then sees each detector
+row end in a step instead of falling to zero, and that step makes the ring.
 
-**Fix:** if you can, scan again with the whole object in view, or with an
-offset detector. Otherwise, iterative algorithms and a reconstruction region
-limited to what the detector sees reduce the ring. Check with `plot_geometry`
+**Fix:** FDK and FBP correct for this by default: before filtering, they
+continue each detector row past its edges instead of padding it with zeros
+(option `truncation`: `"reflect"`, the default, is the method of
+[Ohnesorge et al. 2000](https://doi.org/10.1118/1.598855):
+each truncated row is reflected through its edge value, so its value and slope
+carry on, and faded to zero;
+`"cylinder"` continues it with the projection of a water cylinder matching the
+edge's value and slope, as [Hsieh et al. 2004](https://doi.org/10.1118/1.1776673); `"edge"` continues the edge value fading to zero, which
+on heavily truncated scans goes too far and darkens the image; `None` turns it
+off). This removes
+most of the ring, but not the missing information: values near the edge stay
+approximate, and nothing outside the field of view can be recovered. With `"cylinder"`, for objects that are not mostly water, set `truncation_mu`
+(see the FDK help). If you can, scan again with the whole object in view, or with an
+offset detector. Iterative algorithms and a reconstruction region limited to
+what the detector sees also help. Check with `plot_geometry`
 (Python) or `plotgeometry` (MATLAB) that the image fits inside the cone of
 rays.
 

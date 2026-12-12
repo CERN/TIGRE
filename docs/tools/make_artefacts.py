@@ -194,7 +194,8 @@ def main():
         p = tigre.Ax(head, g, angles)
         figure(out, "truncation", [
             ("Whole object on the detector", axial(good), None),
-            ("Detector too narrow, FDK", axial(algs.fdk(p, g, angles)), None),
+            ("Detector too narrow, truncation=None", axial(algs.fdk(p, g, angles, truncation=None)), None),
+            ("Same, FDK's default correction", axial(algs.fdk(p, g, angles)), None),
         ])
 
     # 9. Distances: DSO or DSD wrong by 5 %.

@@ -58,6 +58,31 @@ def FDK(proj, geo, angles, **kwargs):
         counted twice. Default: on when the scan is circular and covers less
         than a full circle (the same rule as MATLAB). A number sets the
         smoothing parameter q of Wesarg et al. (True means q=1).
+    truncation : {"reflect", "cylinder", "edge"} or None, optional
+        Truncation correction, for objects wider than the detector: before the
+        ramp filter, each detector row is continued past both edges instead of
+        padded with zeros, which would give a bright ring at the edge of the
+        field of view. ``"reflect"`` (the default): Ohnesorge et al. 2000
+        (doi:10.1118/1.598855), as in their paper: on edges that are truncated (above about 5 mm of
+        water), the row reflected through its edge value (2*edge minus the
+        values inside), with a cos**0.75 taper, over at most
+        ``truncation_width``. ``"cylinder"``: the projection of a cylinder of
+        attenuation ``truncation_mu`` matching the row's value and slope at the
+        edge (Hsieh et al. 2004, doi:10.1118/1.1776673). ``"edge"``: the edge value, fading to zero;
+        it continues heavily truncated rows too far, which darkens the image.
+        None turns it off (plain FDK). When
+        the object fits on the detector, the rows end near zero and so does the
+        extension.
+    truncation_width : float, optional
+        How far the rows are continued at most, as a fraction of the detector
+        width. Default 0.35. (Ohnesorge et al. used about 1/15, which leaves
+        heavily truncated scans, such as small-field CBCT, too bright.)
+    truncation_mu : float, optional
+        Attenuation of the ``"cylinder"`` model, in the inverse of the
+        geometry's length unit. Default 0.02 (water, per mm, at about 70 keV).
+        Too large a value corrects too little (the ring partly comes back); too
+        small a value corrects a little too much. Change it for objects that are
+        not mostly water, or geometries not in mm.
     dowang : bool, optional
         Wang weights for a detector shifted with ``geo.offDetector`` (half-fan
         scans), each projection with its own offset. Default True; skipped on
@@ -89,6 +114,9 @@ def FDK(proj, geo, angles, **kwargs):
 
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     dowang = kwargs["dowang"] if "dowang" in kwargs else True
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
     parker = kwargs.get("parker")
     if parker is None:
         # Same default as MATLAB's FDK: Parker weights for short circular scans
@@ -130,7 +158,8 @@ def FDK(proj, geo, angles, **kwargs):
             np.multiply(proj[i], _cosine_weights(geo, i), out=proj_filt[i], casting="same_kind")
         proj, weights = proj_filt, None
     proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=weights,
-                          out=proj_filt if weights is not None else None)
+                          out=proj_filt if weights is not None else None, truncation=truncation,
+                          truncation_width=truncation_width, truncation_mu=truncation_mu)
 
     return Atb(proj_filt, geo, geo.angles, "FDK", gpuids=gpuids)
 
@@ -216,6 +245,8 @@ def fbp(proj, geo, angles, **kwargs):
     ----------------
     filter : {"ram_lak", "shepp_logan", "cosine", "hamming", "hann"}, optional
         Filter applied to the projections. Default ``"ram_lak"``.
+    truncation, truncation_width, truncation_mu : optional
+        Truncation correction, as in ``fdk``. Default ``"reflect"``; None turns it off.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional
@@ -240,8 +271,12 @@ def fbp(proj, geo, angles, **kwargs):
     workers = kwargs.get("workers")
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     geox.filter = kwargs["filter"] if "filter" in kwargs else None
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
 
-    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers)
+    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers,
+                          truncation=truncation, truncation_width=truncation_width, truncation_mu=truncation_mu)
     if not isinstance(geo.DSO, np.ndarray):
         weight= np.float32(geo.DSO / geo.DSD)
     else:

@@ -19,6 +19,9 @@ function [res,errorL2]=FBP(proj,geo,angles,varargin)
 %
 %   'parker': adds Parker weights for short scans. Default false
 %
+%   'truncation', 'truncationwidth', 'truncationmu': truncation
+%              correction, as in FDK. Default 'reflect'; 'none' turns it off.
+%
 % OUTPUTS:
 %
 %    [img]                       will output the reconstructed image
@@ -50,7 +53,7 @@ if isfield(geo,'mode') && ~strcmpi(geo.mode,'parallel')
 end
 geo=checkGeo(geo,angles);
 
-[filter,parker]=parse_inputs(proj,geo,angles,varargin);
+[filter,parker,truncation]=parse_inputs(proj,geo,angles,varargin);
 geo.filter=filter;
 
 %Input is data,geosize,angles
@@ -69,7 +72,7 @@ end
 proj=permute(proj,[2 1 3]);
 
 %% filter
-proj_filt = filtering(proj,geo,angles,parker); % Not sure if offsets are good in here
+proj_filt = filtering(proj,geo,angles,parker,truncation);
 %RMFIELD Remove fields from a structure array.
 geo=rmfield(geo,'filter');
 %% backproject
@@ -85,8 +88,8 @@ end
 
 end
 
-function [filter, parker]=parse_inputs(proj,geo,alpha,argin)
-opts=     {'filter','parker'};
+function [filter, parker, truncation]=parse_inputs(proj,geo,alpha,argin)
+opts=     {'filter','parker','truncation','truncationwidth','truncationmu'};
 defaults=ones(length(opts),1);
 % Check inputs
 nVarargs = length(argin);
@@ -125,6 +128,30 @@ for ii=1:length(opts)
                 parker=0;
             else
                 parker=val;
+            end
+        case 'truncation'
+            if default
+                truncation.method='reflect';
+            else
+                if ~ischar(val) || ~any(strcmpi(val, {'none','reflect','cylinder','edge'}))
+                    error('TIGRE:FBP:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
+                end
+                truncation.method=lower(val);
+            end
+        case 'truncationwidth'
+            if default
+                truncation.width=0.35;
+            else
+                if ~isscalar(val) || val < 0
+                    error('TIGRE:FBP:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
+                end
+                truncation.width=val;
+            end
+        case 'truncationmu'
+            if default
+                truncation.mu=0.02;
+            else
+                truncation.mu=val;
             end
            
         case 'filter'
