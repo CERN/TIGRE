@@ -38,7 +38,7 @@ def read_metaimage(filename, header_only=False):
         The header fields as strings, for example ``header["ElementSpacing"]``.
     """
     filename = Path(filename)
-    header, data_start = _read_header(filename)
+    header, data_start = readHeader(filename)
     if header_only:
         return None, header
 
@@ -64,16 +64,16 @@ def read_metaimage(filename, header_only=False):
         raise ValueError(f"{filename}: unsupported ElementType {header['ElementType']}")
     if int(header.get("ElementNumberOfChannels", "1")) != 1:
         raise ValueError(f"{filename}: images with more than one value per pixel are not supported")
-    if not _is_true(header.get("BinaryData", "True")):
+    if not isTrue(header.get("BinaryData", "True")):
         raise ValueError(f"{filename}: ASCII MetaImage data is not supported")
 
     shape = tuple(int(n) for n in header["DimSize"].split())[::-1]
     if len(shape) != int(header["NDims"]):
         raise ValueError(f"{filename}: DimSize does not have NDims values")
     msb = header.get("BinaryDataByteOrderMSB", header.get("ElementByteOrderMSB", "False"))
-    dtype = np.dtype((">" if _is_true(msb) else "<") + element_types[header["ElementType"]])
+    dtype = np.dtype((">" if isTrue(msb) else "<") + element_types[header["ElementType"]])
     count = int(np.prod(shape))
-    compressed = _is_true(header.get("CompressedData", "False"))
+    compressed = isTrue(header.get("CompressedData", "False"))
 
     data_file = header["ElementDataFile"]
     if data_file == "LOCAL":
@@ -87,7 +87,7 @@ def read_metaimage(filename, header_only=False):
             offset = path.stat().st_size - count * dtype.itemsize
 
     if compressed:
-        data = _read_compressed(path, offset, count, dtype)
+        data = readCompressed(path, offset, count, dtype)
     else:
         data = np.fromfile(path, dtype=dtype, count=count, offset=offset)
         if data.size != count:
@@ -95,7 +95,7 @@ def read_metaimage(filename, header_only=False):
     return data.reshape(shape), header
 
 
-def _read_header(filename):
+def readHeader(filename):
     """Header fields up to ElementDataFile, and where the data starts in the file."""
     header = {}
     with open(filename, "rb") as f:
@@ -111,7 +111,7 @@ def _read_header(filename):
                 return header, f.tell()
 
 
-def _read_compressed(path, offset, count, dtype):
+def readCompressed(path, offset, count, dtype):
     """Decompress zlib data into a preallocated array, a chunk at a time."""
     out = np.empty(count, dtype=dtype)
     buf = out.view(np.uint8)
@@ -135,5 +135,5 @@ def _read_compressed(path, offset, count, dtype):
     return out
 
 
-def _is_true(value):
+def isTrue(value):
     return value.strip().lower() == "true"

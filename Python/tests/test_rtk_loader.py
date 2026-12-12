@@ -13,7 +13,7 @@ import pytest
 from tigre.utilities.io import loadRTKProjections, read_metaimage
 
 
-def _write(tmp_path, data, kind):
+def write_scan_file(tmp_path, data, kind):
     """Write data (shape (n, nv, nu)) as a MetaImage file of the given kind; return its path."""
     big_endian = kind == "mhd big-endian"
     raw = data.astype(data.dtype.newbyteorder(">" if big_endian else "<")).tobytes()
@@ -41,7 +41,7 @@ def _write(tmp_path, data, kind):
 @pytest.mark.parametrize("kind", ["mha", "mha compressed", "mhd big-endian"])
 def test_read_metaimage(tmp_path, kind):
     data = np.arange(4 * 3 * 5, dtype=np.uint16).reshape(4, 3, 5) * 7
-    out, header = read_metaimage(_write(tmp_path, data, kind))
+    out, header = read_metaimage(write_scan_file(tmp_path, data, kind))
     assert out.shape == (4, 3, 5)
     np.testing.assert_array_equal(out, data)
     assert header["ElementSpacing"] == "0.8 0.8 1"
@@ -50,7 +50,7 @@ def test_read_metaimage(tmp_path, kind):
 def test_projections_to_line_integrals(tmp_path):
     counts = np.full((6, 3, 5), 1000, dtype=np.uint16)
     counts[:, 1, 2] = 100
-    path = _write(tmp_path, counts, "mha compressed")
+    path = write_scan_file(tmp_path, counts, "mha compressed")
 
     proj, indices = loadRTKProjections(path, I0=1000.0, sampling="step", sampling_step=2)
     np.testing.assert_array_equal(indices, [0, 2, 4])
@@ -59,19 +59,19 @@ def test_projections_to_line_integrals(tmp_path):
     np.testing.assert_allclose(proj[:, 0, 0], 0, atol=1e-7)
 
     # floating-point projections are line integrals already, unless I0 is given
-    path = _write(tmp_path, proj, "mha")
+    path = write_scan_file(tmp_path, proj, "mha")
     again, _ = loadRTKProjections(path)
     np.testing.assert_array_equal(again, proj)
 
 
-def _rtk_scan(tmp_path, params, nu=40, nv=30, origin=(-14.0, -9.0)):
+def write_rtk_scan(tmp_path, params, nu=40, nv=30, origin=(-14.0, -9.0)):
     """Write an RTK geometry file, with RTK's matrices, and a projections header."""
-    from tigre.utilities.io.RTKDataLoader import _rtk_matrix
+    from tigre.utilities.io.RTKDataLoader import rtkMatrix
 
     rows = []
     for p in params:
         tags = "".join(f"<{k}>{v!r}</{k}>" for k, v in p.items() if k not in ("sid", "sdd"))
-        matrix = " ".join(repr(float(x)) for x in _rtk_matrix(_full(p)).ravel())
+        matrix = " ".join(repr(float(x)) for x in rtkMatrix(full_parameters(p)).ravel())
         rows.append(f"<Projection>{tags}<Matrix>{matrix}</Matrix></Projection>")
     (tmp_path / "geometry.xml").write_text(
         '<?xml version="1.0"?><!DOCTYPE RTKGEOMETRY><RTKThreeDCircularGeometry version="3">'
@@ -87,7 +87,7 @@ def _rtk_scan(tmp_path, params, nu=40, nv=30, origin=(-14.0, -9.0)):
     return tmp_path, nu, nv, origin
 
 
-def _full(p):
+def full_parameters(p):
     names = ["GantryAngle", "OutOfPlaneAngle", "InPlaneAngle", "SourceOffsetX", "SourceOffsetY"]
     names += ["ProjectionOffsetX", "ProjectionOffsetY"]
     full = {k: p.get(k, 0.0) for k in names}
@@ -95,7 +95,7 @@ def _full(p):
     return full
 
 
-def _tigre_pixel(geo, angles, i, point):
+def tigre_pixel(geo, angles, i, point):
     """Where the ray from TIGRE's source through point (x, y, z) meets the detector: (column, row).
 
     Follows how TIGRE's projectors place the source and detector (computeDeltas_Siddon in
@@ -141,13 +141,13 @@ def _tigre_pixel(geo, angles, i, point):
 )
 def test_rtk_geometry_matches_rtk_matrices(tmp_path, extra):
     """Rays through TIGRE's converted geometry hit the same pixels as RTK's projection matrices."""
-    from tigre.utilities.io.RTKDataLoader import _rtk_matrix, readRTKGeometry
+    from tigre.utilities.io.RTKDataLoader import rtkMatrix, readRTKGeometry
 
     params = [
         dict(GantryAngle=g, ProjectionOffsetX=ox, ProjectionOffsetY=oy, **extra)
         for g, ox, oy in [(350.0, -110.0, 1.5), (10.0, -111.0, 0.5), (185.0, -109.0, 2.5)]
     ]
-    folder, nu, nv, origin = _rtk_scan(tmp_path, params)
+    folder, nu, nv, origin = write_rtk_scan(tmp_path, params)
     geo, angles = readRTKGeometry(folder / "geometry.xml", folder / "projections.mhd")
     np.testing.assert_allclose(
         np.ravel(angles)[:1] if angles.ndim == 1 else angles[0, 0], [np.radians(350)]
@@ -159,10 +159,10 @@ def test_rtk_geometry_matches_rtk_matrices(tmp_path, extra):
 
     rng = np.random.default_rng(0)
     for i, p in enumerate(params):
-        matrix = _rtk_matrix(_full(p))
+        matrix = rtkMatrix(full_parameters(p))
         for x, y, z in rng.uniform(-60, 60, size=(5, 3)):  # TIGRE (x, y, z) = RTK (z, x, y)
             h = matrix @ [y, z, x, 1]
             expected = ((h[0] / h[2] - origin[0]) / 0.7, (h[1] / h[2] - origin[1]) / 0.9)
             np.testing.assert_allclose(
-                _tigre_pixel(geo, angles, i, np.array([x, y, z])), expected, atol=1e-6
+                tigre_pixel(geo, angles, i, np.array([x, y, z])), expected, atol=1e-6
             )

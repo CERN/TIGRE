@@ -56,7 +56,7 @@ def RTKDataLoader(filepath, **kwargs):
         Projection angles in radians.
     """
     projections = kwargs["projections"] if "projections" in kwargs else None
-    geometry_file, projection_file = _find_files(filepath, projections)
+    geometry_file, projection_file = findFiles(filepath, projections)
     geo, angles = readRTKGeometry(geometry_file, projection_file)
     proj, indices = loadRTKProjections(projection_file, **kwargs)
     if proj.shape[0] > len(angles) or indices.max() >= len(angles):
@@ -105,7 +105,7 @@ def readRTKGeometry(filepath, projections):
     """
     from tigre.utilities.geometry import Geometry
 
-    p = _read_rtk_parameters(filepath)
+    p = readParameters(filepath)
     if np.any(p["SourceToDetectorDistance"] == 0):
         raise NotImplementedError(
             f"{filepath}: parallel-beam RTK geometries (SourceToDetectorDistance = 0) "
@@ -160,8 +160,8 @@ def readRTKGeometry(filepath, projections):
     geo = Geometry()
     geo.mode = "cone"
     # One value when all projections share it, as in the other loaders
-    geo.DSO = _one_if_constant(p["SourceToIsocenterDistance"])
-    geo.DSD = _one_if_constant(p["SourceToDetectorDistance"])
+    geo.DSO = oneIfConstant(p["SourceToIsocenterDistance"])
+    geo.DSD = oneIfConstant(p["SourceToDetectorDistance"])
     geo.nDetector = np.array([nv, nu])
     geo.dDetector = np.array([dv, du], dtype=float)
     geo.sDetector = geo.nDetector * geo.dDetector
@@ -188,12 +188,12 @@ def readRTKGeometry(filepath, projections):
     return geo, angles
 
 
-def _one_if_constant(values):
+def oneIfConstant(values):
     values = values.astype(float)
     return values[0] if np.all(values == values[0]) else values
 
 
-def _read_rtk_parameters(filepath):
+def readParameters(filepath):
     """RTK's parameters for each projection, as arrays, checked against the stored matrices."""
     import xml.etree.ElementTree as ET
 
@@ -239,7 +239,7 @@ def _read_rtk_parameters(filepath):
         if text is None:
             continue
         stored = np.array(text.split(), dtype=float).reshape(3, 4)
-        computed = _rtk_matrix({k: v[i] for k, v in p.items()})
+        computed = rtkMatrix({k: v[i] for k, v in p.items()})
         if not np.allclose(stored, computed, rtol=1e-6, atol=1e-6 * np.abs(stored).max()):
             raise ValueError(
                 f"{filepath}: projection {i}: the stored matrix does not match the parameters"
@@ -247,7 +247,7 @@ def _read_rtk_parameters(filepath):
     return p
 
 
-def _rtk_matrix(p):
+def rtkMatrix(p):
     """RTK's 3x4 projection matrix for one cone-beam projection, as its documentation defines it."""
 
     def rot(axis, a):
@@ -335,7 +335,7 @@ def loadRTKProjections(filepath, **kwargs):
     return proj, indices
 
 
-def _find_files(filepath, projections):
+def findFiles(filepath, projections):
     path = Path(filepath)
     if path.suffix.lower() == ".xml":
         folder, geometry_file = path.parent, path
