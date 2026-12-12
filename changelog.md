@@ -21,6 +21,8 @@ thank you.
   their noise changes.
 
 ### Changed
+- Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
+  20 times), and their progress bars show the total and the time left.
 - Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan
   angle now gives both angles and says that the weights are still applied, instead of saying they are not needed.
 - Nikon, Bruker, YXLON and Diondo loaders (Python and MATLAB): `sampling="equidistant"` loads exactly `num_angles`
