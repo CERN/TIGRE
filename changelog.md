@@ -28,15 +28,11 @@ thank you.
   the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
   `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
   unchanged.
-- The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
-  backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
-  the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
-  (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
-  a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
-- The 3.3.1 speed note is revised: it now also compares TIGRE with ASTRA's development code (December 2026), whose
-  rewritten 3D projectors take away most of TIGRE's lead in 3D on one GPU, and are faster on several GPUs. The
-  measurements against ASTRA 2.5 are kept. The note also says that the slow backprojection with NumPy arrays on Linux
-  it described was fixed in 3.3.2 (#938).
+- The Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two backprojector changes
+  taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also the design of
+  TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host (#901, #912).
+- The 3.3.1 speed note (`docs/technical-notes/speed-3.3.1/`) is removed, and the Siddon note keeps only its
+  measurements of TIGRE itself.
 - MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
   also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
 - Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
@@ -280,8 +276,7 @@ thank you.
 ## 3.3.1 (2026-11-23)
 
 ### Changed
-- Faster projection operators; results are bit-identical to 3.3.0 except where noted. The technical note
-  `docs/technical-notes/speed-3.3.1/` measures them against ASTRA 2.5 on one and several GPUs.
+- Faster projection operators; results are bit-identical to 3.3.0 except where noted.
   - Backprojection (`Atb`): the projections are read through layered 2D textures, a bilinear fetch instead
     of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Taken from the
     ASTRA Toolbox's backprojectors (its pull request #632); TIGRE 1.2–1.4 did the same, until the 2019 multi-GPU
@@ -300,8 +295,7 @@ thank you.
     copying into the FFT buffer (#914); fan-beam results can change by ~3e-7 on some CPUs.
     `tigre.utilities.filtering.filtering` takes optional `weights=` and `out=`.
   - SIRT, SART, OS-SART, CGLS: vector updates in place, without full-size temporaries (#915).
-- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass, comparison with
-  ASTRA).
+- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass).
 
 ### Fixed
 - `Atb` crashed at 1024³ with 32-bit sizes; page-locking that fails falls back to pageable memory with a

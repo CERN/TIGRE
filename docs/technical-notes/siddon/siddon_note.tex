@@ -694,21 +694,21 @@ it is included in the whole-call times of Table~\ref{tab:v331} for many angles.
 \begin{table}[h]
 \centering
 \caption{\label{tab:v331}TIGRE 3.3.1 against 3.3.0's kernel (Sections~\ref{sec:new}--\ref{sec:coupling}):
-time of the whole forward projection relative to ASTRA's forward projector measured in the same run
-(below 1, TIGRE is faster), PyTorch tensors, RTX 4070, Windows, two alternating rounds. ``Four steps'': this
-section; ``+ launches'': with the host-side change as well.}
+time of the whole forward projection relative to one step per pass (below 1, faster), PyTorch tensors,
+RTX 4070, Windows, two alternating rounds. ``Four steps'': this section; ``+ launches'': with the host-side
+change as well.}
 \small
-\begin{tabular}{lccc}
+\begin{tabular}{lcc}
 \toprule
-problem & one step per pass & four steps & + launches\\
+problem & four steps & + launches\\
 \midrule
-cone $256^3$, 360 angles     & 0.84--0.87 & 0.70--0.71 & 0.70\\
-cone $512^3$, 360 angles     & 0.59--0.60 & 0.51 & 0.50\\
-parallel $256^3$, 360 angles & 0.97--0.98 & 0.86--0.87 & 0.84\\
-parallel $512^3$, 360 angles & 0.83--0.84 & 0.75 & 0.74\\
-fan $1024^2$, 360 angles     & 1.13--1.14 & 1.05 & 1.02--1.12\\
-fan $1024^2$, 1440 angles    & 1.64--1.66 & 1.54 & 1.39--1.40\\
-fan $2048^2$, 360 angles     & 1.32--1.33 & 1.17 & 1.16--1.18\\
+cone $256^3$, 360 angles     & 0.82 & 0.82\\
+cone $512^3$, 360 angles     & 0.86 & 0.84\\
+parallel $256^3$, 360 angles & 0.89 & 0.86\\
+parallel $512^3$, 360 angles & 0.90 & 0.89\\
+fan $1024^2$, 360 angles     & 0.93 & 0.90--0.99\\
+fan $1024^2$, 1440 angles    & 0.93 & 0.84--0.85\\
+fan $2048^2$, 360 angles     & 0.88 & 0.88--0.89\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -734,7 +734,7 @@ projections are bit-for-bit identical for any choice. Over a sweep of 39 problem
 parallel beam $512^3$ and $1024^3$, $r$ from 0.5 to 6), the choice is within 3\% of the fastest of the three on the
 RTX 4070 and within 5\% on the Quadro RTX 6000 for all but three problems (5--8\%), and it is never slower than the
 3.3.0 kernel on the RTX 4070. These thresholds come from two GPUs; others may favour slightly different ones,
-and we would welcome measurements on them (the 3.3.1 speed note~\cite{tigre331astra} says how to run the suite).
+and we would welcome measurements on them.
 
 \begin{table}[h]
 \centering
@@ -775,8 +775,7 @@ faster, which of its changes make it so?
 
 The experiments were made with TIGRE 3.3.0's kernel. TIGRE 3.3.1's (Section~\ref{sec:v331}) computes the same sums
 in the same order, and its projections are bit-for-bit identical to 3.3.0's, so the results on correctness and
-accuracy hold for it unchanged; Section~\ref{sec:v331} gives its speed, and Section~\ref{sec:astra} its comparison
-with ASTRA.
+accuracy hold for it unchanged; Section~\ref{sec:v331} gives its speed.
 
 \subsection{Setup}
 
@@ -926,70 +925,6 @@ new kernel takes 51--59\% of the original's time on Windows and 21--23\% on Linu
 kernel time become 355\,ms); on Windows its gain does not shrink with image size, and on Linux only slightly.
 TIGRE's original parallel-beam kernel had extra corrections in its initialisation.
 
-\subsection{Comparison with ASTRA}
-\label{sec:astra}
-
-The comparisons above are between two versions of TIGRE. To place the result among GPU projectors in common
-use, we also timed TIGRE's Siddon projector against the forward projector of the ASTRA Toolbox~\cite{astra2016}
-(version 2.5.0) on the same problems. ASTRA's cone-beam GPU forward projector is ray-driven with Joseph-type
-interpolation~\cite{joseph1982}, not an exact intersection-length method, so this compares projectors used for
-the same purpose rather than two implementations of one algorithm.
-
-Both toolboxes ran in one process, on the cone-beam geometry of the previous sections at $n^3$ voxels with 360
-angles, on one GPU and, on the Linux system, on two. Inputs and outputs were host arrays, so the time includes the copies to and from
-the GPUs, which is how most users call either toolbox; on one GPU we also timed PyTorch GPU tensors in and out,
-with no host copies. ASTRA's angle and detector conventions were matched to TIGRE's on a small problem, by
-trying the eight angle conventions and four detector flips and keeping the one under which the projections of
-an asymmetric image agree, and at every size the outputs of the two toolboxes were compared, to check that both
-solved the same problem. Each round ran every operation of both toolboxes, alternating which went first; we
-report the median time and the ratio of the TIGRE time to the ASTRA time, as a mean over rounds with a 95\%
-confidence interval. The script, \path{tigre_vs_astra.py}, is next to this note; it also times TIGRE's
-interpolated projector, backprojection and FDK reconstruction, which are not the subject of this note.
-
-\IfFileExists{astra_results.tex}{\input{astra_results.tex}}{%
-\begin{center}\fbox{\parbox{0.9\linewidth}{\centering\small
-Results pending: Table of TIGRE against ASTRA on one and two GPUs, from \path{tigre_vs_astra.py}.}}
-\end{center}}
-
-Tables~\ref{tab:astra-windows} and~\ref{tab:astra-linux} give the results, for TIGRE 3.3.0. On one GPU, TIGRE's
-exact projector is faster than ASTRA's interpolating one in every case but one: it takes 0.53--0.92 of ASTRA's
-time on the RTX~4070, and 0.55--0.89 on the Quadro RTX~6000; the exception is GPU tensors at $512^3$ on the Quadro
-RTX~6000, where the two are equal within the confidence interval ($1.07\pm0.10$). The advantage grows with the
-image: at $1024^3$, TIGRE takes 0.55 of ASTRA's time. ASTRA gains more from a second GPU, whose time drops by a
-factor of 1.6--1.7 against 1.2--1.3 for TIGRE, so that on two GPUs the two are on par at $512^3$
-($1.10\pm0.24$) and TIGRE is faster at $1024^3$ ($0.77\pm0.04$); we did not investigate this difference. The
-outputs of the two toolboxes agreed to within $2.2\times10^{-3}$ (relative $L_2$ difference after a
-least-squares scale), the difference between the two projection models.
-
-Table~\ref{tab:astra-331} repeats the one-GPU comparison with TIGRE 3.3.1, on the same geometry (detector pixels of
-0.8\,mm), as part of a wider comparison of the two toolboxes made for that release~\cite{tigre331astra}. TIGRE
-3.3.1's projector takes 0.32--0.77 of ASTRA's time on one GPU. Where the two releases were measured on the same
-problem, 3.3.1 is further ahead: with host arrays, $0.55$ of ASTRA's time at $256^3$ on the RTX~4070 (0.68 with
-3.3.0) and 0.47 at $1024^3$ on the Quadro RTX~6000 (0.55 with 3.3.0). For problems that fit in one GPU, ASTRA still gains more from more GPUs: on
-the Linux system at $1024^3$, with a detector that just covers the image, TIGRE 3.3.1 takes 1.44\,s on two GPUs and
-ASTRA 2.17\,s, but on four 2.08 and 1.68\,s~\cite{tigre331astra}.
-
-\begin{table}[h]
-\centering
-\caption{\label{tab:astra-331}TIGRE 3.3.1 against ASTRA, one GPU: forward projection, TIGRE's Siddon projector
-against ASTRA's, 360 angles, detector pixels of 0.8\,mm. Time of the whole call in ms, median over three rounds;
-ratio as in Table~\ref{tab:astra-windows}. $^*$At $1024^3$ with GPU tensors, the image and the projections nearly
-fill the RTX~4070's 12\,GB, and ASTRA's call slows down.}
-\small\setlength{\tabcolsep}{4pt}
-\begin{tabular}{llrrcrrc}
-\toprule
-& & \multicolumn{3}{c}{RTX 4070 (Windows)} & \multicolumn{3}{c}{Quadro RTX 6000 (Linux)}\\
-\cmidrule(lr){3-5}\cmidrule(lr){6-8}
-image & arrays & TIGRE ms & ASTRA ms & ratio & TIGRE ms & ASTRA ms & ratio\\
-\midrule
-$256^3$ & NumPy & 31.5 & 56.8 & $0.55\pm0.05$ & 51.2 & 66.6 & $0.77\pm0.02$\\
- & tensors & 27.4 & 37.3 & $0.73\pm0.04$ & 25.1 & 44.1 & $0.57\pm0.00$\\
-$1024^3$ & NumPy & 1353 & 4276 & $0.32\pm0.02$ & 1679 & 3604 & $0.47\pm0.00$\\
- & tensors & 1013 & 17949$^*$ & $0.06\pm0.00$ & 1356 & 2950 & $0.46\pm0.00$\\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \section{Discussion}
 \label{sec:discussion}
 
@@ -1014,7 +949,7 @@ elsewhere: the consistent initialisation in Amanatides and Woo and in several CP
 evaluation of crossings in Siddon's method. To the best of our knowledge, none of the implementations we
 examined combines a consistent initialisation, crossings computed without accumulation at the cost of
 Jacobs' traversal, and a loop arranged for SIMT execution. We did not survey implementations systematically,
-and compared speed only with ASTRA (Section~\ref{sec:astra}).
+and did not compare their speed.
 
 \paragraph{Rays inside a plane.} A ray that lies in a plane between voxels ($r_b=0$, $e_b\in\mathbb Z$) has an
 ambiguous line integral. STIR traces it twice, half a voxel to each side, and averages. Our traversal, like
@@ -1034,14 +969,12 @@ Amanatides and Woo and the direct evaluation of crossings of Siddon's original m
 combine them on a GPU without extra cost, by organising the step around one convergent memory read, with
 floating-point voxel centres and 32-bit indices. In TIGRE the revised projector is consistent for every ray,
 about 100 times more accurate, and 1.4--6.5 times faster, depending on the platform; most of the speed comes
-from the GPU arrangement, not from the algorithm. On one GPU it is also faster than the interpolating forward
-projector of the ASTRA Toolbox, by up to a factor of 1.9 at the sizes tested with TIGRE 3.3.0, and of 3.2 with
-TIGRE 3.3.1, whose kernel walks several steps of the ray per pass.
+from the GPU arrangement, not from the algorithm. TIGRE 3.3.1 makes the kernel a further 1.1--1.2 times faster in 3D,
+by walking several steps of the ray per pass.
 
 \section*{Code availability}
 The implementation is part of TIGRE, \url{https://github.com/CERN/TIGRE}, from pull request \#865, revised in \#913 and \#916 for TIGRE 3.3.1. The cone-beam kernel is in
 \path{Common/CUDA/Siddon_projection.cu} and the parallel-beam kernel in \path{Common/CUDA/Siddon_projection_parallel.cu}.
-The comparison with ASTRA is \path{docs/technical-notes/siddon/tigre_vs_astra.py}.
 
 \section*{Use of generative AI}
 This work and this note were done with substantial help from Claude (Anthropic), a large language model, used
@@ -1108,8 +1041,6 @@ synchrotron tomographic data,'' \emph{Journal of Synchrotron Radiation} 21(5):11
 \bibitem{astra632} W.~J.~Palenstijn, ASTRA Toolbox pull request \#632 (\texttt{wjp/layered}): 3D CUDA
 projectors on layered textures, merged 3 November 2026.
 \url{https://github.com/astra-toolbox/astra-toolbox/pull/632}.
-\bibitem{tigre331astra} A.~Biguri, ``TIGRE 3.3.1 and ASTRA 2.5: a speed comparison of the projection operators
-on one and several GPUs,'' TIGRE technical note, November 2026.
 \bibitem{cudaguide} NVIDIA, \emph{CUDA C++ Programming Guide}, sections on SIMT architecture and arithmetic
 instruction throughput.
 \end{thebibliography}
