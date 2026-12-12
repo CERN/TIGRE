@@ -145,8 +145,8 @@ end
 % now lets build the angles
 
 if strcmpi(sampling,'equidistant')
-   sampling_step=round(length(angles)/num_angles);
-   indices=1:sampling_step:length(angles);
+   % exactly num_angles projections, spread evenly over the scan
+   indices=round(linspace(1,length(angles),min(num_angles,length(angles))));
    angles=angles(indices);
    return;
 end

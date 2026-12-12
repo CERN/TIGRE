@@ -14,6 +14,9 @@ thank you.
   their noise changes.
 
 ### Changed
+- Nikon, Bruker, YXLON and Diondo loaders (Python and MATLAB): `sampling="equidistant"` loads exactly `num_angles`
+  projections, spread evenly from the first to the last. It rounded a step before, so it could load more or fewer
+  (50 asked of 356 gave 51; of 190, 48).
 - `FDK` and `FBP` (Python and MATLAB) now correct for truncation by default: when the object is wider than the
   detector, each detector row is continued past its edges before the ramp filter, instead of padded with zeros.
   This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
