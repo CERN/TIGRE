@@ -101,6 +101,20 @@ datafolder='~/your_data_path/YXLON/Sample_name/';
 datafolder='~/your_data_path/Diondo/Sample_name/';
 [proj,geo, angles ] = DiondoDataLoader(datafolder);
 
+%% RTK format (projections.mha + geometry.xml; for example the COBRA2026 dataset)
+
+datafolder='~/your_data_path/COBRA2026_Train/A/A028/';
+[proj,geo, angles ] = RTKDataLoader(datafolder);
+% I0 converts the counts to line integrals; default: the largest value plus 1
+[proj,geo, angles ] = RTKDataLoader(datafolder,'I0',50381);
+% the same sampling options as for Nikon (above) exist, for example:
+[proj,geo, angles ] = RTKDataLoader(datafolder,'sampling','step','sampling_step',2);
+
+img=FDK(proj,geo,angles);
+
+% other MetaImage files, such as a reference reconstruction:
+[ref, header] = readMetaImage(fullfile(datafolder,'cbct_rtk.mha'));
+
 %% DICOM data (only tested on Philips Allura)
 
 % As with the other loaders, this can be simply done with:
