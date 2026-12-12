@@ -18,13 +18,15 @@ function [proj, indices] = loadRTKProjections(filepath, varargin)
 %
 %   See also RTKDataLoader, readMetaImage
 
-[I0, sampling, num_angles, sampling_step] = parse_inputs(varargin);
-
-[data, ~] = readMetaImage(filepath);
-if ndims(data) > 3
+[~, header] = readMetaImage(filepath, 'HeaderOnly', true);
+dims = sscanf(header.DimSize, '%d')';
+if numel(dims) > 3
     error('TIGRE:RTKDataLoader:dims', '%s: expected a stack of 2D projections', filepath);
 end
-indices = sampling_indices(size(data, 3), sampling, num_angles, sampling_step);
+dims(end+1:3) = 1;
+[I0, indices] = parse_inputs(dims(3), varargin);
+
+[data, ~] = readMetaImage(filepath);
 nv = size(data, 2);
 nu = size(data, 1);
 
@@ -72,44 +74,70 @@ end
 end
 
 
-function indices = sampling_indices(n, sampling, num_angles, sampling_step)
-% Which of the n projections to load, as in the other TIGRE data loaders.
-if isempty(num_angles)
-    num_angles = n;
-end
-switch lower(sampling)
-    case 'equidistant'
-        indices = 1:max(1, round(n / num_angles)):n;
-    case 'continuous'
-        indices = 1:min(num_angles, n);
-    case 'step'
-        indices = 1:sampling_step:n;
-    otherwise
-        error('TIGRE:RTKDataLoader:sampling', 'sampling type not understood, must be equidistant, step or continuous');
-end
+function [I0, indices] = parse_inputs(n, argin)
+% n: number of projections in the file. indices: which of them to load, as in the other TIGRE data loaders.
+opts = {'i0','sampling','num_angles','sampling_step'};
+defaults = ones(length(opts),1);
+% Check inputs
+nVarargs = length(argin);
+if mod(nVarargs,2)
+    error('TIGRE:RTKDataLoader:InvalidInput','Invalid number of inputs')
 end
 
-
-function [I0, sampling, num_angles, sampling_step] = parse_inputs(argin)
-I0 = [];
-sampling = 'equidistant';
-num_angles = [];
-sampling_step = 1;
-if mod(numel(argin), 2)
-    error('TIGRE:RTKDataLoader:InvalidInput', 'Invalid number of inputs');
-end
-for ii = 1:2:numel(argin)
-    switch lower(argin{ii})
-        case 'i0'
-            I0 = argin{ii+1};
-        case 'sampling'
-            sampling = argin{ii+1};
-        case 'num_angles'
-            num_angles = argin{ii+1};
-        case 'sampling_step'
-            sampling_step = argin{ii+1};
-        otherwise
-            error('TIGRE:RTKDataLoader:InvalidInput', 'Optional parameter "%s" does not exist', argin{ii});
+% check if option has been passed as input
+for ii=1:2:nVarargs
+    ind = find(ismember(opts,lower(argin{ii})));
+    if ~isempty(ind)
+        defaults(ind) = 0;
+    else
+        error('TIGRE:RTKDataLoader:InvalidInput',['Optional parameter "' argin{ii} '" does not exist' ]);
     end
+end
+
+for ii=1:length(opts)
+    opt = opts{ii};
+    default = defaults(ii);
+    % if one option is not default, then extract value from input
+    if default==0
+        jj = find(strcmpi(opt,argin(1:2:end)),1);
+        val = argin{2*jj};
+    end
+    switch opt
+        case 'i0'
+            if default
+                I0 = [];
+            else
+                I0 = val;
+            end
+        case 'sampling'
+            if default
+                sampling = 'equidistant';
+            else
+                if ~any(strcmpi(val,{'equidistant','step','continuous'}))
+                    error('TIGRE:RTKDataLoader:InvalidInput','sampling type not understood, must be equidistant, step or continuous');
+                end
+                sampling = val;
+            end
+        case 'num_angles'
+            if default
+                num_angles = n;
+            else
+                num_angles = val;
+            end
+        case 'sampling_step'
+            if default
+                sampling_step = 1;
+            else
+                sampling_step = val;
+            end
+    end
+end
+
+if strcmpi(sampling,'equidistant')
+    indices = 1:max(1,round(n/num_angles)):n;
+elseif strcmpi(sampling,'continuous')
+    indices = 1:min(num_angles,n);
+else
+    indices = 1:sampling_step:n;
 end
 end

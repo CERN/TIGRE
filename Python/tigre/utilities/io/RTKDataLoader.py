@@ -55,7 +55,7 @@ def RTKDataLoader(filepath, **kwargs):
     angles : numpy.ndarray
         Projection angles in radians.
     """
-    projections = kwargs.pop("projections", None)
+    projections = kwargs["projections"] if "projections" in kwargs else None
     geometry_file, projection_file = _find_files(filepath, projections)
     geo, angles = readRTKGeometry(geometry_file, projection_file)
     proj, indices = loadRTKProjections(projection_file, **kwargs)
@@ -193,24 +193,23 @@ def _one_if_constant(values):
     return values[0] if np.all(values == values[0]) else values
 
 
-# RTK's per-projection parameters and their defaults (RTK stores a parameter once, at the top of
-# the file, when all projections share it, and leaves it out when it has its default value).
-_RTK_PARAMETERS = {
-    "GantryAngle": 0.0,
-    "OutOfPlaneAngle": 0.0,
-    "InPlaneAngle": 0.0,
-    "SourceOffsetX": 0.0,
-    "SourceOffsetY": 0.0,
-    "ProjectionOffsetX": 0.0,
-    "ProjectionOffsetY": 0.0,
-    "SourceToIsocenterDistance": None,
-    "SourceToDetectorDistance": 0.0,
-}
-
-
 def _read_rtk_parameters(filepath):
     """RTK's parameters for each projection, as arrays, checked against the stored matrices."""
     import xml.etree.ElementTree as ET
+
+    # RTK's per-projection parameters and their defaults (RTK stores a parameter once, at the top of
+    # the file, when all projections share it, and leaves it out when it has its default value)
+    defaults = {
+        "GantryAngle": 0.0,
+        "OutOfPlaneAngle": 0.0,
+        "InPlaneAngle": 0.0,
+        "SourceOffsetX": 0.0,
+        "SourceOffsetY": 0.0,
+        "ProjectionOffsetX": 0.0,
+        "ProjectionOffsetY": 0.0,
+        "SourceToIsocenterDistance": None,
+        "SourceToDetectorDistance": 0.0,
+    }
 
     root = ET.parse(filepath).getroot()
     if root.tag != "RTKThreeDCircularGeometry":
@@ -223,7 +222,7 @@ def _read_rtk_parameters(filepath):
         raise ValueError(f"{filepath}: no projections")
 
     p = {}
-    for name, default in _RTK_PARAMETERS.items():
+    for name, default in defaults.items():
         values = []
         for projection in projections:
             text = projection.findtext(name, shared.get(name))
@@ -291,7 +290,7 @@ def loadRTKProjections(filepath, **kwargs):
     indices : numpy.ndarray
         Which projections of the file were loaded (0-based).
     """
-    I0 = kwargs.pop("I0", None)
+    I0 = kwargs["I0"] if "I0" in kwargs else None
     data, header = read_metaimage(filepath)
     if data.ndim == 2:  # a single projection
         data = data[np.newaxis]
@@ -300,7 +299,7 @@ def loadRTKProjections(filepath, **kwargs):
             f"{filepath}: expected a stack of 2D projections, got {data.ndim} dimensions"
         )
 
-    indices = _sampling_indices(data.shape[0], **kwargs)
+    indices = parse_inputs(data.shape[0], **kwargs)
     if indices.size != data.shape[0]:
         data = data[indices]
 
@@ -366,14 +365,19 @@ def _find_files(filepath, projections):
     return geometry_file, projection_file
 
 
-def _sampling_indices(n, sampling="equidistant", num_angles=None, sampling_step=1):
+def parse_inputs(n, **kwargs):
     """Which of the n projections to load, as in the other TIGRE data loaders."""
-    num_angles = n if num_angles is None else int(num_angles)
+    sampling = kwargs["sampling"] if "sampling" in kwargs else "equidistant"
+    nangles = int(kwargs["num_angles"]) if "num_angles" in kwargs else n
+    step = int(kwargs["sampling_step"]) if "sampling_step" in kwargs else 1
+
     indices = np.arange(n)
     if sampling == "equidistant":
-        return indices[:: max(1, int(round(n / num_angles)))]
-    if sampling == "continuous":
-        return indices[:num_angles]
-    if sampling == "step":
-        return indices[:: int(sampling_step)]
-    raise ValueError("Unknown sampling type: " + str(sampling))
+        indices = indices[:: max(1, int(round(n / nangles)))]
+    elif sampling == "continuous":
+        indices = indices[:nangles]
+    elif sampling == "step":
+        indices = indices[::step]
+    else:
+        raise ValueError("Unknown sampling type: " + str(sampling))
+    return indices

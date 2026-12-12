@@ -37,17 +37,10 @@ function [proj, geo, angles] = RTKDataLoader(filepath, varargin)
 %
 %   See also loadRTKProjections, readRTKGeometry, readMetaImage
 
-projections = '';
-keep = true(size(varargin));
-for ii = 1:2:numel(varargin)
-    if strcmpi(varargin{ii}, 'projections') && ii < numel(varargin)
-        projections = varargin{ii+1};
-        keep(ii:ii+1) = false;
-    end
-end
+[projections, opts] = parse_inputs(varargin);
 [geometryFile, projectionFile] = findFiles(filepath, projections);
 [geo, angles] = readRTKGeometry(geometryFile, projectionFile);
-[proj, indices] = loadRTKProjections(projectionFile, varargin{keep});
+[proj, indices] = loadRTKProjections(projectionFile, opts{:});
 if max(indices) > size(angles, 2)
     error('TIGRE:RTKDataLoader:files', '%s and %s have different numbers of projections', geometryFile, projectionFile);
 end
@@ -91,5 +84,23 @@ elseif exist(fullfile(folder, 'projections.mhd'), 'file')
 else
     error('TIGRE:RTKDataLoader:files', ...
         'No projections.mha or projections.mhd in %s: give the projections file with ''projections''', folder);
+end
+end
+
+
+function [projections, opts] = parse_inputs(argin)
+% projections: the 'projections' option ('' if not given). opts: the other options, for loadRTKProjections,
+% which checks them.
+if mod(length(argin),2)
+    error('TIGRE:RTKDataLoader:InvalidInput','Invalid number of inputs')
+end
+projections = '';
+opts = {};
+for ii=1:2:length(argin)
+    if strcmpi(argin{ii},'projections')
+        projections = argin{ii+1};
+    else
+        opts = [opts, argin(ii:ii+1)]; %#ok<AGROW>
+    end
 end
 end

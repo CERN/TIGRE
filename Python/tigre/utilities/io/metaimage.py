@@ -12,25 +12,6 @@ import zlib
 
 import numpy as np
 
-# MetaImage element types and the numpy types they are stored as.
-_ELEMENT_TYPES = {
-    "MET_CHAR": "i1",
-    "MET_UCHAR": "u1",
-    "MET_SHORT": "i2",
-    "MET_USHORT": "u2",
-    "MET_INT": "i4",
-    "MET_UINT": "u4",
-    "MET_LONG": "i4",
-    "MET_ULONG": "u4",
-    "MET_LONG_LONG": "i8",
-    "MET_ULONG_LONG": "u8",
-    "MET_FLOAT": "f4",
-    "MET_DOUBLE": "f8",
-}
-
-_CHUNK = 16 * 2**20  # bytes read at a time from compressed data
-
-
 def read_metaimage(filename, header_only=False):
     """Read an ITK MetaImage file into a numpy array.
 
@@ -61,10 +42,25 @@ def read_metaimage(filename, header_only=False):
     if header_only:
         return None, header
 
+    # MetaImage element types and the numpy types they are stored as
+    element_types = {
+        "MET_CHAR": "i1",
+        "MET_UCHAR": "u1",
+        "MET_SHORT": "i2",
+        "MET_USHORT": "u2",
+        "MET_INT": "i4",
+        "MET_UINT": "u4",
+        "MET_LONG": "i4",
+        "MET_ULONG": "u4",
+        "MET_LONG_LONG": "i8",
+        "MET_ULONG_LONG": "u8",
+        "MET_FLOAT": "f4",
+        "MET_DOUBLE": "f8",
+    }
     for key in ("NDims", "DimSize", "ElementType", "ElementDataFile"):
         if key not in header:
             raise ValueError(f"{filename}: MetaImage header has no {key}")
-    if header["ElementType"] not in _ELEMENT_TYPES:
+    if header["ElementType"] not in element_types:
         raise ValueError(f"{filename}: unsupported ElementType {header['ElementType']}")
     if int(header.get("ElementNumberOfChannels", "1")) != 1:
         raise ValueError(f"{filename}: images with more than one value per pixel are not supported")
@@ -75,7 +71,7 @@ def read_metaimage(filename, header_only=False):
     if len(shape) != int(header["NDims"]):
         raise ValueError(f"{filename}: DimSize does not have NDims values")
     msb = header.get("BinaryDataByteOrderMSB", header.get("ElementByteOrderMSB", "False"))
-    dtype = np.dtype((">" if _is_true(msb) else "<") + _ELEMENT_TYPES[header["ElementType"]])
+    dtype = np.dtype((">" if _is_true(msb) else "<") + element_types[header["ElementType"]])
     count = int(np.prod(shape))
     compressed = _is_true(header.get("CompressedData", "False"))
 
@@ -124,7 +120,7 @@ def _read_compressed(path, offset, count, dtype):
     with open(path, "rb") as f:
         f.seek(offset)
         while not inflater.eof:
-            chunk = f.read(_CHUNK)
+            chunk = f.read(16 * 2**20)  # 16 MB at a time
             if not chunk:
                 break
             while chunk:
