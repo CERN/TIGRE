@@ -15,7 +15,8 @@ function [geo, angles] = readRTKGeometry(filepath, projections)
 %
 %   The axes map as TIGRE (x, y, z) = RTK (z, x, y), so TIGRE's rotation
 %   axis is RTK's y axis and TIGRE's angles are RTK's gantry angles. The
-%   projections are used as stored: no flips are needed.
+%   projections are used as stored: no flips are needed. The conversion is
+%   rtk_geo_to_tigre_geo.
 %
 %   The file does not say which volume to reconstruct: the default covers
 %   the field of view, in cubic voxels the size of a detector pixel at the
@@ -25,15 +26,11 @@ function [geo, angles] = readRTKGeometry(filepath, projections)
 %   ANGLES are in radians, 1 x N, unwrapped so they do not jump by 2*pi;
 %   3 x N if the scan has out-of-plane angles.
 %
-%   See also RTKDataLoader, loadRTKProjections
+%   See also RTKDataLoader, loadRTKProjections, RTK_GEO_TO_TIGRE_GEO
 
 p = readParameters(filepath);
-if any(p.SourceToDetectorDistance == 0)
-    error('TIGRE:RTKDataLoader:parallel', ...
-        '%s: parallel-beam RTK geometries (SourceToDetectorDistance = 0) are not supported yet', filepath);
-end
 
-% The detector: size, pixel size, and where its centre is in RTK's detector coordinates
+% The detector: size, pixel size, and where its first pixel is in RTK's detector coordinates
 [~, header] = readMetaImage(projections, 'HeaderOnly', true);
 dims = sscanf(header.DimSize, '%d')';
 spacing = ones(size(dims));
@@ -56,64 +53,7 @@ for name = {'TransformMatrix', 'Rotation', 'Orientation'}
         break
     end
 end
-nu = dims(1); nv = dims(2);
-du = spacing(1); dv = spacing(2);
-centreU = origin(1) + (nu - 1) / 2 * du;
-centreV = origin(2) + (nv - 1) / 2 * dv;
-
-gantry = deg2rad(p.GantryAngle);
-outOfPlane = deg2rad(p.OutOfPlaneAngle);
-inPlane = deg2rad(p.InPlaneAngle);
-sox = p.SourceOffsetX; soy = p.SourceOffsetY;
-pox = p.ProjectionOffsetX; poy = p.ProjectionOffsetY;
-
-% RTK's in-plane angle turns source and detector about the line through the isocentre; in
-% TIGRE it turns the detector about its centre (rotDetector), so the offsets are turned with it.
-c = cos(inPlane); s = sin(inPlane);
-offU = centreU + pox - sox;
-offV = centreV + poy - soy;
-srcU = c .* sox - s .* soy;
-srcV = s .* sox + c .* soy;
-% TIGRE's source is on that line, so RTK's source offset becomes a shift of the volume. A
-% constant offset along u with no rotations is a centre-of-rotation shift, which TIGRE's
-% projectors and backprojectors only agree on without detector rotation or out-of-plane angles.
-cor = 0;
-if ~any(inPlane) && ~any(outOfPlane) && all(srcU == srcU(1))
-    cor = srcU(1);
-    srcU = zeros(size(srcU));
-end
-% The rest of the source offset in TIGRE's world: Rz(gantry) Ry(outOfPlane) (0, srcU, srcV)
-x = sin(outOfPlane) .* srcV;
-shift = [cos(gantry) .* x - sin(gantry) .* srcU; sin(gantry) .* x + cos(gantry) .* srcU; cos(outOfPlane) .* srcV];
-
-n = numel(gantry);
-geo.mode = 'cone';
-geo.DSO = oneIfConstant(p.SourceToIsocenterDistance); % one value when all projections share it
-geo.DSD = oneIfConstant(p.SourceToDetectorDistance);
-geo.nDetector = [nu; nv];
-geo.dDetector = [du; dv];
-geo.sDetector = geo.nDetector .* geo.dDetector;
-geo.offDetector = [c .* offU - s .* offV; s .* offU + c .* offV];
-geo.offOrigin = -shift;
-geo.rotDetector = [inPlane; zeros(1, n); zeros(1, n)];
-geo.COR = cor;
-geo.accuracy = 0.5;
-
-% Default volume: the field of view, in cubic voxels the size of a pixel at the isocentre,
-% but at most 512 across
-magnification = mean(geo.DSD ./ geo.DSO);
-radius = (max(abs(geo.offDetector(1, :))) + nu * du / 2) / magnification;
-height = nv * dv / magnification;
-voxel = max(min(du, dv) / magnification, 2 * radius / 512);
-nxy = ceil(2 * radius / voxel);
-geo.nVoxel = [nxy; nxy; ceil(height / voxel)];
-geo.dVoxel = [voxel; voxel; voxel];
-geo.sVoxel = geo.nVoxel .* geo.dVoxel;
-
-angles = unwrap(gantry);
-if any(outOfPlane ~= 0)
-    angles = [angles; outOfPlane; zeros(1, n)];
-end
+[geo, angles] = rtk_geo_to_tigre_geo(p, dims(1:2)', spacing(1:2)', origin(1:2)');
 end
 
 
@@ -167,13 +107,6 @@ for ii = 1:n
     if any(any(abs(stored - rtkMatrix(q)) > 1e-6 * abs(stored) + 1e-6 * max(abs(stored(:)))))
         error('TIGRE:RTKDataLoader:matrix', '%s: projection %d: the stored matrix does not match the parameters', filepath, ii);
     end
-end
-end
-
-
-function v = oneIfConstant(v)
-if all(v == v(1))
-    v = v(1);
 end
 end
 

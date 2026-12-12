@@ -12,6 +12,7 @@ import warnings
 import numpy as np
 
 from .metaimage import read_metaimage
+from ..rtk_geometry import rtk_geo_to_tigre_geo
 
 
 def RTKDataLoader(filepath, **kwargs):
@@ -81,7 +82,8 @@ def readRTKGeometry(filepath, projections):
 
     The axes map as TIGRE (x, y, z) = RTK (z, x, y), so TIGRE's rotation axis
     is RTK's y axis and TIGRE's angles are RTK's gantry angles. The
-    projections are used as stored: no flips are needed.
+    projections are used as stored: no flips are needed. The conversion is
+    ``tigre.utilities.rtk_geometry.rtk_geo_to_tigre_geo``.
 
     Parameters
     ----------
@@ -103,16 +105,9 @@ def readRTKGeometry(filepath, projections):
         Projection angles in radians, shape ``(N,)``, unwrapped so they do not
         jump by 2 pi. Shape ``(N, 3)`` if the scan has out-of-plane angles.
     """
-    from tigre.utilities.geometry import Geometry
-
     p = readParameters(filepath)
-    if np.any(p["SourceToDetectorDistance"] == 0):
-        raise NotImplementedError(
-            f"{filepath}: parallel-beam RTK geometries (SourceToDetectorDistance = 0) "
-            "are not supported yet"
-        )
 
-    # The detector: size, pixel size, and where its centre is in RTK's detector coordinates
+    # The detector: size, pixel size, and where its first pixel is in RTK's detector coordinates
     _, header = read_metaimage(projections, header_only=True)
     dims = [int(n) for n in header["DimSize"].split()]
     spacing = [float(x) for x in header.get("ElementSpacing", "1 1 1").split()]
@@ -126,71 +121,7 @@ def readRTKGeometry(filepath, projections):
             raise NotImplementedError(
                 f"{projections}: rotated or flipped detector axes are not supported"
             )
-    nu, nv = dims[0], dims[1]
-    du, dv = spacing[0], spacing[1]
-    centre_u = origin[0] + (nu - 1) / 2 * du
-    centre_v = origin[1] + (nv - 1) / 2 * dv
-
-    gantry = np.radians(p["GantryAngle"])
-    out_of_plane = np.radians(p["OutOfPlaneAngle"])
-    in_plane = np.radians(p["InPlaneAngle"])
-    sox, soy = p["SourceOffsetX"], p["SourceOffsetY"]
-    pox, poy = p["ProjectionOffsetX"], p["ProjectionOffsetY"]
-
-    # RTK's in-plane angle turns source and detector about the line through the isocentre; in
-    # TIGRE it turns the detector about its centre (rotDetector), so the offsets are turned with it.
-    c, s = np.cos(in_plane), np.sin(in_plane)
-    off_u = centre_u + pox - sox
-    off_v = centre_v + poy - soy
-    src_u = c * sox - s * soy
-    src_v = s * sox + c * soy
-    # TIGRE's source is on that line, so RTK's source offset becomes a shift of the volume. A
-    # constant offset along u with no rotations is a centre-of-rotation shift, which TIGRE's
-    # projectors and backprojectors only agree on without detector rotation or out-of-plane angles.
-    cor = 0.0
-    if not np.any(in_plane) and not np.any(out_of_plane) and np.all(src_u == src_u[0]):
-        cor, src_u = src_u[0], np.zeros_like(src_u)
-    # The rest of the source offset in TIGRE's world: Rz(gantry) Ry(out_of_plane) (0, src_u, src_v)
-    cg, sg = np.cos(gantry), np.sin(gantry)
-    co, so = np.cos(out_of_plane), np.sin(out_of_plane)
-    x = so * src_v
-    shift = np.stack([cg * x - sg * src_u, sg * x + cg * src_u, co * src_v], axis=1)
-
-    n = gantry.size
-    geo = Geometry()
-    geo.mode = "cone"
-    # One value when all projections share it, as in the other loaders
-    geo.DSO = oneIfConstant(p["SourceToIsocenterDistance"])
-    geo.DSD = oneIfConstant(p["SourceToDetectorDistance"])
-    geo.nDetector = np.array([nv, nu])
-    geo.dDetector = np.array([dv, du], dtype=float)
-    geo.sDetector = geo.nDetector * geo.dDetector
-    geo.offDetector = np.stack([c * off_v + s * off_u, c * off_u - s * off_v], axis=1)
-    geo.offOrigin = -shift[:, ::-1]  # TIGRE's Python order is (z, y, x)
-    geo.rotDetector = np.stack([in_plane, np.zeros(n), np.zeros(n)], axis=1)
-    geo.COR = cor
-    geo.accuracy = 0.5
-
-    # Default volume: the field of view, in cubic voxels the size of a pixel at the isocentre,
-    # but at most 512 across
-    magnification = np.mean(geo.DSD / geo.DSO)
-    radius = (np.max(np.abs(geo.offDetector[:, 1])) + nu * du / 2) / magnification
-    height = nv * dv / magnification
-    voxel = max(min(du, dv) / magnification, 2 * radius / 512)
-    n_xy = int(np.ceil(2 * radius / voxel))
-    geo.nVoxel = np.array([int(np.ceil(height / voxel)), n_xy, n_xy])
-    geo.dVoxel = np.array([voxel, voxel, voxel])
-    geo.sVoxel = geo.nVoxel * geo.dVoxel
-
-    angles = np.unwrap(gantry)
-    if np.any(out_of_plane != 0):
-        angles = np.stack([angles, out_of_plane, np.zeros(n)], axis=1)
-    return geo, angles
-
-
-def oneIfConstant(values):
-    values = values.astype(float)
-    return values[0] if np.all(values == values[0]) else values
+    return rtk_geo_to_tigre_geo(p, (dims[1], dims[0]), (spacing[1], spacing[0]), origin[:2])
 
 
 def readParameters(filepath):

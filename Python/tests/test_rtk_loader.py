@@ -166,3 +166,35 @@ def test_rtk_geometry_matches_rtk_matrices(tmp_path, extra):
             np.testing.assert_allclose(
                 tigre_pixel(geo, angles, i, np.array([x, y, z])), expected, atol=1e-6
             )
+
+
+def test_tigre_geo_to_rtk_geo_and_back():
+    """A TIGRE geometry with every per-projection parameter, converted to RTK's and back, keeps
+    every ray on the same pixel."""
+    from tigre.utilities.geometry import Geometry
+    from tigre.utilities.io.RTKDataLoader import rtkMatrix
+    from tigre.utilities.rtk_geometry import rtk_geo_to_tigre_geo, tigre_geo_to_rtk_geo
+
+    rng = np.random.default_rng(1)
+    n = 4
+    geo = Geometry()
+    geo.mode = "cone"
+    geo.DSO, geo.DSD = 1000.0, np.array([1500.0, 1490.0, 1510.0, 1500.0])
+    geo.nDetector, geo.dDetector = np.array([30, 40]), np.array([0.9, 0.7])
+    geo.offDetector = rng.uniform(-20, 20, (n, 2))
+    geo.offOrigin = rng.uniform(-10, 10, (n, 3))
+    geo.rotDetector = rng.uniform(-0.1, 0.1, (n, 3))
+    geo.COR = 3.0
+    angles = np.stack([np.radians([10, 100, 200, 300]), rng.uniform(-0.2, 0.2, n),
+                       rng.uniform(-0.2, 0.2, n)], axis=1)
+
+    rtk, origin = tigre_geo_to_rtk_geo(geo, angles)
+    back, back_angles = rtk_geo_to_tigre_geo(rtk, geo.nDetector, geo.dDetector, origin)
+    for i in range(n):
+        matrix = rtkMatrix({k: v[i] for k, v in rtk.items()})
+        for x, y, z in rng.uniform(-40, 40, size=(5, 3)):
+            h = matrix @ [y, z, x, 1]  # TIGRE (x, y, z) = RTK (z, x, y)
+            in_rtk = ((h[0] / h[2] - origin[0]) / 0.7, (h[1] / h[2] - origin[1]) / 0.9)
+            point = np.array([x, y, z])
+            np.testing.assert_allclose(tigre_pixel(geo, angles, i, point), in_rtk, atol=1e-6)
+            np.testing.assert_allclose(tigre_pixel(back, back_angles, i, point), in_rtk, atol=1e-6)

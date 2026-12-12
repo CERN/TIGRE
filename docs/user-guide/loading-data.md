@@ -125,6 +125,9 @@ or its geometry file; a projections file with another name goes in
   stores with each projection is checked against the converted geometry.
   Parallel-beam scans, cylindrical detectors and rotated MetaImage axes are
   not supported and give an error.
+  The conversion is also available on its own, both ways:
+  `rtk_geo_to_tigre_geo` and `tigre_geo_to_rtk_geo` (Python, in
+  `tigre.utilities.rtk_geometry`; MATLAB, in `Utilities`).
 - **Volume.** The file does not say which volume to reconstruct. The default
   covers the field of view, in cubic voxels the size of a detector pixel at the
   isocentre, at most 512 across; change `geo.nVoxel`, `geo.dVoxel` and

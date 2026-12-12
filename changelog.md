@@ -11,7 +11,8 @@ thank you.
 - `RTKDataLoader` (Python and MATLAB): loads scans in the format of RTK, the Reconstruction Toolkit: projections in an
   ITK MetaImage file (`.mha`/`.mhd`) and the geometry in RTK's `geometry.xml`, as in the COBRA2026 dataset (#1026).
   Every per-projection parameter is converted (angles, detector and source offsets, distances) and checked against
-  RTK's stored projection matrices. Also `read_metaimage` / `readMetaImage` for other MetaImage files. No ITK needed.
+  RTK's stored projection matrices. Also `read_metaimage` / `readMetaImage` for other MetaImage files, and
+  `rtk_geo_to_tigre_geo` / `tigre_geo_to_rtk_geo` to convert geometries both ways. No ITK needed.
 - `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
   1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
