@@ -4,7 +4,8 @@
 
 ## Run the comparison on your machine
 
-You need TIGRE (3.3.1 or later), the ASTRA Toolbox (2.5), PyTorch with CUDA, and NumPy, in one Python
+You need TIGRE (3.3.1 or later), the ASTRA Toolbox (2.5, or its development code built
+from source), PyTorch with CUDA, and NumPy, in one Python
 environment. Keep `tigre_vs_astra_suite.py` and `tigre_vs_astra.py` in the same folder, and run from outside
 TIGRE's source tree:
 

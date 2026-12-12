@@ -1,0 +1,35 @@
+\begin{table}[H]
+\centering
+\caption{Linux, Quadro RTX 6000, TIGRE 3.3.3 against ASTRA master. Cone beam size sweep on 1, 2 and 4 GPUs (NumPy arrays). Speed-up: time on 1 GPU over time on $g$ GPUs, for each toolbox on its own.}
+\label{tab:lin-size_multi-master}
+\small\setlength{\tabcolsep}{3.5pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llrrrrrrr}
+\toprule
+& & \multicolumn{3}{c}{TIGRE/ASTRA ratio} & \multicolumn{2}{c}{TIGRE speed-up} & \multicolumn{2}{c}{ASTRA speed-up}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+problem & operation & 1 GPU & 2 GPUs & 4 GPUs & 2 GPUs & 4 GPUs & 2 GPUs & 4 GPUs\\
+\midrule
+128$^3$ & fp, Siddon & \tfast{$0.82\pm0.11$} & \tfast{$0.76\pm0.05$} & \tfast{$0.74\pm0.09$} & 0.74 & 0.47 & 0.71 & 0.42\\
+ & fp, interpolated & \tslow{$2.77\pm0.47$} & \tslow{$1.43\pm0.33$} & \tfast{$0.92\pm0.11$}$^\dagger$ & 1.35 & 1.25 & 0.71 & 0.42\\
+ & bp, matched & \tfast{$0.89\pm0.06$} & \tslow{$1.41\pm0.10$} & \tslow{$1.91\pm0.02$} & 0.63 & 0.34 & 1.02 & 0.75\\
+ & bp, FDK weights & \tfast{$0.88\pm0.05$} & \tslow{$1.41\pm0.10$} & \tslow{$1.91\pm0.02$} & 0.63 & 0.34 & 1.02 & 0.75\\
+\addlinespace
+256$^3$ & fp, Siddon & \tslow{$1.17\pm0.05$} & \tslow{$1.77\pm0.23$} & \tslow{$1.80\pm0.06$} & 0.86 & 0.70 & 1.27 & 1.10\\
+ & fp, interpolated & \tslow{$3.80\pm0.02$} & \tslow{$2.90\pm0.39$} & \tslow{$2.10\pm0.04$} & 1.72 & 1.98 & 1.27 & 1.10\\
+ & bp, matched & \tfast{$0.94\pm0.00$} & \tslow{$1.32\pm0.04$} & \tslow{$2.01\pm0.13$} & 1.05 & 0.70 & 1.47 & 1.48\\
+ & bp, FDK weights & \tfast{$0.81\pm0.00$} & \tslow{$1.31\pm0.04$} & \tslow{$2.02\pm0.18$} & 0.91 & 0.60 & 1.47 & 1.48\\
+\addlinespace
+512$^3$ & fp, Siddon & \tfast{$0.89\pm0.03$} & \tslow{$1.85\pm0.03$} & \tslow{$3.21\pm0.56$} & 0.91 & 0.72 & 1.88 & 2.72\\
+ & fp, interpolated & \tslow{$5.04\pm0.12$} & \tslow{$5.38\pm0.08$} & \tslow{$4.95\pm1.25$} & 1.77 & 2.66 & 1.88 & 2.72\\
+ & bp, matched & \tslow{$1.06\pm0.02$} & \tslow{$1.36\pm0.30$} & \tslow{$2.31\pm0.14$} & 1.43 & 1.09 & 1.85 & 2.39\\
+ & bp, FDK weights & \tfast{$0.91\pm0.02$} & \tslow{$1.26\pm0.27$}$^\dagger$ & \tslow{$2.32\pm0.20$} & 1.32 & 0.92 & 1.85 & 2.39\\
+\addlinespace
+1024$^3$ & fp, Siddon & \tfast{$0.87\pm0.03$} & \tslow{$1.22\pm0.11$} & \tslow{$2.55\pm0.12$} & 1.27 & 1.12 & 1.74 & 3.26\\
+ & fp, interpolated & \tslow{$4.83\pm0.06$} & \tslow{$4.88\pm0.45$} & \tslow{$5.63\pm0.21$} & 1.76 & 2.82 & 1.74 & 3.26\\
+ & bp, matched & \tslow{$1.13\pm0.01$} & \tslow{$1.13\pm0.02$} & \tslow{$2.28\pm0.03$} & 1.46 & 1.36 & 1.45 & 2.74\\
+ & bp, FDK weights & \tfast{$0.93\pm0.02$} & \tfast{$0.98\pm0.02$}$^\dagger$ & \tslow{$2.14\pm0.04$} & 1.37 & 1.19 & 1.45 & 2.74\\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

@@ -19,30 +19,42 @@
 \lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,frame=single,framerule=0.3pt,
         rulecolor=\color{gray},language=C++,commentstyle=\color{gray!70!black},showstringspaces=false}
 
-\title{TIGRE 3.3.1 and ASTRA 2.5:\\a speed comparison of the projection operators on one and several GPUs}
+\title{TIGRE 3.3.1 and ASTRA:\\a speed comparison of the projection operators on one and several GPUs}
 \author{Ander Biguri}
 \affil{Department of Applied Mathematics and Theoretical Physics (DAMTP), University of Cambridge}
-\date{November 2026\\[4pt]\small TIGRE technical note. Accompanies TIGRE 3.3.1 (CERN/TIGRE pull requests \#903--\#907 and \#911--\#917).}
+\date{November 2026, revised December 2026\\[4pt]\small TIGRE technical note. Accompanies TIGRE 3.3.1 (CERN/TIGRE
+pull requests \#903--\#907 and \#911--\#917). The revision adds ASTRA's development code
+(Section~\ref{sec:master}), against which the conclusions change.}
 
 \usepackage{adjustbox}
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We compare the four projection operators of TIGRE 3.3.1 and ASTRA 2.5 --- forward projection (TIGRE's Siddon
-and interpolated projectors against ASTRA's) and backprojection (TIGRE's matched and FDK-weighted
-backprojectors against ASTRA's) --- on a desktop GPU (an RTX 4070, Windows) and on a server with four Quadro
-RTX 6000 (Linux), for cone-beam, parallel-beam and fan-beam (2D) geometries, with host (NumPy) and GPU (PyTorch)
-arrays, from $32^3$ to $1536^3$. For every case where ASTRA is faster we give the reason. On one GPU of the RTX
-4070, TIGRE 3.3.1 is faster in 129 of 205 comparisons and ASTRA in 64, 51 of which are TIGRE's interpolated
-projector, which was not optimised in this release; without it, TIGRE is faster in 127 of 151 and ASTRA in 13.
-In 3D, the Siddon projector takes about half of ASTRA's time and the backprojectors 0.54--0.67 of it; in 2D the
-backprojectors take a fifth, and the Siddon projector 1.0--1.3 times ASTRA's time, where ASTRA's interpolating
-projector does less work per ray. On several GPUs, TIGRE gains less than ASTRA from extra GPUs for problems that
-fit in one: its multi-GPU calls copy the whole image to every GPU (measured on one four-GPU server; other
-machines may differ). For the large problems TIGRE's multi-GPU
-design is for, its forward projection of a $1536^3$ image with 1536 angles takes 20.5\,s on one GPU and 10.4\,s
-on four, against ASTRA's 83.8 and 24.2\,s.
+We compare the four projection operators of TIGRE 3.3.1 with ASTRA's --- forward projection (TIGRE's Siddon and
+interpolated projectors against ASTRA's) and backprojection (TIGRE's matched and FDK-weighted backprojectors
+against ASTRA's) --- on a desktop GPU (an RTX 4070, Windows) and on a server with four Quadro RTX 6000 (Linux), for
+cone-beam, parallel-beam and fan-beam (2D) geometries, with host (NumPy) and GPU (PyTorch) arrays, from $32^3$ to
+$1536^3$. The note was first written against ASTRA 2.5, ASTRA's latest release. This revision adds ASTRA's
+development code (December 2026, not yet released), whose 3D projectors were rewritten after 2.5, and the answer
+changes.
+
+Against ASTRA 2.5, on one GPU of the RTX 4070, TIGRE 3.3.1 is faster in 129 of 205 comparisons and ASTRA in 64,
+51 of which are TIGRE's interpolated projector. In 3D, the Siddon projector takes about half of ASTRA 2.5's time
+and the backprojectors 0.54--0.67 of it.
+
+Against ASTRA's development code (measured with TIGRE 3.3.3, whose operators are 3.3.1's), most of that
+lead is gone: on the same GPU TIGRE is faster in 73 comparisons and
+ASTRA in 96 (36 ties). In 3D, on one GPU, TIGRE's Siddon projector takes 0.84--0.88 of ASTRA's time with NumPy
+arrays but 1.15--1.28 times with GPU tensors; its backprojectors take 0.83--1.35 times ASTRA's, and its
+interpolated projector 5--9 times. On two and four GPUs ASTRA is faster for nearly every 3D operator from $256^3$
+up (on four GPUs, TIGRE's Siddon projector and backprojectors take 1.8--3.4 times its time), as it already was on
+four GPUs against ASTRA 2.5: TIGRE's multi-GPU calls copy the whole image to every GPU. In 2D, where ASTRA's code
+did not change, TIGRE's backprojectors still take a fifth to a quarter of ASTRA's time, and its Siddon projector
+1.2--1.7 times. At $1536^3$ with 1536 angles, larger than one GPU and the regime TIGRE's
+multi-GPU code was designed for, TIGRE's Siddon projector was 4.1 times faster than ASTRA 2.5's on one GPU; ASTRA's
+development code is 1.1 times faster than it on one GPU, and on four GPUs 1.6--2.1 times faster than TIGRE in
+forward projection and backprojection.
 \end{abstract}
 
 \section{Introduction}
@@ -60,8 +72,16 @@ geometry from Python. Those costs do not grow with the problem, so they decide t
 operators inside a neural network. A 2D fan-beam projection of a $256^2$ image with 360 angles took about 3\,ms in
 TIGRE 3.3.0, of which 0.2\,ms were kernels.
 
-Section~\ref{sec:setup} describes the machines and the method, Section~\ref{sec:results} the results, and
-Section~\ref{sec:why} explains each case where ASTRA is faster.
+This note was first published with TIGRE 3.3.1, against ASTRA 2.5, ASTRA's latest release then and now.
+ASTRA's developers have since rewritten its 3D projectors in their development code~\cite{astra632}, and TIGRE
+3.3.1 took one idea from that work (Section~\ref{sec:changes}). A comparison with ASTRA 2.5 alone would therefore
+overstate where TIGRE stands, and this revision adds the same measurements against ASTRA's development code
+(Section~\ref{sec:master}). We have kept the measurements against ASTRA 2.5 as they were, because they are what
+users of the released toolboxes get today.
+
+Section~\ref{sec:setup} describes the machines and the method, Section~\ref{sec:results} the results against
+ASTRA 2.5, Section~\ref{sec:master} those against ASTRA's development code, and Section~\ref{sec:why} explains
+the cases where ASTRA is faster.
 
 \section{What changed in TIGRE 3.3.1}\label{sec:changes}
 \begin{table}[H]
@@ -135,6 +155,17 @@ TIGRE's \texttt{Ax} and \texttt{Atb}, and ASTRA's \texttt{direct\_FP3D} and \tex
 reconstruction algorithms (FDK, SIRT, CGLS) depend on more than the operators (filtering, vector arithmetic,
 where the data live) and are left out.
 
+\paragraph{ASTRA's development code.} For Section~\ref{sec:master}, ASTRA was built from source at commit
+\texttt{13a8f51} of its \texttt{master} branch (7 December 2026; it reports version 2.5.99), for the GPU it ran
+on: sm\_89 with CUDA 12.3 on the RTX 4070, sm\_75 with CUDA 12.5 on the Quadro (with cuFFT 11.2 from NVIDIA's
+Python wheel, which that CUDA installation lacks). TIGRE was 3.3.3, whose operators are those of 3.3.1 except
+one change in 3.3.2: NumPy allocates the result of a backprojection (\#938), which makes it about 100\,ms faster
+at $512^3$ with NumPy arrays on Linux (Section~\ref{sec:why}). On the RTX 4070, on the same cases, TIGRE 3.3.3's
+times are 0.95--1.00 of 3.3.1's. The Linux runs were on a second node of the same
+type as the first (four Quadro RTX 6000), which is about 3\% slower on GPU work: TIGRE's times with GPU tensors are
+1.03--1.04 of those on the first. The suite, its problems and ASTRA's conventions (which did not change) are the
+same as for ASTRA 2.5.
+
 \paragraph{Same problems.}
 The toolboxes use different conventions for angles, detector orientation and offsets. For each beam type the
 suite searches the ASTRA convention that reproduces TIGRE's projections on a small problem and uses it
@@ -152,7 +183,7 @@ machine's drift.
 
 \IfFileExists{tables/win_calib.tex}{\input{tables/win_calib.tex}}{}
 
-\section{Results}\label{sec:results}
+\section{Results against ASTRA 2.5}\label{sec:results}
 \subsection{One GPU}
 Tables~\ref{tab:summary} (RTX 4070) and~\ref{tab:lin-summary} (Quadro RTX 6000) summarise the comparisons on one
 GPU; the tables that follow give every case on the RTX 4070, and Appendix~\ref{app:linux} those on the Quadro.
@@ -228,9 +259,10 @@ along a side, which gives several times more kernel work for each byte moved, an
 which TIGRE splits between the GPUs and through host memory. Table~\ref{tab:paper} measures it on the Linux
 server, with NumPy arrays. At $1536^3$ the image takes 13.6\,GB and the projections as much, more than one GPU's
 24\,GB together, and both toolboxes split the problem. TIGRE's Siddon forward projection is 4.1 times faster than
-ASTRA's on one GPU and 2.3 times on four, and its FDK-weighted backprojection 1.4 times faster on one GPU. Extra
-GPUs help ASTRA more: from one GPU to four its backprojection becomes 3.4 times faster and TIGRE's 2.0 times, so
-on four GPUs ASTRA's backprojection is faster (8.3\,s, against 12.5\,s for TIGRE's matched one).
+ASTRA 2.5's on one GPU and 2.3 times on four, and its FDK-weighted backprojection 1.4 times faster on one GPU.
+Extra GPUs help ASTRA more: from one GPU to four its backprojection becomes 3.4 times faster and TIGRE's 2.0 times,
+so on four GPUs ASTRA's backprojection is faster (8.3\,s, against 12.5\,s for TIGRE's matched one). Against
+ASTRA's development code, TIGRE loses most of this lead (Section~\ref{sec:master}, Table~\ref{tab:paper-master}).
 
 \begin{table}[H]
 \centering\small
@@ -259,18 +291,84 @@ $N$ & GPUs & TIGRE fp Siddon & ASTRA fp & TIGRE bp matched & TIGRE bp FDK & ASTR
 \end{adjustbox}
 \end{table}
 
+\section{Against ASTRA's development code}\label{sec:master}
+After ASTRA 2.5, ASTRA's developers rewrote its 3D projectors (ASTRA pull request \#632~\cite{astra632}, merged
+in November 2026); its 2D code did not change. From reading that pull request (we have not profiled ASTRA's new
+kernels), the main changes are these. The forward projector reads the image from layered 2D textures, with one
+bilinear fetch per sample where it had a trilinear one: the image is rearranged on the GPU into stacks of slices
+across the direction the rays mostly travel. It also processes more slices of the image per pass over the
+projections (32 instead of 4 in cone beam), so the projections are read and written fewer times, and each thread
+computes more detector rows. The backprojector reads the projections from a layered 2D texture, as TIGRE 3.3.1's
+do (Section~\ref{sec:changes}), and each thread computes 8 voxels of its column instead of 6. And the image is no
+longer copied whole into a 3D texture, which saves its size in GPU memory.
+
+Table~\ref{tab:master-summary} sets the two ASTRA versions side by side, on both machines. ASTRA's development code
+takes, against 2.5 and on the same cases, about 0.6 of the time for the 3D forward projection with NumPy arrays and
+0.45--0.5 with GPU tensors, and 0.7--0.8 and 0.55--0.6 for the backprojection. In 2D the times do not change.
+\IfFileExists{tables/master_summary.tex}{\input{tables/master_summary.tex}}{}
+
+\paragraph{One GPU.} On the RTX 4070, of the 205 comparisons of Section~\ref{sec:results}, TIGRE is now faster in
+73 and ASTRA in 96, with 36 ties (against ASTRA 2.5: 129, 64 and 12); without the interpolated projector, 73, 45
+and 33 of 151 (127, 13 and 11). On the Quadro, 80, 125 and 5 of 210 (126, 81 and 3). In 3D from $256^3$, with GPU tensors, ASTRA's
+forward projection is now faster than TIGRE's Siddon projector (TIGRE takes 1.15 times its time on the Quadro and
+1.28 on the RTX 4070, medians over the cases), TIGRE's matched backprojector is slower (1.35 and 1.17), and its
+FDK-weighted one is even (1.04 and 0.98). With NumPy arrays, where both toolboxes also copy the data to and from
+the GPU, TIGRE is still faster or even: 0.88 and 0.84 for the Siddon projector, 0.91 and 0.83 for the FDK-weighted
+backprojector, 1.05 and 0.95 for the matched one. TIGRE's interpolated
+projector, which samples a 3D texture with trilinear fetches, is now 5--9 times slower in 3D. In 2D, nothing
+changed: TIGRE's backprojectors take a fifth to a quarter of ASTRA's time, and its Siddon projector 1.2--1.7
+times. Table~\ref{tab:size1-master} gives the cone-beam sizes on the RTX 4070.
+\IfFileExists{tables/win_size1_master.tex}{\input{tables/win_size1_master.tex}}{}
+
+\paragraph{Several GPUs.} Table~\ref{tab:lin-size_multi-master} repeats Table~\ref{tab:lin-size_multi} against
+ASTRA's development code. Of 25 comparisons on two GPUs TIGRE is faster in 2, and on four GPUs in 1 (against ASTRA
+2.5: 1 and 0). At $512^3$, ASTRA's forward projection is 1.9 times faster on two GPUs than on one and 2.7 times on
+four, while TIGRE's Siddon projector is slower on two GPUs than on one, and slower again on four; on four GPUs
+TIGRE's Siddon projector takes 3.2 times ASTRA's time, and its backprojectors 2.3 times. Against ASTRA 2.5 TIGRE
+already lost every comparison on four GPUs (Section~\ref{sec:results}); ASTRA's faster kernels widen the gap. On TIGRE's
+side the cause is the one given there: each of its multi-GPU calls gives every GPU a full set of the data it reads
+(in a forward projection the whole image, in a backprojection all the projections). On ASTRA's side, its
+development code also changed how it divides the work: a forward projection is now split between the GPUs by
+detector rows instead of by angles~\cite{astra632,astracgm}, so that each GPU can be given only the part of the
+image that its rows see. ASTRA 2.5 split it by angles, as TIGRE does, and still gained more than TIGRE from extra
+GPUs; we have not established why.
+\IfFileExists{tables/lin_size_multi_master.tex}{\input{tables/lin_size_multi_master.tex}}{}
+
+\paragraph{Iterative algorithms.} They are outside this note, but the suite also times SIRT and CGLS (cone beam,
+10 iterations, NumPy arrays): ASTRA's development code runs them in about 0.53 of ASTRA 2.5's time, and TIGRE's
+SIRT takes 2.1--3.0 times ASTRA's time and its CGLS 5.2--6.0 times, on one to four GPUs. We have not studied why.
+
+\paragraph{Large problems.} Table~\ref{tab:paper-master} repeats Table~\ref{tab:paper}
+(Section~\ref{sec:large}) against ASTRA's development code. At $1536^3$ with 1536 angles, where the image and
+the projections do not fit in one GPU together and both toolboxes split them, ASTRA's forward projection now
+takes 19.0\,s on one GPU instead of 83.8\,s, and is slightly faster than TIGRE's Siddon projector (21.3\,s); the
+FDK-weighted backprojections are even (18.2 and 18.5\,s), and TIGRE's matched one takes 1.3 times ASTRA's time.
+From one GPU to four, ASTRA's operators become 3.4 times faster and TIGRE's 1.9--2.3 times, so that on four GPUs
+TIGRE takes 1.6 times ASTRA's time for the forward projection, 1.8 times for the FDK-weighted backprojection and
+2.1 times for the matched one. At $512^3$ and $1024^3$ with as many angles, TIGRE is faster or even on one GPU
+(0.91--1.07 for the Siddon projector and the FDK-weighted backprojection) and slower on four (2.0--2.7). TIGRE's
+weaker gain from extra GPUs is therefore not limited to problems that fit in one GPU. ($2048^3$ needs more host
+memory than the server has, as in Table~\ref{tab:paper}.)
+\IfFileExists{tables/paper_master.tex}{\input{tables/paper_master.tex}}{}
+
 \section{Where ASTRA is faster, and why}\label{sec:why}
-On one GPU, every one of ASTRA's wins falls in one of four causes. On the RTX 4070 they are the interpolated
+This section explains ASTRA 2.5's wins. Against ASTRA's development code there is a further cause, ASTRA's
+rewritten 3D kernels (Section~\ref{sec:master}), which we have described from their code but not profiled; where
+it changes a paragraph below, the paragraph says so.
+
+On one GPU, every one of ASTRA 2.5's wins falls in one of four causes. On the RTX 4070 they are the interpolated
 projector (51 comparisons), the 2D Siddon projector (9) and the backprojection of the smallest images with GPU
 arrays (4). On the Quadro, the same three (52, 10 and 5) and the backprojection of large images from host
-arrays (14), whose cause we have narrowed down but not confirmed. On several GPUs, ASTRA gains more from extra
-GPUs, for the reasons given in the previous section.
+arrays (14), whose cause was found after 3.3.1 and fixed in 3.3.2. On several GPUs, ASTRA gains more from extra
+GPUs, for the reasons given in Section~\ref{sec:results}.
 
 \paragraph{The interpolated forward projector (1.0--8.3$\times$).}
 TIGRE's interpolated projector samples the image with trilinear 3D texture fetches every
 \texttt{geo.accuracy}\,=\,0.5 voxels along the ray, also in 2D. ASTRA 2.5's projector (Joseph's method) takes one
 sample per slice crossed: in 2D with a bilinear 2D texture fetch, in 3D with a 3D texture fetch, as TIGRE does.
-(ASTRA's development code reads the image from a layered 2D texture in 3D too~\cite{astra632}.) A trilinear
+(ASTRA's development code reads the image from a layered 2D texture in 3D too, with bilinear
+fetches~\cite{astra632}, and against it TIGRE's interpolated projector is 5--9 times slower in 3D,
+Table~\ref{tab:master-summary}.) A trilinear
 fetch costs twice a bilinear one on NVIDIA GPUs (the effect that made TIGRE's backprojectors faster in 3.3.1,
 Section~\ref{sec:changes}), which counts in 2D, and at the default step TIGRE takes about twice as many
 samples, in 2D and 3D. Table~\ref{tab:interp} shows the cost of the step: at
@@ -293,12 +391,14 @@ $1024^2$, 720 angles & 55.9 & 28.8 & 15.2 & 5.07 & 4.81 & 3.69 \\
 \end{table}
 
 \paragraph{The Siddon forward projector in 2D (1.0--1.3$\times$ on the RTX 4070, 1.5--2.4$\times$ on the Quadro).}
-In 3D, TIGRE's Siddon projector takes 0.3--0.9 of ASTRA's time; in 2D fan beam it is slower. The kernel is: in
+In 3D, TIGRE's Siddon projector takes 0.3--0.9 of ASTRA 2.5's time; in 2D fan beam it is slower. The kernel is: in
 Nsight Systems, at $1024^2$ with 720 angles, TIGRE's kernels take 2.9\,ms and ASTRA's 1.7\,ms on the RTX 4070.
 Siddon's method visits every voxel boundary the ray crosses, about $1.3N$ steps for an $N\times N$ image against
 the $N$ samples of ASTRA's 2D projector (Joseph's method), and each step chooses the next boundary. In 3D the
-same comparison favours TIGRE, because ASTRA's 3D projector pays for it in other ways (Section 5.5 of the Siddon
-note~\cite{tigre2025siddon}). Reading the image through a layered 2D texture, the change that halved the
+same comparison favours TIGRE against ASTRA 2.5, whose 3D projector pays for it in other ways (Section 5.5 of the
+Siddon note~\cite{tigre2025siddon}). ASTRA's development code removed most of those costs
+(Section~\ref{sec:master}), and with GPU tensors its 3D projector is now faster than TIGRE's Siddon projector from
+$256^3$. Reading the image through a layered 2D texture, the change that halved the
 backprojectors' cost, made the Siddon projector 1.3--1.5 times \emph{slower}, and was not kept. The Quadro, an
 older GPU, is further behind ASTRA here.
 
@@ -319,7 +419,10 @@ On the RTX 4070 both add about 80\,ms. TIGRE's added time does not depend on the
 result: allocating the $512^3$ image on the host (512\,MB) and copying it back from the GPU. A likely cause is the
 host memory itself. TIGRE allocates the result with \texttt{malloc}, so the copy into it touches 131072 fresh
 4\,kB pages; ASTRA writes into an array NumPy allocated, which on Linux asks for huge pages. That would also
-explain why Windows does not show it. We have not yet confirmed it.
+explain why Windows does not show it. This was the cause: TIGRE 3.3.2 lets NumPy allocate the result (\#938), and
+the backprojection with NumPy arrays became 85--99\,ms faster on this server, with 258 page faults per call instead
+of 131074. In the December runs (Section~\ref{sec:master}, TIGRE 3.3.3), TIGRE's added time at $512^3$ is
+97--119\,ms whatever the number of angles, no more than ASTRA's (108--221\,ms).
 
 \begin{table}[H]
 \centering\small
@@ -344,25 +447,34 @@ RTX 4070 & 45 & 79 & 80 & 81 \\
 \end{table}
 
 \section{Discussion}
-On one GPU, TIGRE 3.3.1's Siddon projector is faster than ASTRA's for every 3D problem, and both backprojectors
-for every 2D problem and every 3D one from $128^3$ ($256^3$ on the Quadro). The exception is the Linux server,
-where the backprojectors are slower than ASTRA's with host arrays from $512^3$ (Section~\ref{sec:why}). The changes that
-brought this were of two kinds. Most of 3.3.1's work removed fixed costs that did not grow with the problem and
-that had dominated small and 2D problems. The largest single change was not in the host code: reading the
-projections through a layered 2D texture instead of a 3D one, as ASTRA's backprojectors do~\cite{astra632},
-halves the cost of every texture fetch in the backprojectors, without changing a bit of the results. ASTRA's remaining advantages come from an algorithmic
-choice (Joseph's interpolation against Siddon's exact lengths, in 2D), from the fixed cost of a call on the
-smallest images, or from the interpolated projector, which this release left as it was.
+Against ASTRA 2.5, ASTRA's latest release, TIGRE 3.3.1's Siddon projector is faster on one GPU for every 3D
+problem, and both backprojectors for every 2D problem and every 3D one from $128^3$ ($256^3$ on the Quadro). The
+exception was the Linux server, where the backprojectors were slower than ASTRA's with host arrays from $512^3$
+until TIGRE 3.3.2 (Section~\ref{sec:why}). The changes that brought this were of two kinds. Most of 3.3.1's work removed fixed costs
+that did not grow with the problem and that had dominated small and 2D problems. The largest single change was not
+in the host code: reading the projections through a layered 2D texture instead of a 3D one, as ASTRA's
+development code does~\cite{astra632} and TIGRE did until 2019, halves the cost of every texture fetch in the
+backprojectors, without changing a bit of the results.
 
-On several GPUs, TIGRE gains less than ASTRA from each extra GPU for problems that fit in one. Two GPUs are now
-faster than one for large images, but four are slower than two, because every multi-GPU call copies a full set of
-its input to every GPU. That part is the next to reduce, without giving up what TIGRE's multi-GPU path is for:
-splitting the image and the projections across GPUs and through host memory, so that it reconstructs images
-larger than one GPU, on one GPU or on several~\cite{tigre2020multigpu}. In that regime TIGRE's forward projection
-is 2.3--4.1 times faster than ASTRA's, its backprojection faster on one GPU and slower on four
-(Section~\ref{sec:large}). For a problem that fits in one GPU, one or two GPUs (\texttt{gpuids}) are the fastest
-choice in TIGRE 3.3.1 on the server we measured; with one multi-GPU machine, these conclusions need checking on
-others (Section~\ref{sec:results}, ``One machine'').
+Against ASTRA's development code, which rewrote ASTRA's 3D projectors after 2.5, most of TIGRE's lead in 3D is
+gone (Section~\ref{sec:master}). On one GPU the two are close: TIGRE is still somewhat faster with NumPy arrays,
+ASTRA's forward projection is faster with GPU tensors, and TIGRE's interpolated projector is 5--9 times slower.
+TIGRE stays clearly faster only in 2D backprojection, where ASTRA's code did not change. We report this because a
+comparison with ASTRA 2.5 alone would describe a gap that ASTRA has already closed in its development code. The remaining gaps say where TIGRE could improve. Its interpolated
+projector could sample once per slice with bilinear fetches from layered textures, as ASTRA's
+does~\cite{astra632}; its Siddon projector cannot gain from layered textures (Section~\ref{sec:why}). Any such
+change taken from ASTRA's design will be credited to ASTRA, as the backprojector changes of 3.3.1 are
+(Section~\ref{sec:changes}).
+
+On several GPUs, TIGRE gains less than ASTRA from each extra GPU for problems that fit in one, against both ASTRA
+versions, and ASTRA's development code widens the gap. Two GPUs can be faster than one for TIGRE at $512^3$ and
+above, but four are slower than two, because every multi-GPU call copies a full set of its input to every GPU.
+That part is the next to reduce, without giving up what TIGRE's multi-GPU path is for: splitting the image and the
+projections across GPUs and through host memory, so that it reconstructs images larger than one GPU, on one GPU
+or on several~\cite{tigre2020multigpu}. The large problems show the same: against ASTRA's development code, on four GPUs
+at $1536^3$ TIGRE takes 1.6--2.1 times ASTRA's time. For a problem that fits in one GPU, one or two GPUs
+(\texttt{gpuids}) are the fastest choice in TIGRE 3.3.1 on the servers we measured; with one type of multi-GPU
+machine, these conclusions need checking on others (Section~\ref{sec:results}, ``One machine'').
 
 \appendix
 \section{Per-case results on the Linux server}\label{app:linux}
@@ -383,20 +495,22 @@ TIGRE: \url{https://github.com/CERN/TIGRE}, release 3.3.1. The comparison suite 
 \path{tigre_vs_astra_suite.py} in \path{docs/technical-notes/speed-3.3.1/}, whose \path{README.md} says how to
 run it on another machine. The raw results of this note and the scripts that make its tables are attached to the
 TIGRE 3.3.1 release on GitHub.
-Results from other GPUs and multi-GPU machines are welcome as an issue on TIGRE's GitHub.
+The December runs against ASTRA's development code (Section~\ref{sec:master}) used the same suite; their raw
+results are attached to the same release, and the build of ASTRA's development code is described in
+Section~\ref{sec:setup}. Results from other GPUs and multi-GPU machines are welcome as an issue on TIGRE's GitHub.
 
 \section*{Use of generative AI}
 This work and this note were done with substantial help from Claude (Anthropic), a large language model, used
 as a coding and writing assistant (Claude Opus, through Claude Code). Under the author's
 direction, Claude carried out much of the investigation and profiling, wrote the changes to TIGRE's host code and
-their tests, wrote the benchmark suite and the scripts that ran it, and wrote the first draft of this note.
+their tests, wrote the benchmark suite and the scripts that ran it, and wrote the first draft of this note and of its revision.
 
 The author conceived and directed the work, decided what to change and how, reviewed and merged every change,
 ran the benchmarks on GPU hardware (the results reported here), checked the results, and revised the text. The
 author takes full responsibility for the content of this note, including any errors. Claude is not an author: it
 cannot take responsibility for the work or for its publication.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{10}
 \bibitem{tigre2016} A.~Biguri, M.~Dosanjh, S.~Hancock, M.~Soleimani, ``TIGRE: a MATLAB-GPU toolbox for CBCT
 image reconstruction,'' \emph{Biomedical Physics \& Engineering Express} 2(5):055010, 2016.
 doi:10.1088/2057-1976/2/5/055010.
@@ -416,6 +530,8 @@ projectors on layered textures, merged 3 November 2026.
 \url{https://github.com/astra-toolbox/astra-toolbox/pull/632}.
 \bibitem{astracode} The ASTRA Toolbox, source code: \path{cuda/3d/cone_bp.cu} and \path{cuda/3d/par3d_bp.cu}
 (the same design since ASTRA 1.8 or earlier). \url{https://github.com/astra-toolbox/astra-toolbox}.
+\bibitem{astracgm} The ASTRA Toolbox, source code: \path{src/CompositeGeometryManager.cpp}, which splits a
+3D operation into pieces for the GPUs. \url{https://github.com/astra-toolbox/astra-toolbox}.
 \bibitem{tigre2025siddon} A.~Biguri, ``Siddon--Jacobs ray tracing on GPUs: a technical note on a consistent and
 accurate implementation,'' TIGRE technical note, November 2026, revised for TIGRE 3.3.1.
 \end{thebibliography}

@@ -93,7 +93,7 @@ do { \
      *
      *
      **/
-void CreateTextureParallel( float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool allocate, cudaMemcpyKind kind);
+void CreateTextureParallel( float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool allocate, cudaMemcpyKind kind, bool copy);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // RB, 10/31/2016: Add constant memory arrays to store parameters for all projections to be analyzed during a single kernel call
@@ -342,6 +342,9 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // then the uploads are sent again for each piece or to each GPU, and the GPUs copy their pieces of the result back at
     // the same time instead of one after another.
     bool registered=false, result_registered=false;
+    // One or two GPUs and an image that is not split: the projections are not page-locked (worthPageLocking), so
+    // their copies go through small page-locked buffers instead, to keep them asynchronous (page_locking.hpp).
+    const bool staged = stageProjections(gpuData, splits, deviceCount);
     int isHostRegisterSupported = 0;
 #if CUDART_VERSION >= 9020
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
@@ -386,11 +389,18 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
         for (unsigned int b=0; b<nBlocks; b++){
             const unsigned int first=b*PROJ_PER_KERNEL;
             const unsigned int nproj=((unsigned int)nalpha-first<PROJ_PER_KERNEL)? (unsigned int)nalpha-first : PROJ_PER_KERNEL;
-            // Upload this block of projections to every GPU working on a piece.
+            // Upload this block of projections to every GPU working on a piece. Staged (one or two GPUs, all with a piece):
+            // through page-locked buffers, into the arrays and onto the streams CreateTextureParallel uses; else directly.
+            bool stageBlock = staged;
+            for (dev = 0; dev < deviceCount; dev++) if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) stageBlock = false;
+            if (stageBlock){
+                cudaArray* arrays[2] = {d_cuArrTex[b%2], deviceCount > 1 ? d_cuArrTex[2+(b%2)] : NULL};
+                copyToGpus(gpuids, &projections[(size_t)first*geo.nDetecU*geo.nDetecV], extentProj, arrays, stream, 2, 1);
+            }
             for (dev = 0; dev < deviceCount; dev++){
                 if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) continue;
                 cudaSetDevice(devIds[dev]);
-                CreateTextureParallel(&projections[(size_t)first*geo.nDetecU*geo.nDetecV],geo,&d_cuArrTex[2*dev+(b%2)],nproj,&texProj[2*dev+(b%2)],&stream[dev*2],false,kindIn);
+                CreateTextureParallel(&projections[(size_t)first*geo.nDetecU*geo.nDetecV],geo,&d_cuArrTex[2*dev+(b%2)],nproj,&texProj[2*dev+(b%2)],&stream[dev*2],false,kindIn,!stageBlock);
             }
             for (dev = 0; dev < deviceCount; dev++){
                 Geometry& g=geoArray[sp*deviceCount+dev];
@@ -540,7 +550,7 @@ void computeDeltasCubeParallel(Geometry geo, int i, Point3D* xyzorigin, Point3D*
 
     
 }  // END computeDeltasCube
-void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool alloc, cudaMemcpyKind kind)
+void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool alloc, cudaMemcpyKind kind, bool copy)
 {
         //cudaArray Descriptor
 #if IS_FOR_MATLAB_TIGRE
@@ -555,6 +565,7 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[0], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection_parallel:GPUmemory", "Backprojection (parallel beam)", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
         cudaCheckErrors("Texture memory allocation fail");
         }
+        if (copy){  // false: the caller has copied the projections already (page_locking.hpp)
         cudaMemcpy3DParms copyParams = {0};
         
         
@@ -565,6 +576,7 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         copyParams.kind     = kind;
         cudaMemcpy3DAsync(&copyParams,stream[0+1]);
         cudaCheckErrors("Texture memory data copy fail");
+        }
         //Array creation End
         
         cudaResourceDesc    texRes;

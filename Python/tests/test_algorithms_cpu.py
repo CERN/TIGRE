@@ -169,3 +169,32 @@ def test_algorithms_leave_geo_unchanged(problem, alg):
     assert after.keys() == before.keys()
     for key in before:
         np.testing.assert_array_equal(np.asarray(after[key]), np.asarray(before[key]), err_msg=key)
+
+
+def test_fdk_detector_offset_per_projection(monkeypatch):
+    # FDK used to fail on a per-projection offDetector (N, 2) with Wang weights (full circle, displaced
+    # detector), and padded the detector by the second projection's v offset. Each projection now gets Wang
+    # weights from its own offset, with one ramp for the scan, so that the weights of a ray and of the same
+    # ray seen from the other side add up to 2 even though the offset changes.
+    from tigre.algorithms import single_pass_algorithms as spa
+
+    filtered = []
+    monkeypatch.setattr(spa, "Atb", lambda proj, *args, **kwargs: filtered.append(proj))
+    geo = tigre.geometry(mode="cone", nVoxel=np.array([4, 4, 4]), default=True)
+    geo.nDetector = np.array([2, 512])
+    geo.dDetector = np.array([0.1, 0.1])
+    geo.sDetector = geo.nDetector * geo.dDetector
+    geo.offDetector = np.array([[0.0, -20.0], [0.0, -20.6]] * 20)  # two offsets in turn
+    angles = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    algs.fdk(np.ones((40, 2, 512), dtype=np.float32), geo, angles)
+    assert len(filtered) == 1
+
+    geo.check_geo(angles)
+    w, zgeo = spa._wang_weights(np.ones((40, 2, 512), dtype=np.float32), geo)
+    u = (np.arange(zgeo.nDetector[1]) - zgeo.nDetector[1] / 2 + 0.5) * zgeo.dDetector[1]
+    for i, j in ((0, 1), (1, 0)):
+        t_i, t_j = u + zgeo.offDetector[i, 1], u + zgeo.offDetector[j, 1]  # from the axis ray
+        both = (np.abs(t_i - geo.offDetector[i, 1]) < geo.sDetector[1] / 2) & (
+            np.abs(-t_i - geo.offDetector[j, 1]) < geo.sDetector[1] / 2)  # measured from both sides
+        opposite = np.interp(-t_i[both], t_j, w[j, 0])
+        np.testing.assert_allclose(w[i, 0, both] + opposite, 2, atol=1e-3)

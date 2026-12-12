@@ -14,11 +14,26 @@ thank you.
   their noise changes.
 
 ### Changed
+- `FDK` and `FBP` (Python and MATLAB) now correct for truncation by default: when the object is wider than the
+  detector, each detector row is continued past its edges before the ramp filter, instead of padded with zeros.
+  This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
+  truncated scans (most clinical CBCT) had. Option `truncation`: `"reflect"` (default; Ohnesorge et al. 2000's
+  "symmetric mirroring": the row reflected through its edge value with a cos^0.75 taper, on every edge, as their
+  threshold on the edge value depends on the object's attenuation), `"cylinder"` (the projection of a water cylinder
+  matching the edge's value and slope, after Hsieh et al. 2004) or `"edge"` (the edge value, fading to zero with
+  half a cosine); `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of
+  the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
+  `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
+  unchanged.
 - The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
   backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
   the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
   (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
   a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
+- The 3.3.1 speed note is revised: it now also compares TIGRE with ASTRA's development code (December 2026), whose
+  rewritten 3D projectors take away most of TIGRE's lead in 3D on one GPU, and are faster on several GPUs. The
+  measurements against ASTRA 2.5 are kept. The note also says that the slow backprojection with NumPy arrays on Linux
+  it described was fixed in 3.3.2 (#938).
 - MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
   also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
 - Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
@@ -32,6 +47,30 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- Copies between host arrays (NumPy, MATLAB) and one or two GPUs are asynchronous again, as they were up to 3.3.0.
+  3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
+  but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of
+  a forward projection, the projections of a backprojection (also on one GPU), and the result of the FDK-weighted
+  backprojection. They now go through small page-locked buffers (16 MB each), kept between calls. The forward
+  projection on two GPUs is up to 1.3 times faster (1024^3, Quadro RTX 6000). Three or more GPUs, split images, GPU
+  arrays and the results are unchanged.
+- `FDK` (Python and MATLAB) weighted every projection by the same angular step, so scans whose angles are not
+  equally spaced were weighted wrong: on a clinical Elekta short scan, where the gantry speeds up and slows down at
+  the ends, the image was about 5% too dark. Each projection now counts for half the angle between its neighbours.
+  Equally spaced angles give the same result as before. Python also uses each projection's `DSD/DSO` in this weight,
+  as MATLAB did, instead of the first projection's.
+- Parker weights (Python and MATLAB) decided whether a short scan's angles go up or down from every step, so a scan
+  whose gantry steps back by a few thousandths of a degree where it stops (as clinical Elekta scans do) got the
+  weights of the other direction, and strong streaks. The direction is now that of the whole scan, from the first to
+  the last angle. MATLAB's `ParkerWeight` also uses only the rotation angle of 3xN angles.
+- `FDK` with a detector offset that changes from projection to projection (`offDetector` of shape (N, 2) in Python,
+  2xN in MATLAB), as real scanners have. Python failed with Wang weights (full circle, displaced detector) and padded
+  the detector by the wrong offset; MATLAB used the first projection's offset for all, or refused Wang weights. Each
+  projection now gets its own Wang weights, cosine weights (Python ignored the offset in these) and Parker weights
+  (both languages ignored the offset there), with its own `DSD`, `DSO` and `COR`. A centred detector gives the same
+  result as before; with an offset, the weights above now include it, and Wang weights take `COR` into account the
+  same way everywhere (the padding ignored it in Python, the ramp's width in both). MATLAB's FDK warns that Wang weights are skipped on a short scan only when the detector
+  is offset, and its Parker default tests decreasing angles correctly.
 - `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise

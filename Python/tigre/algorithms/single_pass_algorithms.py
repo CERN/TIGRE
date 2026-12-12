@@ -58,9 +58,34 @@ def FDK(proj, geo, angles, **kwargs):
         counted twice. Default: on when the scan is circular and covers less
         than a full circle (the same rule as MATLAB). A number sets the
         smoothing parameter q of Wesarg et al. (True means q=1).
+    truncation : {"reflect", "cylinder", "edge"} or None, optional
+        Truncation correction, for objects wider than the detector: before the
+        ramp filter, each detector row is continued past both edges instead of
+        padded with zeros, which would give a bright ring at the edge of the
+        field of view. ``"reflect"`` (the default): Ohnesorge et al. 2000
+        (doi:10.1118/1.598855): the row reflected through its edge value (2*edge minus the
+        values inside), with a cos**0.75 taper, over at most
+        ``truncation_width``. ``"cylinder"``: the projection of a cylinder of
+        attenuation ``truncation_mu`` matching the row's value and slope at the
+        edge (Hsieh et al. 2004, doi:10.1118/1.1776673). ``"edge"``: the edge value, fading to zero;
+        it continues heavily truncated rows too far, which darkens the image.
+        None turns it off (plain FDK). When
+        the object fits on the detector, the rows end near zero and so does the
+        extension.
+    truncation_width : float, optional
+        How far the rows are continued at most, as a fraction of the detector
+        width. Default 0.35. (Ohnesorge et al. used about 1/15, which leaves
+        heavily truncated scans, such as small-field CBCT, too bright.)
+    truncation_mu : float, optional
+        Attenuation of the ``"cylinder"`` model, in the inverse of the
+        geometry's length unit. Default 0.02 (water, per mm, at about 70 keV).
+        Too large a value corrects too little (the ring partly comes back); too
+        small a value corrects a little too much. Change it for objects that are
+        not mostly water, or geometries not in mm.
     dowang : bool, optional
         Wang weights for a detector shifted with ``geo.offDetector`` (half-fan
-        scans). Default True; skipped on short scans.
+        scans), each projection with its own offset. Default True; skipped on
+        short scans and when the detector is centred on the rotation axis.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional
@@ -88,6 +113,9 @@ def FDK(proj, geo, angles, **kwargs):
 
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     dowang = kwargs["dowang"] if "dowang" in kwargs else True
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
     parker = kwargs.get("parker")
     if parker is None:
         # Same default as MATLAB's FDK: Parker weights for short circular scans
@@ -95,102 +123,19 @@ def FDK(proj, geo, angles, **kwargs):
         circular = a.ndim == 1 or not np.any(a[:, 1:])
         parker = circular and is_short_scan(angles)
 
-    def zeropadding(proj, geo):
-        zgeo = copy.deepcopy(geo)
-        if geo.offDetector.ndim == 2:
-            off = geo.offDetector[1, 0]
-        else:
-            off = geo.offDetector[1]
-        padwidth = int(2 * off / geo.dDetector[1])
-        zgeo.offDetector[1] = off - padwidth / 2 * geo.dDetector[1]
-        zgeo.nDetector[1] = abs(padwidth) + geo.nDetector[1]
-        zgeo.sDetector[1] = zgeo.nDetector[1] * zgeo.dDetector[1]
-
-        theta = (geo.sDetector[1] / 2 - abs(off)) * np.sign(off)
-
-        if off > 0:
-            zproj = np.zeros(
-                (proj.shape[0], proj.shape[1], proj.shape[2] + padwidth), dtype=proj.dtype
-            )
-            for ii in range(proj.shape[0]):
-                zproj[ii, :, :] = np.concatenate(
-                    (np.zeros((proj.shape[1], padwidth)), proj[ii, :, :]), axis=1
-                )
-        else:
-            zproj = np.zeros(
-                (proj.shape[0], proj.shape[1], proj.shape[2] + abs(padwidth)), dtype=proj.dtype
-            )
-            for ii in range(proj.shape[0]):
-                zproj[ii, :, :] = np.concatenate(
-                    (proj[ii, :, :], np.zeros((proj.shape[1], abs(padwidth)))), axis=1
-                )
-
-        return zproj, zgeo, theta
-
-    def preweighting2(proj, geo, theta):
-        """
-        Preweighting using Wang function
-
-        :param proj: np.array(dtype=float32),
-        Data input in the form of 3d
-
-        :param geo: tigre.utilities.geometry.Geometry
-        Geometry of detector and image (see examples/Demo code)
-
-        :param theta: np.array(dtype=float32)
-        Angles of projection, shape = (nangles,3) or (nangles,)
-
-        :return: np.array(dtype=float32), np.array(dtype=float32)
-
-        """
-
-        if not hasattr(geo, "COR"):
-            geo.COR = 0
-        offset = geo.offDetector[1]
-        offset = offset + (geo.DSD / geo.DSO) * geo.COR
-
-        us = np.arange(-geo.nDetector[1] / 2 + 0.5, geo.nDetector[1] / 2 - 0.5 + 1) * geo.dDetector[
-            1
-        ] + abs(offset)
-        us = us * geo.DSO / geo.DSD
-        abstheta = np.abs(theta * geo.DSO / geo.DSD)
-
-        w = np.ones(proj[0, :, :].shape)
-
-        for ii in range(geo.nDetector[1]):
-            t = us[ii]
-            if np.abs(t) <= abstheta:
-                w[:, ii] = 0.5 * (
-                    np.sin((np.pi / 2) * np.arctan(t / geo.DSO) / (np.arctan(abstheta / geo.DSO)))
-                    + 1
-                )
-            if t < -abstheta:
-                w[:, ii] = 0
-
-        if theta < 0:
-            w = np.fliplr(w)
-
-        proj_w = proj.copy()  # preallocation
-        for ii in range(proj.shape[0]):
-            proj_w[
-                ii,
-                :,
-                :,
-            ] = (
-                proj[ii, :, :] * w * 2
-            )
-
-        return proj_w, w
-
-    if not np.any(geo.offDetector):
-        dowang = False
+    geo = copy.deepcopy(geo)
+    geo.check_geo(angles)  # from here on DSD, DSO, COR, offDetector are given per projection
+    geo.checknans()
+    geo.filter = kwargs["filter"] if "filter" in kwargs else None
 
     # Wang's displaced-detector weights assume a FULL circle: they ramp one
     # side of the detector down and rely on the opposing (beta + pi) views to
     # bring the coverage back to uniform. On a short scan those views do not
     # exist, so the ramp survives into the image as a one-sided "teardrop"
-    # shading - and ANY non-zero offDetector (a sub-pixel calibration value is
-    # enough) switches the weights on. Skip them on short scans.
+    # shading - and ANY non-zero detector offset (a sub-pixel calibration value
+    # is enough) switches the weights on. Skip them on short scans.
+    if dowang and not np.any(_axis_offset(geo)):
+        dowang = False
     if dowang and is_short_scan(angles):
         if verbose:
             print("FDK: short scan - Wang detector-offset weights not applied "
@@ -200,38 +145,79 @@ def FDK(proj, geo, angles, **kwargs):
     if dowang:
         if verbose:
             print("FDK: applying detector offset weights")
-        # Zero-padding to avoid FFT-induced aliasing
-        zproj, zgeo, theta = zeropadding(proj, geo)
-        # Preweighting using Wang function to save memory
-        proj, _ = preweighting2(zproj, zgeo, theta)
+        proj, geo = _wang_weights(proj, geo)
 
-        # Replace original proj and geo
-        # proj = proj_w;
-        geo = zgeo
-
-    geo = copy.deepcopy(geo)
-    geo.check_geo(angles)
-    geo.checknans()
-    geo.filter = kwargs["filter"] if "filter" in kwargs else None
-    # Weight
-    xv = (
-        np.arange((-geo.nDetector[1] / 2) + 0.5, 1 + (geo.nDetector[1] / 2) - 0.5)
-        * geo.dDetector[1]
-    )
-    yv = (
-        np.arange((-geo.nDetector[0] / 2) + 0.5, 1 + (geo.nDetector[0] / 2) - 0.5)
-        * geo.dDetector[0]
-    )
-    (yy, xx) = np.meshgrid(xv, yv)
-
-    w = geo.DSD[0] / np.sqrt((geo.DSD[0] ** 2 + xx**2 + yy**2))
-    # the cosine weights are applied by the filtering, block by block as it copies the projections into its FFT
-    # buffer (the same values as a separate np.multiply pass, without that pass over all the data)
+    # cosine weights. When every projection has the same, the filtering applies them while it copies each
+    # block into its FFT buffer (no pass of their own over all the data)
     proj_filt = np.empty(proj.shape, dtype=np.float32)
-    proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=w,
-                          out=proj_filt)
+    if _same_for_all(geo.DSD) and _same_for_all(geo.offDetector):
+        weights = _cosine_weights(geo, 0)
+    else:
+        for i in range(proj.shape[0]):
+            np.multiply(proj[i], _cosine_weights(geo, i), out=proj_filt[i], casting="same_kind")
+        proj, weights = proj_filt, None
+    proj_filt = filtering(proj, geo, angles, parker=parker, verbose=verbose, workers=workers, weights=weights,
+                          out=proj_filt if weights is not None else None, truncation=truncation,
+                          truncation_width=truncation_width, truncation_mu=truncation_mu)
 
     return Atb(proj_filt, geo, geo.angles, "FDK", gpuids=gpuids)
+
+
+def _same_for_all(values):
+    values = np.asarray(values)
+    return bool(np.all(values == values[:1]))
+
+
+def _axis_offset(geo):
+    """Per projection: how far the detector centre is from where the ray through the rotation axis meets the
+    detector, along u (mm). offDetector moves the detector; COR moves source and detector together, which
+    moves that ray by COR * DSD / DSO. Needs a checked geometry (per-projection values)."""
+    return geo.offDetector[:, 1] + geo.DSD / geo.DSO * geo.COR
+
+
+def _cosine_weights(geo, i):
+    """FDK's cosine weights for projection i: DSD over the distance from the source to each pixel, measured
+    from the point of the detector closest to the source (which offDetector moves; COR does not)."""
+    u = (np.arange(geo.nDetector[1]) - geo.nDetector[1] / 2 + 0.5) * geo.dDetector[1] + geo.offDetector[i, 1]
+    v = (np.arange(geo.nDetector[0]) - geo.nDetector[0] / 2 + 0.5) * geo.dDetector[0] + geo.offDetector[i, 0]
+    return geo.DSD[i] / np.sqrt(geo.DSD[i] ** 2 + v[:, np.newaxis] ** 2 + u[np.newaxis, :] ** 2)
+
+
+def _wang_weights(proj, geo):
+    """Wang's weights for a detector displaced to one side of the rotation axis (Wang, Med. Phys. 29(7), 2002),
+    each projection with its own offset, COR, DSD and DSO. Pads the short side of the detector with zeros, so
+    that the filtered projections reach the whole field of view, and returns the padded projections (new
+    array) and geometry. A pixel at distance t from the axis ray (at the isocentre, positive on the long
+    side) gets twice 0 / 0.5 (1 + sin(pi/2 atan(t/DSO) / atan(T/DSO))) / 1 for t < -T / |t| <= T / t > T,
+    where T is how far the detector reaches on its short side: the least of all projections, so that the
+    weights of a ray and of the same ray seen from the other side add up to 2 also when the offset changes."""
+    off = _axis_offset(geo)
+    side = 1.0 if off.mean() > 0 else -1.0  # the side the detector is moved to
+    du = geo.dDetector[1]
+    pad = int(max(0.0, (2 * side * off).max()) / du)  # columns that make the longest projection symmetric
+    nu = int(geo.nDetector[1])
+    reach = geo.sDetector[1] / 2 - side * off  # how far each projection reaches on the short side, mm
+    big_t = np.abs(reach * geo.DSO / geo.DSD).min()  # the same ramp for all projections, at the isocentre
+
+    zgeo = copy.deepcopy(geo)
+    zgeo.nDetector[1] = nu + pad
+    zgeo.sDetector[1] = zgeo.nDetector[1] * du
+    zgeo.offDetector = geo.offDetector.astype(float)  # a copy, also when the input was integer
+    zgeo.offDetector[:, 1] -= side * pad * du / 2
+    zproj = np.zeros((proj.shape[0], proj.shape[1], nu + pad), dtype=proj.dtype)
+    cols = slice(pad, None) if side > 0 else slice(0, nu)
+
+    uz = (np.arange(nu + pad) - (nu + pad) / 2 + 0.5) * du
+    for i in range(proj.shape[0]):
+        dso, dsd = geo.DSO[i], geo.DSD[i]
+        t = side * (uz + (zgeo.offDetector[i, 1] + dsd / dso * geo.COR[i])) * dso / dsd
+        w = np.ones(nu + pad)
+        ramp = np.abs(t) <= big_t
+        w[ramp] = 0.5 * (np.sin((np.pi / 2) * np.arctan(t[ramp] / geo.DSO[i])
+                                / np.arctan(big_t / geo.DSO[i])) + 1)
+        w[t < -big_t] = 0
+        zproj[i][:, cols] = proj[i] * (2 * w[cols])
+    return zproj, zgeo
 
 
 fdk = FDK
@@ -258,6 +244,8 @@ def fbp(proj, geo, angles, **kwargs):
     ----------------
     filter : {"ram_lak", "shepp_logan", "cosine", "hamming", "hann"}, optional
         Filter applied to the projections. Default ``"ram_lak"``.
+    truncation, truncation_width, truncation_mu : optional
+        Truncation correction, as in ``fdk``. Default ``"reflect"``; None turns it off.
     workers : int, optional
         CPU threads used to filter the projections. Default: chosen automatically.
     verbose : bool, optional
@@ -282,8 +270,12 @@ def fbp(proj, geo, angles, **kwargs):
     workers = kwargs.get("workers")
     gpuids = kwargs["gpuids"] if "gpuids" in kwargs else None
     geox.filter = kwargs["filter"] if "filter" in kwargs else None
+    truncation = kwargs["truncation"] if "truncation" in kwargs else "reflect"
+    truncation_width = kwargs["truncation_width"] if "truncation_width" in kwargs else 0.35
+    truncation_mu = kwargs["truncation_mu"] if "truncation_mu" in kwargs else 0.02
 
-    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers)
+    proj_filt = filtering(copy.deepcopy(proj), geox, angles, parker=False, verbose=verbose, workers=workers,
+                          truncation=truncation, truncation_width=truncation_width, truncation_mu=truncation_mu)
     if not isinstance(geo.DSO, np.ndarray):
         weight= np.float32(geo.DSO / geo.DSD)
     else:

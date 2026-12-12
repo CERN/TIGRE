@@ -102,7 +102,7 @@ do { \
      *
      *
      **/
-    void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream);
+    void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream, bool staged);
 __constant__ Point3D projParamsArrayDev[4*MAX_PROJ_PER_LAUNCH];  // Dev means it is on device
 __constant__ float projFloatsArrayDev[2*MAX_PROJ_PER_LAUNCH];  // Dev means it is on device
 
@@ -352,6 +352,9 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     // empirical testing shows that when the image split is smaller than 1 (also implies the image is not very big), the time to
     // pin the memory is greater than the lost time in Synchronously launching the memcpys. This is only worth it when the image is too big.
    
+    // Two GPUs and an image that is not split: the image is not page-locked (worthPageLocking), so it goes to both GPUs
+    // at the same time through small page-locked buffers instead (page_locking.hpp).
+    const bool staged = stageImage(gpuData, splits, deviceCount);
 #ifndef NO_PINNED_MEMORY
     // tigre::hostRegister: an array that is already page-locked (e.g. pinned by PyTorch) is used as it is and not unregistered here.
     bool img_registered=false;
@@ -428,7 +431,7 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
         size_t linear_idx_start;
         // They are all the same size, except the last one.
         linear_idx_start= (size_t)sp*(size_t)geoArray[0].nVoxelX*(size_t)geoArray[0].nVoxelY*(size_t)geoArray[0].nVoxelZ;
-        CreateTextureInterp(gpuids,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,false,(gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice),stream);  // arrays allocated above
+        CreateTextureInterp(gpuids,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,false,(gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice),stream,staged);  // arrays allocated above
         cudaCheckErrors("Texture object creation fail");
         
         
@@ -647,8 +650,8 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     return 0;
 }
 // The copy goes on the stream of each GPU's kernels (stream[2*dev]), which orders it before them: the host does
-// not wait for it.
-void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream)
+// not wait for it (except when staged: copyToGpus returns when the copies are done).
+void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream, bool staged)
 {
     const unsigned int num_devices = gpuids.GetLength();
     //size_t size_image=geo.nVoxelX*geo.nVoxelY*geo.nVoxelZ;
@@ -667,7 +670,9 @@ void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry ge
         }
         
     }
-    for (unsigned int dev = 0; dev < num_devices; dev++){
+    if (staged)  // to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, imagedata, extent, d_cuArrTex, stream, 2, 0);
+    else for (unsigned int dev = 0; dev < num_devices; dev++){
         cudaMemcpy3DParms copyParams = {0};
         cudaSetDevice(gpuids[dev]);
         //Array creation

@@ -93,7 +93,7 @@ do { \
      **/
     
 // this definitionmust go here.
-void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind);
+void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind, bool staged);
 static void matchedKernelParams(const Geometry& geo, int i, Point3D* params);  // see its definition
 
 __global__ void matrixConstantMultiply(const Geometry geo,float* image,float constant){
@@ -356,6 +356,9 @@ int voxel_backprojection2(float * projections, Geometry geo, float* result,float
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,gpuids[0]);
 #endif
     if (gpuData) isHostRegisterSupported = 0;  // GPU memory: nothing to pin
+    // One or two GPUs and an image that is not split: the projections are not page-locked (worthPageLocking), so
+    // their copies go through small page-locked buffers instead, to keep them asynchronous (page_locking.hpp).
+    const bool staged = stageProjections(gpuData, split_image, deviceCount);
     // empirical testing shows that when the image split is smaller than 1 (also implies the image is not very big), the time to
     // pin the memory is greater than the lost time in Synchronously launching the memcpys. This is only worth it when the image is too big.
     // tigre::hostRegister: an array that is already page-locked (e.g. pinned by PyTorch) is used as it is and not unregistered here.
@@ -495,7 +498,7 @@ int voxel_backprojection2(float * projections, Geometry geo, float* result,float
                         &texProj   [(proj_block_split%2)*deviceCount],
                         stream, nStreamDevice,
                         (proj_block_split<2)&!proj&!img_slice,// Only allocate if its the first 2 calls
-                        (gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice));
+                        (gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice), staged);
                 // Stop here if the texture could not be made (e.g. out of memory),
                 // rather than run the kernels on a broken texture.
                 cudaCheckErrors("Texture creation fail");
@@ -678,7 +681,7 @@ int voxel_backprojection2(float * projections, Geometry geo, float* result,float
 
 
 
-void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind){
+void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind, bool staged){
     //size_t size_image=geo.nVoxelX*geo.nVoxelY*geo.nVoxelZ;
     int num_devices = gpuids.GetLength();
 #if IS_FOR_MATLAB_TIGRE
@@ -701,7 +704,9 @@ void CreateTexture2(const GpuIds& gpuids, float* projectiondata,Geometry geo,cud
             
         }
     }
-    for (unsigned int dev = 0; dev < num_devices; dev++){
+    if (staged)  // asynchronous, and to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, projectiondata, extent, d_cuArrTex, stream, nStreamDevice, 1);
+    else for (unsigned int dev = 0; dev < num_devices; dev++){
         cudaSetDevice(gpuids[dev]);
         cudaMemcpy3DParms copyParams = {0};
         //Array creation
