@@ -50,6 +50,14 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- The interpolated forward projector (`Ax(..., "interpolated")`, Python and MATLAB) now samples each ray only where
+  it crosses the image. In parallel beam with voxels thinner in y than in x (or, with `theta`, in z), rays could stop
+  before they had crossed the image, so some views were too small or all zero, without a warning: from about 4 times
+  thinner when DSO is much larger than the image, from 2 to 3 times when DSO is close to the image size. So were the
+  reconstructions that use this projector: `MLEM` and `FISTA` in Python; `PCSD`/`AwPCSD` and their `OS_` versions in
+  MATLAB, and any MATLAB iterative algorithm in parallel beam with `theta`/`psi` (`Ax` then switches to it). Results
+  that were not cut short are unchanged to the bit, and faster on 256^3 images: about 2 times in parallel beam, 3.5
+  times in cone beam with DSD = 2 DSO, and 600 times with the source far from the image (DSO of 2e5 voxels) (RTX 3090).
 - Copies between host arrays (NumPy, MATLAB) and one or two GPUs are asynchronous again, as they were up to 3.3.0.
   3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
   but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of

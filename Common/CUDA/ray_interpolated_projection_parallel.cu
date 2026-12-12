@@ -102,6 +102,37 @@ __constant__ Point3D projParamsArrayDev[4*PROJ_PER_BLOCK];  // Dev means it is o
 __constant__ float projFloatsArrayDev[2*PROJ_PER_BLOCK];  // Dev means it is on device
 
 
+// The interpolated image is zero outside the box (-1, n) of each axis, in the voxel units the rays are traced in
+// (voxel centres at 0 .. n-1): there the filter reads only the zero border. So of the samples s+i*v of a ray, only those in
+// that box can add to the sum. interpolatedSampleRange gives the range [first, last] of i that can: the box widened
+// by pad voxels against rounding, plus one sample at each end. first>last when the ray misses the box.
+static __device__ inline void interpolatedSlab(float s, float v, float n, float pad, float* lo, float* hi){
+    if (v==0.0f){
+        if (s<=-1.0f-pad || s>=n+pad){
+            *lo=INFINITY;
+            *hi=-INFINITY;
+        }
+        return;
+    }
+    float t1=(-1.0f-pad-s)/v;
+    float t2=(n+pad-s)/v;
+    *lo=fmaxf(*lo,fminf(t1,t2));
+    *hi=fminf(*hi,fmaxf(t1,t2));
+}
+static __device__ inline void interpolatedSampleRange(const Geometry& geo, float sx, float sy, float sz,
+        float vx, float vy, float vz, float* first, float* last){
+    float nx=(float)geo.nVoxelX, ny=(float)geo.nVoxelY, nz=(float)geo.nVoxelZ;
+    // One voxel, plus the float rounding of the sample points (1.1920929e-7f is FLT_EPSILON, 2^-23; the source can be
+    // far from the image).
+    float pad=1.0f+8.0f*1.1920929e-7f*(fabsf(sx)+fabsf(sy)+fabsf(sz)+nx+ny+nz);
+    float lo=-INFINITY, hi=INFINITY;
+    interpolatedSlab(sx,vx,nx,pad,&lo,&hi);
+    interpolatedSlab(sy,vy,ny,pad,&lo,&hi);
+    interpolatedSlab(sz,vz,nz,pad,&lo,&hi);
+    *first=floorf(lo)-1.0f;
+    *last=ceilf(hi)+1.0f;
+}
+
 
 __global__ void kernelPixelDetector_parallel_interpolated( Geometry geo,
         float* detector,
@@ -138,7 +169,6 @@ __global__ void kernelPixelDetector_parallel_interpolated( Geometry geo,
     Point3D deltaV = projParamsArrayDev[4*projNumber+2];
     Point3D source = projParamsArrayDev[4*projNumber+3];
     
-    float DSO = projFloatsArrayDev[2*projNumber+0];
     float maxdist = projFloatsArrayDev[2*projNumber+1];
     
     
@@ -178,12 +208,16 @@ __global__ void kernelPixelDetector_parallel_interpolated( Geometry geo,
     float i;
     
     
-    // limit the amount of mem access after the cube, but before the detector.
-    if ((2*DSO/geo.dVoxelX+maxdist)/geo.accuracy  <   length)
-        length=ceilf((2*DSO/geo.dVoxelX+maxdist)/geo.accuracy);
+    // Read only the samples that can be inside the image (see interpolatedSampleRange): the others are zero.
+    // Never before the old start (maxdist): i stays >= 0, and no sample is read that the old code skipped there.
+    float first,last;
+    interpolatedSampleRange(geo,S.x,S.y,S.z,vectX,vectY,vectZ,&first,&last);
+    first=fmaxf(first,floorf(maxdist/geo.accuracy));
+    if (last<length)
+        length=last;
     //Length is not actually a length, but the amount of memreads with given accuracy ("samples per voxel")
     
-    for (i=floorf(maxdist/geo.accuracy); i<=length; i=i+1){
+    for (i=first; i<=length; i=i+1){
         tx=vectX*i+S.x;
         ty=vectY*i+S.y;
         tz=vectZ*i+S.z;
