@@ -216,8 +216,10 @@ __global__ void kernelPixelDetector_parallel_interpolated( Geometry geo,
     if (last<length)
         length=last;
     //Length is not actually a length, but the amount of memreads with given accuracy ("samples per voxel")
-    
-    for (i=first; i<=length; i=i+1){
+    // Count the samples with an int: from 2^24 on, i=i+1 would not change a float i (source far from the image).
+    int nsamples=(first<=length) ? (int)(length-first)+1 : 0;
+    for (int n=0; n<nsamples; n++){
+        i=first+n;
         tx=vectX*i+S.x;
         ty=vectY*i+S.y;
         tz=vectZ*i+S.z;

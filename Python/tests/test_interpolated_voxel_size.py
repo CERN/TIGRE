@@ -7,9 +7,10 @@ sizes above 1 drop part or all of the object, and sizes below 1 divide by
 zero.
 
 Each ray also used to stop at a distance estimated from DSO and the voxel
-size. In parallel beam, with voxels much thinner in y than in x, that was
-before the ray had crossed the image (with or without theta and psi), so some
-views came out zero. Rays are now sampled where they cross the image.
+size. In parallel beam, with voxels much thinner in y than in x (or in z,
+with theta), that was before the ray had crossed the image, so some views
+came out zero; in cone beam it was when the image is far from the origin
+compared with DSO. Rays are now sampled where they cross the image.
 
 Needs a GPU. 64^3 at 12 views.
 """
@@ -32,7 +33,7 @@ def phantom():
     return img
 
 
-def _projections(phantom, mode, dvoxel, angles):
+def _projections(phantom, mode, dvoxel, angles, **geo_fields):
     geo = tigre.geometry(mode=mode, nVoxel=np.array([N, N, N]), default=True)
     geo.DSO = np.float32(1000)
     geo.DSD = np.float32(1536)
@@ -41,6 +42,8 @@ def _projections(phantom, mode, dvoxel, angles):
     geo.nDetector = np.array([2 * N, 2 * N])
     geo.dDetector = np.array([1.6, 1.6]) * max(dvoxel)
     geo.sDetector = geo.nDetector * geo.dDetector
+    for name, value in geo_fields.items():
+        setattr(geo, name, value)
 
     siddon = tigre.Ax(phantom, geo, angles, "Siddon")
     interp = tigre.Ax(phantom, geo, angles, "interpolated")
@@ -63,11 +66,32 @@ def test_interpolated_matches_siddon_with_euler_angles(phantom, mode, dvoxel):
     assert err < 0.05, f"interpolated vs Siddon relative error {err:.3f}"
 
 
-@pytest.mark.parametrize("mode", ["cone", "parallel"])
-def test_interpolated_view_sums_thin_y(phantom, mode):
-    # theta = psi = 0: no view may lose part of the image. The sum of each view is compared,
-    # as with rays along the voxel grid the two projectors differ more on this sharp phantom.
-    angles = np.linspace(0, 2 * np.pi, 12, endpoint=False, dtype=np.float32)
-    siddon, interp = _projections(phantom, mode, (1.0, 0.2, 1.0), angles)
+def _assert_view_sums(siddon, interp):
+    # No view may lose part of the image: the sum of each view is compared with Siddon's (the
+    # projections differ more, with rays along the voxel grid). The image is uniform, so its
+    # faces are not zero and the samples next to them count too.
     ratio = interp.sum(axis=(1, 2)) / siddon.sum(axis=(1, 2))
-    assert np.all(np.abs(ratio - 1) < 0.1), f"view sums interpolated / Siddon {np.round(ratio, 3)}"
+    assert np.all(np.abs(ratio - 1) < 0.03), f"view sums interpolated / Siddon {np.round(ratio, 3)}"
+
+
+@pytest.mark.parametrize("mode", ["cone", "parallel"])
+@pytest.mark.parametrize(
+    "dvoxel, theta",
+    [((1.0, 0.2, 1.0), 0.0), ((0.2, 1.0, 1.0), 1.0)],
+    ids=["thin-y", "thin-z-theta"],
+)
+def test_interpolated_view_sums_thin_voxels(mode, dvoxel, theta):
+    n = 12
+    angles = np.stack(
+        [np.linspace(0, 2 * np.pi, n, endpoint=False), np.full(n, theta), np.zeros(n)], axis=1
+    ).astype(np.float32)
+    uniform = np.ones((N, N, N), dtype=np.float32)
+    _assert_view_sums(*_projections(uniform, mode, dvoxel, angles))
+
+
+def test_interpolated_view_sums_cone_image_far_from_origin():
+    # The image is 150 from the origin and DSO is 100: it lies 218 to 282 from the source.
+    angles = np.linspace(-0.4, 0.4, 5, dtype=np.float32)
+    uniform = np.ones((N, N, N), dtype=np.float32)
+    far = dict(DSO=np.float32(100), DSD=np.float32(400), offOrigin=np.array([0.0, 0.0, -150.0]))
+    _assert_view_sums(*_projections(uniform, "cone", (1.0, 1.0, 1.0), angles, **far))
