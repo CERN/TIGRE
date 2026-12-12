@@ -134,7 +134,8 @@ for ii=1:length(opts)
 end
 
 if strcmpi(sampling,'equidistant')
-    indices = 1:max(1,round(n/num_angles)):n;
+    % exactly num_angles projections, spread evenly over the scan
+    indices = round(linspace(1,n,min(num_angles,n)));
 elseif strcmpi(sampling,'continuous')
     indices = 1:min(num_angles,n);
 else

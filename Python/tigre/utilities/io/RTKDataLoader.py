@@ -373,7 +373,8 @@ def parse_inputs(n, **kwargs):
 
     indices = np.arange(n)
     if sampling == "equidistant":
-        indices = indices[:: max(1, int(round(n / nangles)))]
+        # exactly nangles projections, spread evenly over the scan
+        indices = np.round(np.linspace(0, n - 1, min(nangles, n))).astype(int)
     elif sampling == "continuous":
         indices = indices[:nangles]
     elif sampling == "step":
