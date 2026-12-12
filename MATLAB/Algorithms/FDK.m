@@ -18,9 +18,8 @@ function [res]=FDK(proj,geo,angles,varargin)
 %              continued past both edges instead of padded with zeros, which
 %              would give a bright ring at the edge of the field of view.
 %              'reflect' (the default): Ohnesorge et al. 2000
-%              (doi:10.1118/1.598855), as in their
-%              paper: on edges that are truncated (above about 5 mm of
-%              water), the row reflected through its edge value (2*edge
+%              (doi:10.1118/1.598855): the row reflected through its
+%              edge value (2*edge
 %              minus the values inside), with a cos^0.75 taper, over at most
 %              'truncationwidth'. 'cylinder': the projection
 %              of a cylinder of attenuation 'truncationmu' matching the row's

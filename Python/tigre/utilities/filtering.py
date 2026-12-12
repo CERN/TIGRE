@@ -180,14 +180,16 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
     - "edge": the row's edge value, falling to zero over ext pixels with half a cosine. Removes the ring;
       treats the object as if it went on as thick as at the edge, so values come out a little low.
     - "reflect": Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, doi:10.1118/1.598855 ("symmetric mirroring";
-      TIGRE.bib: Ohnesorge2000truncation), Eqs. (1)-(5): only edges whose last nu/100 samples average more than 0.1
-      (a line integral: about 5 mm of water); there, k pixels outside goes 2*edge - (the value k pixels inside), so
-      value and slope continue, up to the first pixel inside that is more than twice the edge value (where the
-      reflection would go negative) and at most ext pixels, times a cos**0.75 taper from 1 on the first pixel
-      outside to 0 on the last one filled. Their ext is about a fifteenth of the detector width; TIGRE's default
+      TIGRE.bib: Ohnesorge2000truncation), Eqs. (2)-(5): k pixels outside goes 2*edge - (the value k pixels
+      inside), so value and slope continue, up to the first pixel inside that is more than twice the edge value
+      (where the reflection would go negative) and at most ext pixels, times a cos**0.75 taper from 1 on the first
+      pixel outside to 0 on the last one filled. Their ext is about a fifteenth of the detector width; TIGRE's default
       (truncation_width=0.35) is longer, because with a fifteenth heavily truncated scans (small-field CBCT) stay
       too bright: on CBCT scans simulated from two CTs and cut to a real detector's width, the mean error was 10-13
-      HU with 0.35, 15-16 HU with 0.5 and up to 117 HU with 1/15 (PR #1040).
+      HU with 0.35, 15-16 HU with 0.5 and up to 117 HU with 1/15 (PR #1040). Their Eq. (1), correcting only edges
+      above a line integral of 0.1, is not used: it depends on the units and the object's attenuation (an object 30
+      times lighter than a patient was left uncorrected), and an edge that is not truncated is near zero, so its
+      reflection stops within a pixel or two anyway.
     - "cylinder": the projection of a cylinder of attenuation mu whose projection has the row's value and slope at
       the edge (a line fitted to its last 8 samples): the local fit of Hsieh et al., Med. Phys. 31(9):2385-2391,
       2004, doi:10.1118/1.1776673 (TIGRE.bib: Hsieh2004truncation), Eqs. (7)-(8) and (A1)-(A4), without their
@@ -216,7 +218,6 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
     if fall is not None:
         fall = fall.astype(np.float32)
     m = min(8, nu)  # samples at each edge the "cylinder" model fits its value and slope to
-    nth = max(1, int(round(nu / 100)))
     x = np.arange(m) - (m - 1) / 2  # positions of the fitted samples, centred
     sides = (  # (where the extension goes, the measured samples next to the edge going inwards)
         (slice(last + 1, last + 1 + ext), lambda r, n: r[..., last - n + 1:last + 1][..., ::-1]),
@@ -251,8 +252,6 @@ def _row_extension(padding, nu, ext, method, du_iso, mu):
                 above = e > s2
                 length = above.argmax(-1)[..., None]
                 length[~np.take_along_axis(above, length, -1)] = n
-                # Eq. (1): the edge counts as truncated only if its last nu/100 samples are above the threshold
-                length[inner(rows, nth).mean(-1, keepdims=True) <= 0.1] = 0
                 np.subtract(s2, e, out=e)
                 e *= taper[length[..., 0]]
                 # the buffer is zero past the reflection: write only the n pixels it can fill

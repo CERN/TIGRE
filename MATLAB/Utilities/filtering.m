@@ -69,8 +69,8 @@ for ii=1:size(angles,2)
         % continue each row past the detector's edges instead of leaving zeros there
         du = geo.dDetector(1)*geo.DSO(ii)/geo.DSD(ii); % pixel size at the isocentre
         n = min(nu, max(ext+1, 8));
-        fproj(last+1:last+ext,:) = rowExtension(fproj(last:-1:last-n+1,:), truncation, ext, fall, du, nu);
-        fproj(first-ext:first-1,:) = flipud(rowExtension(fproj(first:first+n-1,:), truncation, ext, fall, du, nu));
+        fproj(last+1:last+ext,:) = rowExtension(fproj(last:-1:last-n+1,:), truncation, ext, fall, du);
+        fproj(first-ext:first-1,:) = flipud(rowExtension(fproj(first:first+n-1,:), truncation, ext, fall, du));
     end
     
     fproj = fft(fproj);   
@@ -86,16 +86,17 @@ end
 proj=permute(proj,[2 1 3]);
 end
 
-function e = rowExtension(inner, truncation, ext, fall, du, nu)
+function e = rowExtension(inner, truncation, ext, fall, du)
 % Truncation correction for one edge of a projection: the ext values outside the edge (the first one next
 % to it), for every row. inner holds the measured samples going inwards from the edge (inner(1,:) at it).
 % Same as _row_extension in Python's filtering.py.
 %   'edge': the edge value times a half cosine falling to zero over ext pixels.
 %   'reflect': Ohnesorge et al., Med. Phys. 27(1):39-46, 2000, doi:10.1118/1.598855 (TIGRE.bib:
-%       Ohnesorge2000truncation), Eqs. (1)-(5): only edges whose last nu/100
-%       samples average more than 0.1 (about 5 mm of water); there, k pixels outside goes 2*edge - (the value
-%       k pixels inside), up to the first pixel inside that is more than twice the edge value, times a
-%       cos^0.75 taper from 1 on the first pixel outside to 0 on the last one filled.
+%       Ohnesorge2000truncation), Eqs. (2)-(5): k pixels outside goes 2*edge - (the value k pixels inside),
+%       up to the first pixel inside that is more than twice the edge value, times a cos^0.75 taper from 1
+%       on the first pixel outside to 0 on the last one filled. Their Eq. (1), correcting only edges above a
+%       line integral of 0.1, is not used: it depends on the units and the object's attenuation, and an edge
+%       that is not truncated is near zero, so its reflection stops within a pixel or two anyway.
 %   'cylinder': the projection of a cylinder of attenuation truncation.mu whose projection has the value
 %       and slope of a line fitted to the last 8 samples (the local fit of Hsieh et al., Med. Phys.
 %       31(9):2385-2391, 2004, doi:10.1118/1.1776673, TIGRE.bib: Hsieh2004truncation, without their
@@ -112,10 +113,7 @@ switch lower(truncation.method)
         kk = (1:n)';
         % Ohnesorge's Eq. (5): 1 on the first pixel outside, 0 on the last one the reflection fills
         taper = max(cos(pi/2*(kk-1)./max(len-1,1)), 0).^0.75 .* (kk <= len & len >= 2);
-        % Eq. (1): the edge counts as truncated only if its last nu/100 samples are above 0.1
-        nth = min(max(1, round(nu/100)), size(inner,1));
-        gate = mean(inner(1:nth,:),1) > 0.1;
-        e(1:n,:) = (2*s - q).*taper.*gate;
+        e(1:n,:) = (2*s - q).*taper;
     case 'cylinder'
         mu = truncation.mu;
         m = min(8, size(inner,1));

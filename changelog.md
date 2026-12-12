@@ -18,8 +18,8 @@ thank you.
   detector, each detector row is continued past its edges before the ramp filter, instead of padded with zeros.
   This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
   truncated scans (most clinical CBCT) had. Option `truncation`: `"reflect"` (default; Ohnesorge et al. 2000's
-  "symmetric mirroring" as in their paper: on truncated edges, the row reflected through its edge value with a
-  cos^0.75 taper), `"cylinder"` (the projection of a water cylinder
+  "symmetric mirroring": the row reflected through its edge value with a cos^0.75 taper, on every edge, as their
+  threshold on the edge value depends on the object's attenuation), `"cylinder"` (the projection of a water cylinder
   matching the edge's value and slope, after Hsieh et al. 2004) or `"edge"` (the edge value, fading to zero with
   half a cosine); `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of
   the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
