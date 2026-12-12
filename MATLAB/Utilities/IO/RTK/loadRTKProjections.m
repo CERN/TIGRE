@@ -15,6 +15,9 @@ function [proj, indices] = loadRTKProjections(filepath, varargin)
 %             already and are not converted, unless 'I0' is given.
 %       'sampling', 'num_angles', 'sampling_step': which projections to
 %             load, as in RTKDataLoader.
+%       'convert': default true, convert the projections to line integrals.
+%             false: return them as stored in the file (for example raw
+%             detector counts), in their stored type.
 %
 %   See also RTKDataLoader, readMetaImage
 
@@ -24,11 +27,16 @@ if numel(dims) > 3
     error('TIGRE:RTKDataLoader:dims', '%s: expected a stack of 2D projections', filepath);
 end
 dims(end+1:3) = 1;
-[I0, indices] = parse_inputs(dims(3), varargin);
+[I0, convert, indices] = parse_inputs(dims(3), varargin);
 
 [data, ~] = readMetaImage(filepath);
 nv = size(data, 2);
 nu = size(data, 1);
+
+if ~convert
+    proj = permute(data(:, :, indices), [2 1 3]);
+    return
+end
 
 if isempty(I0) && isfloat(data)
     fprintf('%s: stored as floating-point numbers, taken to be line integrals already.\n', filepath);
@@ -74,9 +82,9 @@ end
 end
 
 
-function [I0, indices] = parse_inputs(n, argin)
+function [I0, convert, indices] = parse_inputs(n, argin)
 % n: number of projections in the file. indices: which of them to load, as in the other TIGRE data loaders.
-opts = {'i0','sampling','num_angles','sampling_step'};
+opts = {'i0','convert','sampling','num_angles','sampling_step'};
 defaults = ones(length(opts),1);
 % Check inputs
 nVarargs = length(argin);
@@ -108,6 +116,12 @@ for ii=1:length(opts)
                 I0 = [];
             else
                 I0 = val;
+            end
+        case 'convert'
+            if default
+                convert = true;
+            else
+                convert = val;
             end
         case 'sampling'
             if default

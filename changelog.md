@@ -13,6 +13,8 @@ thank you.
   Every per-projection parameter is converted (angles, detector and source offsets, distances) and checked against
   RTK's stored projection matrices. Also `read_metaimage` / `readMetaImage` for other MetaImage files, and
   `rtk_geo_to_tigre_geo` / `tigre_geo_to_rtk_geo` to convert geometries both ways. No ITK needed.
+  If the folder also has Varian's own files (`Scan.xml`, `Calibrations`), the projections get Varian's corrections
+  (blank scans, detector and kernel-based scatter, rings), as in `VarianDataLoader`; `vendor_corrections` turns this off.
 - `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
   1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
@@ -57,6 +59,9 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
+  summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
+  direction), and Python: `AIR-*` calibration folders, are now found.
 - Copies between host arrays (NumPy, MATLAB) and one or two GPUs are asynchronous again, as they were up to 3.3.0.
   3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
   but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of

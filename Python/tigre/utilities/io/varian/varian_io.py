@@ -315,23 +315,34 @@ def _air_normalize(proj: NDArray, airnorm: float) -> NDArray:
     return proj / airnorm
 
 
+def find_blank_files(filepath: PathLike, scan_params: ScanParams) -> list[str]:
+    """The blank (air) scans for the scan in filepath, in its Calibrations folder. Version 2.7 has
+    one per angle, named FilterBowtie_<rotation direction>_<n>.xim, or FilterBowtie_<n>.xim on some
+    systems; version 2.0 has one, FilterBowtie.xim (Filter.xim without a bowtie filter).
+    """
+    if scan_params.bowtie_filter is None:
+        names = ["Filter.xim"]
+    elif scan_params.version == ALLOWED_VERSIONS[1]:
+        names = [f"FilterBowtie_{scan_params.rot_direction()}*.xim", "FilterBowtie_*.xim"]
+    else:
+        names = ["FilterBowtie.xim"]
+    # the folder is Air-* or AIR-*, depending on the system
+    for name in names:
+        files = sorted(
+            glob.glob(os.path.join(filepath, "Calibrations", "[Aa][Ii][Rr]-*", "**", name), recursive=True)
+        )
+        if files:
+            return files
+    raise RuntimeError(f"No blank scan ({' or '.join(names)}) in {os.path.join(filepath, 'Calibrations')}")
+
+
 def load_blank_projections(filepath: PathLike, scan_params: ScanParams) -> ProjData:
     """Loads blank projection(s) and angles from xim files. Projection(s) are divided by air
     normalization factor. If Varian version 2.7, multiple blank projections are loaded and sorted
     according to angle. If Varian version 2.0, single blank projection is loaded and angles array
     is empty.
     """
-    if scan_params.bowtie_filter is None:
-        blank_fname = "Filter.xim"
-    else:
-        rot_str = (
-            f"_{scan_params.rot_direction()}*" if scan_params.version == ALLOWED_VERSIONS[1] else ""
-        )
-        blank_fname = f"FilterBowtie{rot_str}.xim"
-
-    blank_filepath = glob.glob(
-        os.path.join(filepath, "Calibrations", "Air-*", "**", blank_fname), recursive=True
-    )
+    blank_filepath = find_blank_files(filepath, scan_params)
 
     if scan_params.version not in ALLOWED_VERSIONS:
         raise ValueError(

@@ -34,13 +34,38 @@ function [proj, geo, angles] = RTKDataLoader(filepath, varargin)
 %                    them. Useful for 'equidistant' and 'continuous' loading
 %           'sampling_step': step to load when loading projections.
 %                   Default=1. Useful for 'step' loading.
+%           'vendor_corrections': default true. If the folder also holds
+%                  the scanner's own files for correcting the projections,
+%                  use them instead of I0. Varian scans (Scan.xml and the
+%                  Calibrations folder, as TrueBeam writes them; COBRA2026's
+%                  Varian cases have them): the corrections of
+%                  VarianDataLoader, by VarianCorrectProjections (blank
+%                  scans, detector and kernel-based scatter, rings), slower
+%                  than I0. Not used if 'I0' is given or the projections are
+%                  floating-point.
 %
 %   See also loadRTKProjections, readRTKGeometry, readMetaImage
 
-[projections, opts] = parse_inputs(varargin);
+[projections, vendorCorrections, opts] = parse_inputs(varargin);
 [geometryFile, projectionFile] = findFiles(filepath, projections);
 [geo, angles] = readRTKGeometry(geometryFile, projectionFile);
-[proj, indices] = loadRTKProjections(projectionFile, opts{:});
+
+% A Varian scan folder (Scan.xml and Calibrations, as TrueBeam writes them) with the raw counts
+folder = fileparts(geometryFile);
+[~, header] = readMetaImage(projectionFile, 'HeaderOnly', true);
+if vendorCorrections && ~any(strcmpi(opts(1:2:end), 'I0')) && ~any(strcmp(header.ElementType, {'MET_FLOAT', 'MET_DOUBLE'})) ...
+        && exist(fullfile(folder, 'Scan.xml'), 'file') && exist(fullfile(folder, 'Calibrations'), 'dir')
+    fprintf(['%s: a Varian scan folder: applying Varian''s corrections (blank scans, detector and kernel-based ' ...
+             'scatter, rings). ''vendor_corrections'', false to skip them.\n'], folder);
+    [counts, indices] = loadRTKProjections(projectionFile, opts{:}, 'convert', false);
+    if max(indices) > size(angles, 2)
+        error('TIGRE:RTKDataLoader:files', '%s and %s have different numbers of projections', geometryFile, projectionFile);
+    end
+    % Varian's kV source angle (gantry angle + 90, as VarianDataLoader) is RTK's gantry angle - 180
+    proj = VarianCorrectProjections(counts, rad2deg(angles(1, indices)) - 180, folder, geo);
+else
+    [proj, indices] = loadRTKProjections(projectionFile, opts{:});
+end
 if max(indices) > size(angles, 2)
     error('TIGRE:RTKDataLoader:files', '%s and %s have different numbers of projections', geometryFile, projectionFile);
 end
@@ -88,17 +113,20 @@ end
 end
 
 
-function [projections, opts] = parse_inputs(argin)
-% projections: the 'projections' option ('' if not given). opts: the other options, for loadRTKProjections,
-% which checks them.
+function [projections, vendorCorrections, opts] = parse_inputs(argin)
+% projections and vendorCorrections: the 'projections' ('' if not given) and 'vendor_corrections' (default true)
+% options. opts: the other options, for loadRTKProjections, which checks them.
 if mod(length(argin),2)
     error('TIGRE:RTKDataLoader:InvalidInput','Invalid number of inputs')
 end
 projections = '';
+vendorCorrections = true;
 opts = {};
 for ii=1:2:length(argin)
     if strcmpi(argin{ii},'projections')
         projections = argin{ii+1};
+    elseif strcmpi(argin{ii},'vendor_corrections')
+        vendorCorrections = argin{ii+1};
     else
         opts = [opts, argin(ii:ii+1)]; %#ok<AGROW>
     end

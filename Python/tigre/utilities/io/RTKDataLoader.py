@@ -46,6 +46,15 @@ def RTKDataLoader(filepath, **kwargs):
         Number of projections to load. Default: all.
     sampling_step : int, optional
         Step for ``sampling="step"``. Default 1.
+    vendor_corrections : bool, optional
+        Default True. If the folder also holds the scanner's own files for
+        correcting the projections, use them instead of ``I0``. Varian scans
+        (``Scan.xml`` and the ``Calibrations`` folder, as TrueBeam writes
+        them; COBRA2026's Varian cases have them): the corrections of
+        :func:`VarianDataLoader`, by
+        ``tigre.utilities.io.VarianDataLoader.correct_projections`` (blank
+        scans, detector and kernel-based scatter, rings), slower than ``I0``.
+        Not used if ``I0`` is given or the projections are floating-point.
 
     Returns
     -------
@@ -57,9 +66,29 @@ def RTKDataLoader(filepath, **kwargs):
         Projection angles in radians.
     """
     projections = kwargs["projections"] if "projections" in kwargs else None
+    vendor_corrections = kwargs["vendor_corrections"] if "vendor_corrections" in kwargs else True
     geometry_file, projection_file = findFiles(filepath, projections)
     geo, angles = readRTKGeometry(geometry_file, projection_file)
-    proj, indices = loadRTKProjections(projection_file, **kwargs)
+
+    # A Varian scan folder (Scan.xml and Calibrations, as TrueBeam writes them) with the raw counts
+    folder = Path(geometry_file).parent
+    element_type = read_metaimage(projection_file, header_only=True)[1]["ElementType"]
+    if (vendor_corrections and "I0" not in kwargs and element_type not in ("MET_FLOAT", "MET_DOUBLE")
+            and (folder / "Scan.xml").is_file() and (folder / "Calibrations").is_dir()):
+        from .VarianDataLoader import correct_projections
+
+        print(f"{folder}: a Varian scan folder: applying Varian's corrections (blank scans, detector and "
+              "kernel-based scatter, rings). vendor_corrections=False to skip them.")
+        counts, indices = loadRTKProjections(projection_file, **dict(kwargs, convert=False))
+        if indices.max() >= len(angles):
+            raise ValueError(
+                f"{geometry_file} and {projection_file} have different numbers of projections"
+            )
+        # Varian's kV source angle (gantry angle + 90, as VarianDataLoader) is RTK's gantry angle - 180
+        gantry = np.degrees(angles[indices, 0] if np.ndim(angles) == 2 else angles[indices])
+        proj = correct_projections(counts, gantry - 180, folder, geo)
+    else:
+        proj, indices = loadRTKProjections(projection_file, **kwargs)
     if proj.shape[0] > len(angles) or indices.max() >= len(angles):
         raise ValueError(
             f"{geometry_file} and {projection_file} have different numbers of projections"
@@ -212,6 +241,9 @@ def loadRTKProjections(filepath, **kwargs):
         The projections file (``.mha`` or ``.mhd``).
     I0, sampling, num_angles, sampling_step
         As in :func:`RTKDataLoader`.
+    convert : bool, optional
+        Default True: convert the projections to line integrals. False: return
+        them as stored in the file (for example raw detector counts).
 
     Returns
     -------
@@ -222,6 +254,7 @@ def loadRTKProjections(filepath, **kwargs):
         Which projections of the file were loaded (0-based).
     """
     I0 = kwargs["I0"] if "I0" in kwargs else None
+    convert = kwargs["convert"] if "convert" in kwargs else True
     data, header = read_metaimage(filepath)
     if data.ndim == 2:  # a single projection
         data = data[np.newaxis]
@@ -233,6 +266,8 @@ def loadRTKProjections(filepath, **kwargs):
     indices = parse_inputs(data.shape[0], **kwargs)
     if indices.size != data.shape[0]:
         data = data[indices]
+    if not convert:
+        return data, indices
 
     if I0 is None and data.dtype.kind == "f":
         print(f"{filepath}: stored as floating-point numbers, taken to be line integrals already.")

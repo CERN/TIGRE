@@ -128,6 +128,14 @@ or its geometry file; a projections file with another name goes in
   The conversion is also available on its own, both ways:
   `rtk_geo_to_tigre_geo` and `tigre_geo_to_rtk_geo` (Python, in
   `tigre.utilities.rtk_geometry`; MATLAB, in `Utilities`).
+- **Varian scans.** If the folder also has Varian's own files, `Scan.xml` and
+  the `Calibrations` folder (as TrueBeam writes them; COBRA2026's Varian cases
+  have them), the projections are corrected as `VarianDataLoader` does: blank
+  (air) scans, detector and kernel-based scatter, and rings. This is slower
+  than a single `I0` (minutes for a full scan). It is skipped if you give `I0`,
+  or with `vendor_corrections=False` (MATLAB: `'vendor_corrections', false`).
+  The `.mha` file does not keep each projection's exposure reading, so one
+  value is used for the whole scan.
 - **Volume.** The file does not say which volume to reconstruct. The default
   covers the field of view, in cubic voxels the size of a detector pixel at the
   isocentre, at most 512 across; change `geo.nVoxel`, `geo.dVoxel` and
