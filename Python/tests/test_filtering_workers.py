@@ -84,3 +84,37 @@ def test_default_workers(monkeypatch):
     assert 1 <= default_workers() <= filtering_module.MAX_WORKERS
     monkeypatch.setattr(filtering_module, "MAX_WORKERS", 1)
     assert default_workers() == 1
+
+
+@pytest.mark.parametrize("nv", [1, 40])  # one-row detectors go through the thin-detector path
+@pytest.mark.parametrize("method", ["reflect", "cylinder", "edge"])
+def test_truncation_correction(nv, method):
+    # Rows that do not end at zero (an object wider than the detector) end in a step after the zero padding,
+    # which the ramp filter turns into an overshoot at the edges: a bright ring in FDK. Continuing the rows
+    # past the edges removes it; truncation=None is the plain zero padding.
+    geo, angles = _geo(4, nv, 200)
+    rows = np.ones((4, nv, 200), dtype=np.float32)
+    plain = filtering(rows.copy(), geo, angles, parker=False, truncation=None)
+    corrected = filtering(rows.copy(), geo, angles, parker=False, truncation=method)
+    assert np.abs(corrected).max() < 0.5 * np.abs(plain).max()
+    # projections that end at zero (over more than the extension's width) do not change
+    proj = _proj(4, nv, 200)
+    proj[..., :60] = proj[..., -60:] = 0
+    np.testing.assert_array_equal(
+        filtering(proj.copy(), geo, angles, parker=False, truncation=method, truncation_width=0.25),
+        filtering(proj.copy(), geo, angles, parker=False, truncation=None))
+
+
+def test_truncation_cylinder_continues_a_cylinder():
+    # "cylinder" fits a cylinder of the given attenuation to each edge: a truncated cylinder comes back whole
+    from tigre.utilities.filtering import _row_extension
+
+    mu, nu, du, radius, centre = 0.02, 200, 1.0, 150.0, 30.0
+    size, ext = 1024, 150
+    pad = (size - nu) // 2
+    t = (np.arange(size) - pad - nu / 2 + 0.5) * du
+    whole = 2 * mu * np.sqrt(np.maximum(radius**2 - (t - centre) ** 2, 0))
+    row = np.zeros((1, size))
+    row[0, pad:pad + nu] = whole[pad:pad + nu]
+    _row_extension(pad, nu, ext, "cylinder", np.array([du]), mu)(row, 0)
+    np.testing.assert_allclose(row[0], whole, atol=0.05 * whole.max())
