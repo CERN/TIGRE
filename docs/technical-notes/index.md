@@ -1,8 +1,8 @@
 ---
-og:description: "Technical notes on how parts of TIGRE work inside, such as its Siddon ray tracing and the speed of its projectors."
+og:description: "Technical notes on how parts of TIGRE work inside, such as its Siddon ray tracing."
 myst:
   html_meta:
-    description: "Technical notes on how parts of TIGRE work inside, such as its Siddon ray tracing and the speed of its projectors."
+    description: "Technical notes on how parts of TIGRE work inside, such as its Siddon ray tracing."
 ---
 
 # Technical notes
@@ -17,14 +17,8 @@ page.
   the usual implementation and how the projector avoids them, and why it is
   now faster. November 2026, revised for TIGRE 3.3.1.
 
-[](speed-3.3.1/index.md)
-: The speed of TIGRE 3.3.1's projectors and backprojectors on one and
-  several GPUs, from 2D to 1536³ problems, measured against the ASTRA Toolbox,
-  and the changes in 3.3.1 that made them faster. November 2026.
-
 ```{toctree}
 :hidden:
 
 siddon/index
-speed-3.3.1/index
 ```

@@ -181,10 +181,10 @@ detectors. Geometric parameters are defined per projection, not per scan.
 :::
 
 :::{grid-item}
-**[State-of-the-art speed](technical-notes/speed-3.3.1/index.md)**
+**[State-of-the-art speed](user-guide/performance-tuning.md)**
 
-Optimised CUDA projectors and backprojectors, among the fastest available,
-that split problems larger than GPU memory across one or several GPUs.
+Optimised CUDA projectors and backprojectors that split problems larger
+than GPU memory across one or several GPUs.
 :::
 
 :::{grid-item}
