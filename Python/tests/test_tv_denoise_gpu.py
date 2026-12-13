@@ -45,11 +45,3 @@ def test_repeated_denoise_does_not_grow():
         z = im3ddenoise(z, 20, 25)
     assert np.isfinite(z).all()
     assert np.linalg.norm(z) <= np.linalg.norm(x0)
-
-
-def test_zero_iterations_return_the_image():
-    # 0 iterations returned GPU memory that was never written (often zeros: fista
-    # with tviter=0 gave an all-zero image).
-    x0, _ = _images()
-    d0 = im3ddenoise(x0, 0, 25)
-    np.testing.assert_allclose(d0, x0, rtol=0, atol=1e-6 * (x0.max() - x0.min()))

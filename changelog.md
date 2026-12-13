@@ -74,12 +74,6 @@ thank you.
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
   was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
-- The TV functions with 0 iterations returned memory that was never written instead of the image, without any error:
-  `im3ddenoise`, `minTV`, `AwminTV` and `minPICCS` (Python), `im3DDenoise`, `minimizeTV`, `minimizeAwTV` and
-  `minimizeTV_prior` (MATLAB). Algorithms with a TV step, such as `fista` and `asd_pocs`, could then give an all-zero
-  image with `tviter=0`. These functions now return their input with 0 iterations (`im3ddenoise` and `im3DDenoise` up
-  to rounding, as they scale the image to [0, 1] and back), so `tviter=0` leaves the image as it is at the TV step. A
-  negative number of iterations, which ran practically forever, is now treated as 0.
 
 ## 3.3.3 (2026-12-06)
 
