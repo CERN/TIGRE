@@ -95,28 +95,50 @@ inline bool stageProjections(bool gpuData, unsigned long splits, int deviceCount
 }
 #endif
 
-// The page-locked buffers of copyToGpus and copyFromGpus: at least `count` buffers of at least `bytes` each,
-// allocated on first use and kept between calls (page-locking memory is slow), so the calls must not run
-// concurrently (MATLAB, and Python with the GIL held, do not). NULL if the memory cannot be page-locked.
+// The page-locked buffers of copyToGpus and copyFromGpus. They belong to one call of a projector or backprojector:
+// allocated on first use in the call (at least `count` buffers of at least `bytes` each; NULL if the memory cannot be
+// page-locked) and freed by freeStagingBuffers() before the call returns, also when it fails. They are never kept
+// between calls: anything between two calls may reset the GPU (MATLAB's reset(gpuDevice), TIGRE's own error
+// handling), which frees page-locked memory, and copying into it then crashes MATLAB. Calls must not run
+// concurrently (MATLAB, and Python with the GIL held, do not).
+struct StagingBuffers {
+    float** buf;
+    int count;
+    size_t bytes;
+};
+inline StagingBuffers& stagingState() {
+    static StagingBuffers state = {NULL, 0, 0};
+    return state;
+}
+
+inline void freeStagingBuffers() {
+    StagingBuffers& s = stagingState();
+    for (int b = 0; b < s.count; b++)
+        if (s.buf[b] && cudaFreeHost(s.buf[b]) != cudaSuccess)
+            cudaGetLastError();  // already freed by a GPU reset after an error: not the caller's error
+    free(s.buf);
+    s.buf = NULL; s.count = 0; s.bytes = 0;
+}
+
 inline float** stagingBuffers(int count, size_t bytes) {
-    static float** buf = NULL;
-    static int bufCount = 0;
-    static size_t bufBytes = 0;
-    if (count <= bufCount && bytes <= bufBytes) return buf;
-    for (int b = 0; b < bufCount; b++) if (buf[b]) cudaFreeHost(buf[b]);
-    free(buf);
-    bufCount = count > bufCount ? count : bufCount;
-    bufBytes = bytes > bufBytes ? bytes : bufBytes;
-    buf = (float**)calloc(bufCount, sizeof(float*));
-    for (int b = 0; buf && b < bufCount; b++) {
-        if (cudaMallocHost((void**)&buf[b], bufBytes) != cudaSuccess) {
+    StagingBuffers& s = stagingState();
+    if (count <= s.count && bytes <= s.bytes) return s.buf;
+    const int newCount = count > s.count ? count : s.count;
+    const size_t newBytes = bytes > s.bytes ? bytes : s.bytes;
+    freeStagingBuffers();
+    s.buf = (float**)calloc(newCount, sizeof(float*));
+    if (!s.buf) return NULL;
+    s.count = newCount;
+    s.bytes = newBytes;
+    for (int b = 0; b < s.count; b++) {
+        if (cudaMallocHost((void**)&s.buf[b], s.bytes) != cudaSuccess) {
             cudaGetLastError();  // not an error for the caller: it copies directly, as before
-            for (int c = 0; c < bufCount; c++) if (buf[c]) cudaFreeHost(buf[c]);
-            free(buf);
-            buf = NULL; bufCount = 0; bufBytes = 0;
+            s.buf[b] = NULL;
+            freeStagingBuffers();
+            return NULL;
         }
     }
-    return buf;
+    return s.buf;
 }
 
 // Copy the same host array (extent.depth slices of extent.width*extent.height floats) to the cudaArray d_cuArrTex[dev]
@@ -128,7 +150,8 @@ inline void copyToGpus(const GpuIds& gpuids, const float* data, cudaExtent exten
     const int n = gpuids.GetLength();
     const size_t slice = extent.width * extent.height * sizeof(float);
     const size_t chunk = slice > ((size_t)16 << 20) ? slice : ((size_t)16 << 20);
-    float** buf = stagingBuffers(2, chunk);
+    // Less than two chunks: nothing to overlap, and page-locking the buffers would cost more than the copy saves.
+    float** buf = slice * extent.depth >= 2 * chunk ? stagingBuffers(2, chunk) : NULL;
     const size_t per = buf ? chunk / slice : extent.depth;  // slices per chunk (no buffers: all at once, as before)
     for (size_t z0 = 0, i = 0; z0 < extent.depth; z0 += per, i++) {
         const size_t k = (extent.depth - z0 < per) ? extent.depth - z0 : per;
@@ -167,9 +190,10 @@ inline void copyFromGpus(const GpuIds& gpuids, float** src, float** dst, const s
                          cudaStream_t* stream, int streamsPerGpu, int streamOffset) {
     const int n = gpuids.GetLength();
     const size_t chunk = (size_t)16 << 20;
-    float** buf = stagingBuffers(2 * n, chunk);
     size_t most = 0;
     for (int dev = 0; dev < n; dev++) if (bytes[dev] > most) most = bytes[dev];
+    // Less than two chunks: nothing to overlap, and page-locking the buffers would cost more than the copy saves.
+    float** buf = most >= 2 * chunk ? stagingBuffers(2 * n, chunk) : NULL;
     for (int dev = 0; dev < n; dev++) {  // no buffers: copy directly, as before; else start each GPU's first chunk
         if (bytes[dev] == 0) continue;
         cudaSetDevice(gpuids[dev]);

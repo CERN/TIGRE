@@ -62,7 +62,7 @@ thank you.
   3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
   but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of
   a forward projection, the projections of a backprojection (also on one GPU), and the result of the FDK-weighted
-  backprojection. They now go through small page-locked buffers (16 MB each), kept between calls. The forward
+  backprojection. They now go through small page-locked buffers (16 MB each), freed at the end of each call. The forward
   projection on two GPUs is up to 1.3 times faster (1024^3, Quadro RTX 6000). Three or more GPUs, split images, GPU
   arrays and the results are unchanged.
 - `FDK` (Python and MATLAB) weighted every projection by the same angular step, so scans whose angles are not
