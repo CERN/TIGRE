@@ -59,6 +59,7 @@ GROUPS = {
         "Utilities/IO/VarianCBCT/VarianDataLoader.m",
         "Utilities/IO/DXChange/DXChangeDataLoader.m",
         "Utilities/IO/Dicom/dicomDataLoader.m",
+        "Utilities/IO/Export/saveVolume.m",
     ],
     "plugins": ["Plugins/pCT/pCTCubicSpline.m", "Plugins/DualEnergy/DeDecompose.m", "Plugins/DualEnergy/MakeVMproj.m"],
 }

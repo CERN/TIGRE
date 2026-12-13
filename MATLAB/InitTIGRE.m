@@ -29,6 +29,7 @@ addpath('./Utilities/IO/Bruker');
 addpath('./Utilities/IO/YXLON');
 addpath('./Utilities/IO/Diondo');
 addpath('./Utilities/IO/DXChange');
+addpath('./Utilities/IO/Export');
 addpath('./Utilities/GPU');
 
 addpath(genpath('./Test_data'));

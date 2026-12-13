@@ -8,6 +8,9 @@ thank you.
 ## Unreleased
 
 ### Added
+- `tigre.utilities.io.save_volume(img, geo, filename)` (Python) and `saveVolume(img, geo, filename)` (MATLAB): save
+  a reconstruction as an NRRD file (`.nrrd`, or `.nhdr` with the data in a separate file), with its voxel size and
+  position, to open it in 3D Slicer, StradView, ParaView or ITK. More formats are planned (#979).
 - `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
   1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
