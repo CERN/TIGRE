@@ -36,6 +36,12 @@ else
     end
 end
 
+if ng<0
+    error('TIGRE:minimizeTV:InvalidInput','The number of iterations should be 0 or more')
+end
+if ng==0 % no iterations: the image as it is
+    return
+end
 img=minTV(img,dtvg,ng,gpuids.devices);
 
 end

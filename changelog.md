@@ -39,20 +39,18 @@ thank you.
   the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
   `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
   unchanged.
-- The 3.3.1 speed note, the Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two
-  backprojector changes taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also
-  the design of TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host
-  (#901, #912). The speed note also corrects how it described ASTRA 2.5's interpolating projector: in 3D it reads
-  a 3D texture, as TIGRE's does; layered textures are only in ASTRA's development code.
-- The 3.3.1 speed note is revised: it now also compares TIGRE with ASTRA's development code (December 2026), whose
-  rewritten 3D projectors take away most of TIGRE's lead in 3D on one GPU, and are faster on several GPUs. The
-  measurements against ASTRA 2.5 are kept. The note also says that the slow backprojection with NumPy arrays on Linux
-  it described was fixed in 3.3.2 (#938).
+- The Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two backprojector changes
+  taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also the design of
+  TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host (#901, #912).
+- The 3.3.1 speed note (`docs/technical-notes/speed-3.3.1/`) is removed, and the Siddon note keeps only its
+  measurements of TIGRE itself.
 - MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
   also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
 - Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
   MIT licence and copyright notice are now included with it, as that licence requires, and the package metadata
   says `BSD-3-Clause AND MIT`.
+- The TV functions listed under Fixed stop with an error for a negative number of iterations (`ValueError` in Python),
+  and so do the algorithms with a TV step for a negative `tviter`. It made them run practically forever.
 
 ### Deprecated
 - `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
@@ -64,6 +62,16 @@ thank you.
 - Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
   summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
   direction), and Python: `AIR-*` calibration folders, are now found.
+- The interpolated forward projector (`Ax(..., "interpolated")`, Python and MATLAB) now samples each ray only where
+  it crosses the image. Rays could stop before they had crossed the image, so some views were too small or all zero,
+  without a warning: in parallel beam with voxels thinner in y than in x (or, with `theta`, in z), from about 4 times
+  thinner when DSO is much larger than the image and 2 to 3 times when it is close to the image size; and in cone
+  beam with the image far off the origin compared with DSO. So were the reconstructions that use this projector:
+  `MLEM` and `FISTA` in Python; `PCSD`/`AwPCSD` and their `OS_` versions in MATLAB, and any MATLAB iterative algorithm
+  in parallel beam with `theta`/`psi` (`Ax` then switches to it). Results that were not cut short stay the same (to
+  the bit in all the geometries tested), and are faster on 256^3 images: about 2 times in parallel beam, 3.5 in cone
+  beam with DSD = 2 DSO, 600 with DSO = 2e5 voxels (RTX 3090). `Ax` no longer hangs when the image is more than 2^24
+  samples (8e6 voxels at `accuracy` 0.5) from the source.
 - Copies between host arrays (NumPy, MATLAB) and one or two GPUs are asynchronous again, as they were up to 3.3.0.
   3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
   but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of
@@ -92,6 +100,10 @@ thank you.
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
   was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
+- The TV functions with 0 iterations returned memory that was never written instead of the image, without any error:
+  `im3ddenoise`, `minTV`, `AwminTV` and `minPICCS` (Python), `im3DDenoise`, `minimizeTV`, `minimizeAwTV` and
+  `minimizeTV_prior` (MATLAB). The algorithms with a TV step, such as `fista`, `sart_tv` and `asd_pocs`, then gave an
+  all-zero image with `tviter=0`. These functions now return the image, so `tviter=0` skips the TV step.
 
 ## 3.3.3 (2026-12-06)
 
@@ -294,8 +306,7 @@ thank you.
 ## 3.3.1 (2026-11-23)
 
 ### Changed
-- Faster projection operators; results are bit-identical to 3.3.0 except where noted. The technical note
-  `docs/technical-notes/speed-3.3.1/` measures them against ASTRA 2.5 on one and several GPUs.
+- Faster projection operators; results are bit-identical to 3.3.0 except where noted.
   - Backprojection (`Atb`): the projections are read through layered 2D textures, a bilinear fetch instead
     of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Taken from the
     ASTRA Toolbox's backprojectors (its pull request #632); TIGRE 1.2–1.4 did the same, until the 2019 multi-GPU
@@ -314,8 +325,7 @@ thank you.
     copying into the FFT buffer (#914); fan-beam results can change by ~3e-7 on some CPUs.
     `tigre.utilities.filtering.filtering` takes optional `weights=` and `out=`.
   - SIRT, SART, OS-SART, CGLS: vector updates in place, without full-size temporaries (#915).
-- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass, comparison with
-  ASTRA).
+- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass).
 
 ### Fixed
 - `Atb` crashed at 1024³ with 32-bit sizes; page-locking that fails falls back to pageable memory with a
