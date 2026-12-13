@@ -601,17 +601,15 @@ void computeDeltas_parallel(Geometry geo, float alpha,unsigned int i, Point3D* u
     P.y  =P.y  +geo.offDetecU[i];    P.z  =P.z  +geo.offDetecV[i];
     Pu0.y=Pu0.y+geo.offDetecU[i];    Pu0.z=Pu0.z+geo.offDetecV[i];
     Pv0.y=Pv0.y+geo.offDetecU[i];    Pv0.z=Pv0.z+geo.offDetecV[i];
-    //S doesnt need to chagne
+    // Translate both ends of each parallel ray by the detector offset.
+    S.y += geo.offDetecU[i];
+    S.z += geo.offDetecV[i];
     
     
     //3: Rotate (around z)!
-    Point3D Pfinal, Pfinalu0, Pfinalv0;
-    Pfinal.x  =P.x;
-    Pfinal.y  =P.y  +geo.offDetecU[i]; Pfinal.z  =P.z  +geo.offDetecV[i];
-    Pfinalu0.x=Pu0.x;
-    Pfinalu0.y=Pu0.y  +geo.offDetecU[i]; Pfinalu0.z  =Pu0.z  +geo.offDetecV[i];
-    Pfinalv0.x=Pv0.x;
-    Pfinalv0.y=Pv0.y  +geo.offDetecU[i]; Pfinalv0.z  =Pv0.z  +geo.offDetecV[i];
+    Point3D Pfinal = P;
+    Point3D Pfinalu0 = Pu0;
+    Point3D Pfinalv0 = Pv0;
     
     eulerZYZ(geo,&Pfinal);
     eulerZYZ(geo,&Pfinalu0);

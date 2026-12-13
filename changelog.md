@@ -62,6 +62,8 @@ thank you.
 - Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
   summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
   direction; not `FilterBowtie_Baseline.xim`), and Python: `AIR-*` calibration folders, are now found.
+- Parallel-beam forward projection (Python and MATLAB, Siddon and interpolated) now translates rays with `offDetector`.
+  Nonzero offsets previously tilted rays, affecting projections and iterative reconstructions. Zero-offset results stay the same.
 - The interpolated forward projector (`Ax(..., "interpolated")`, Python and MATLAB) now samples each ray only where
   it crosses the image. Rays could stop before they had crossed the image, so some views were too small or all zero,
   without a warning: in parallel beam with voxels thinner in y than in x (or, with `theta`, in z), from about 4 times
