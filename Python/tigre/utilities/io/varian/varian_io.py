@@ -318,12 +318,13 @@ def _air_normalize(proj: NDArray, airnorm: float) -> NDArray:
 def find_blank_files(filepath: PathLike, scan_params: ScanParams) -> list[str]:
     """The blank (air) scans for the scan in filepath, in its Calibrations folder. Version 2.7 has
     one per angle, named FilterBowtie_<rotation direction>_<n>.xim, or FilterBowtie_<n>.xim on some
-    systems; version 2.0 has one, FilterBowtie.xim (Filter.xim without a bowtie filter).
+    systems (not FilterBowtie_Baseline.xim, which is not at an angle); version 2.0 has one,
+    FilterBowtie.xim (Filter.xim without a bowtie filter).
     """
     if scan_params.bowtie_filter is None:
         names = ["Filter.xim"]
     elif scan_params.version == ALLOWED_VERSIONS[1]:
-        names = [f"FilterBowtie_{scan_params.rot_direction()}*.xim", "FilterBowtie_*.xim"]
+        names = [f"FilterBowtie_{scan_params.rot_direction()}*.xim", "FilterBowtie_[0-9]*.xim"]
     else:
         names = ["FilterBowtie.xim"]
     # the folder is Air-* or AIR-*, depending on the system
