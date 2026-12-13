@@ -395,7 +395,10 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
             for (dev = 0; dev < deviceCount; dev++) if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) stageBlock = false;
             if (stageBlock){
                 cudaArray* arrays[2] = {d_cuArrTex[b%2], deviceCount > 1 ? d_cuArrTex[2+(b%2)] : NULL};
-                copyToGpus(gpuids, &projections[(size_t)first*geo.nDetecU*geo.nDetecV], extentProj, arrays, stream, 2, 1);
+                // nproj projections, not extentProj's PROJ_PER_KERNEL: the last block can have fewer, and copying a whole
+                // block from there reads past the end of the caller's array.
+                copyToGpus(gpuids, &projections[(size_t)first*geo.nDetecU*geo.nDetecV],
+                           make_cudaExtent(extentProj.width, extentProj.height, nproj), arrays, stream, 2, 1);
             }
             for (dev = 0; dev < deviceCount; dev++){
                 if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) continue;
