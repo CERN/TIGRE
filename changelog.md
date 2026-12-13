@@ -65,6 +65,13 @@ thank you.
   theta = psi = 0, so with a rotated detector or tilted angles `Atb` did not match `Ax`. The cone `FDK`
   weight also added `COR` to the voxel's y coordinate, which changed it by about `COR*sin(alpha)/DSO`
   even for a plain circular scan; it is now unchanged by `COR`, which is perpendicular to the central ray.
+- `flatten_detector` (Python and MATLAB), which resamples curved-detector projections onto a flat detector: it
+  only interpolated along the rows, so off-centre rows were placed wrongly by a factor 1/cos(fan angle) (about 6 mm
+  for a row 100 mm off centre at a fan angle of 20 degrees); it now interpolates in both directions along each ray.
+  Its output was also shifted by half a curved pixel, which acts like a wrong `COR`, and Python set the row pitch
+  to the voxel size instead of keeping the detector's. The MATLAB version did not run (undefined variables); it now
+  returns the same values as Python and takes `'oversample'` and `'arclength'` as options. Both raise an error if
+  the arc is not an angle in radians between 0 and pi, or the detector is not centred.
 - Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
   summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
   direction; not `FilterBowtie_Baseline.xim`), and Python: `AIR-*` calibration folders, are now found.
