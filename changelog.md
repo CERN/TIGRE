@@ -59,6 +59,12 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- `COR` means the same in the backprojectors as in the projectors: the whole scan moves by
+  `COR*(-sin(alpha), cos(alpha), 0)`. The cone and parallel backprojectors (`FDK` and `matched`) moved it
+  along the rotated detector's u axis instead, which is the same only for an unrotated detector with
+  theta = psi = 0, so with a rotated detector or tilted angles `Atb` did not match `Ax`. The cone `FDK`
+  weight also added `COR` to the voxel's y coordinate, which changed it by about `COR*sin(alpha)/DSO`
+  even for a plain circular scan; it is now unchanged by `COR`, which is perpendicular to the central ray.
 - `flatten_detector` (Python and MATLAB), which resamples curved-detector projections onto a flat detector: it
   only interpolated along the rows, so off-centre rows were placed wrongly by a factor 1/cos(fan angle) (about 6 mm
   for a row 100 mm off centre at a fan angle of 20 degrees); it now interpolates in both directions along each ray.
