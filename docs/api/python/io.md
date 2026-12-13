@@ -1,8 +1,8 @@
 ---
-og:description: "Python functions that load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners and DXchange files into TIGRE."
+og:description: "Python functions that load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, RTK-format files and DXchange files into TIGRE."
 myst:
   html_meta:
-    description: "Python functions that load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners and DXchange files into TIGRE."
+    description: "Python functions that load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, RTK-format files and DXchange files into TIGRE."
 ---
 
 # Python scanner data loaders
@@ -26,4 +26,8 @@ reconstruct. See [](../../user-guide/loading-data.md).
 .. autofunction:: DXChangeDataLoader
 
 .. autofunction:: DicomDataLoader
+
+.. autofunction:: RTKDataLoader
+
+.. autofunction:: read_metaimage
 ```

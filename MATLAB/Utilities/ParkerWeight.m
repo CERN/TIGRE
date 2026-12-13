@@ -50,7 +50,10 @@ if totangles>=2*pi
    warning('Computing Parker weights for scanning angle equal or bigger than 2*pi. Consider disabling Parker weights.') 
 end
 if totangles<pi+2*delta
-    warning('Scanning angles smaller than pi+cone_angle. This is limited angle tomography, there is no sufficient data, thus weighting for data redundancy is not required.')
+    warning('TIGRE:ParkerWeight:shortScan', ['The scan covers %.1f degrees, less than 180 degrees plus ' ...
+        'the fan angle (%.1f degrees): rays near the edges of the fan have no opposite ray. ' ...
+        'Parker weights are still applied; expect errors near the edge of the field of view.'], ...
+        rad2deg(totangles), rad2deg(pi+2*delta));
 end
 epsilon=max(totangles-(pi+2*delta),0);
 

@@ -8,12 +8,23 @@ thank you.
 ## Unreleased
 
 ### Added
+- `RTKDataLoader` (Python and MATLAB): loads scans in the format of RTK, the Reconstruction Toolkit: projections in an
+  ITK MetaImage file (`.mha`/`.mhd`) and the geometry in RTK's `geometry.xml`, as in the COBRA2026 dataset (#1026).
+  Every per-projection parameter is converted (angles, detector and source offsets, distances) and checked against
+  RTK's stored projection matrices. Also `read_metaimage` / `readMetaImage` for other MetaImage files, and
+  `rtk_geo_to_tigre_geo` / `tigre_geo_to_rtk_geo` to convert geometries both ways. No ITK needed.
+  If the folder also has Varian's own files (`Scan.xml`, `Calibrations`), the projections get Varian's corrections
+  (blank scans, detector and kernel-based scatter, rings), as in `VarianDataLoader`; `vendor_corrections` turns this off.
 - `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
   1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
   and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
   their noise changes.
 
 ### Changed
+- Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
+  20 times), and their progress bars show the total and the time left.
+- Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan
+  angle now gives both angles and says that the weights are still applied, instead of saying they are not needed.
 - Nikon, Bruker, YXLON and Diondo loaders (Python and MATLAB): `sampling="equidistant"` loads exactly `num_angles`
   projections, spread evenly from the first to the last. It rounded a step before, so it could load more or fewer
   (50 asked of 356 gave 51; of 190, 48).
@@ -48,6 +59,9 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
+  summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
+  direction; not `FilterBowtie_Baseline.xim`), and Python: `AIR-*` calibration folders, are now found.
 - The interpolated forward projector (`Ax(..., "interpolated")`, Python and MATLAB) now samples each ray only where
   it crosses the image. Rays could stop before they had crossed the image, so some views were too small or all zero,
   without a warning: in parallel beam with voxels thinner in y than in x (or, with `theta`, in z), from about 4 times

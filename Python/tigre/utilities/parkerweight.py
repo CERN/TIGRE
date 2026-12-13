@@ -64,8 +64,10 @@ def parkerweight(proj, geo, angles, q):
         )
     if totangles < np.pi + 2 * delta:
         warnings.warn(
-            "Scanning angles smaller than pi+cone_angle. This is limited angle tomography, \n"
-            "there is no sufficient data, thus weighting for data redundancy is not required."
+            f"The scan covers {np.degrees(totangles):.1f} degrees, less than 180 degrees plus "
+            f"the fan angle ({np.degrees(np.pi + 2 * delta):.1f} degrees): rays near the edges "
+            "of the fan have no opposite ray. Parker weights are still applied; expect errors "
+            "near the edge of the field of view."
         )
     epsilon = max(totangles - (np.pi + 2 * delta), 0)
 

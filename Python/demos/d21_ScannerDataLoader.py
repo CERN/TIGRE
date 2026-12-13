@@ -90,6 +90,21 @@ proj,geo, angles  = tigreio.YXLONDataLoader(datafolder)
 # the same options for sampling and number of angles that exist for Nikon (above) exist for Bruker data loaders. 
 
 
+#%% RTK format (projections.mha + geometry.xml; for example the COBRA2026 dataset)
+
+datafolder='~/your_data_path/COBRA2026_Train/A/A028/'
+proj,geo, angles  = tigreio.RTKDataLoader(datafolder)
+# I0 converts the counts to line integrals; default: the largest value plus 1
+proj,geo, angles  = tigreio.RTKDataLoader(datafolder,I0=50381)
+# the same sampling options as for Nikon (above) exist, for example:
+proj,geo, angles  = tigreio.RTKDataLoader(datafolder,sampling='step',sampling_step=2)
+
+img=algs.fdk(proj,geo,angles)
+
+# other MetaImage files, such as a reference reconstruction:
+ref, header = tigreio.read_metaimage(datafolder+'cbct_rtk.mha')
+
+
 #%% DICOM data (only tested on Philips Allura)
 
 ######## TODO

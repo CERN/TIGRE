@@ -75,9 +75,9 @@ def interp_weight(x: float, xp: NDArray, N: int = 360) -> tuple[int, int, NDArra
 
         xp_diff = (xp[i_upper] - xp[i_lower]) % N
         weights = (np.array([(xp[i_upper] - x), (x - xp[i_lower])]) % N) / float(xp_diff)
-        if (np.abs(np.sum(weights)) - 1) > np.finfo(xp.dtype).eps:
+        if not np.isclose(np.sum(weights), 1):
             raise RuntimeError(f"Invalid weights: {weights}. Must sum to 1.")
-        elif np.any(weights) < 0.0:
+        elif np.any(weights < 0.0):
             raise RuntimeError(f"Invalid weights: {weights}. Weights must be positive.")
         else:
             return i_lower, i_upper, weights

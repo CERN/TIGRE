@@ -44,6 +44,8 @@ GROUPS = {
         "Utilities/sheppLogan3D.m",
         "Utilities/cropCBCT.m",
         "Utilities/out_of_FOV_mask.m",
+        "Utilities/rtk_geo_to_tigre_geo.m",
+        "Utilities/tigre_geo_to_rtk_geo.m",
         "Utilities/Quality_measures/Measure_Quality.m",
         "Utilities/GPU/GpuIds.m",
         "Utilities/GPU/getGpuIds.m",
@@ -59,6 +61,8 @@ GROUPS = {
         "Utilities/IO/VarianCBCT/VarianDataLoader.m",
         "Utilities/IO/DXChange/DXChangeDataLoader.m",
         "Utilities/IO/Dicom/dicomDataLoader.m",
+        "Utilities/IO/RTK/RTKDataLoader.m",
+        "Utilities/IO/RTK/readMetaImage.m",
     ],
     "plugins": ["Plugins/pCT/pCTCubicSpline.m", "Plugins/DualEnergy/DeDecompose.m", "Plugins/DualEnergy/MakeVMproj.m"],
 }

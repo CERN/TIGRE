@@ -1,8 +1,8 @@
 ---
-og:description: "Load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, DXchange synchrotron data and DICOM into TIGRE."
+og:description: "Load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, RTK-format files, DXchange synchrotron data and DICOM into TIGRE."
 myst:
   html_meta:
-    description: "Load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, DXchange synchrotron data and DICOM into TIGRE."
+    description: "Load scans from Nikon, Bruker, YXLON, Diondo and Varian scanners, RTK-format files, DXchange synchrotron data and DICOM into TIGRE."
 ---
 
 # Loading scanner data
@@ -25,6 +25,7 @@ Nikon scan, from download to the final image.
 | Varian TrueBeam on-board CBCT | `VarianDataLoader` | `VarianDataLoader` |
 | DXchange (HDF5, used at synchrotrons) | `DXChangeDataLoader` | `DXChangeDataLoader` |
 | DICOM C-arm CBCT (tested on Philips Allura only) | `DicomDataLoader` | `dicomDataLoader` |
+| RTK format (`.mha`/`.mhd` projections and `geometry.xml`; COBRA2026) | `RTKDataLoader` | `RTKDataLoader` |
 
 ::::{tab-set}
 :sync-group: lang
@@ -52,7 +53,7 @@ img = FDK(proj, geo, angles);
 ### Loading part of a dataset
 
 Micro-CT datasets can have thousands of projections. The Nikon, Bruker,
-YXLON and Diondo loaders can load a subset:
+YXLON, Diondo and RTK loaders can load a subset:
 
 | Option | Effect |
 |---|---|
@@ -98,6 +99,50 @@ The MATLAB version has been tested on Philips Allura C-arm data only and
 warns for other scanners. The Python version is a new port that has not been
 tested on real scanner data yet: if it fails or the result looks wrong, please
 [open an issue](https://github.com/CERN/TIGRE/issues).
+
+### RTK format
+
+`RTKDataLoader` reads scans saved by [RTK](https://www.openrtk.org), the
+Reconstruction Toolkit: the projections in an ITK MetaImage file (`.mha`, or
+`.mhd` with a separate data file) and the geometry in RTK's XML
+(`ThreeDCircularProjectionGeometry`, usually `geometry.xml`). RTK converts the
+scans of many clinical CBCT systems (Elekta, Varian and others) to this
+format, and the [COBRA2026](https://zenodo.org/records/21322350) dataset uses it. Give it the scan's folder
+or its geometry file; a projections file with another name goes in
+`projections`. It needs no ITK or other extra package.
+
+- **Line integrals.** Integer projections are converted with $-\log(I / I_0)$.
+  Give `I0` if you know it (COBRA lists one per scan); the default is the
+  largest value in the file plus 1. Projections stored as floating-point
+  numbers are taken to be line integrals already. The loader warns about
+  saturated pixels (at the largest value their type can store), whose line
+  integrals come out too small.
+- **Geometry.** Every parameter RTK stores per projection is converted:
+  gantry, out-of-plane and in-plane angles, source and detector offsets, and
+  the distances. Detector offsets go to `offDetector`, one per projection;
+  the in-plane angle to `rotDetector`; a source offset to `COR` when it is a
+  constant shift, and to `offOrigin` otherwise. The projection matrix RTK
+  stores with each projection is checked against the converted geometry.
+  Parallel-beam scans, cylindrical detectors and rotated MetaImage axes are
+  not supported and give an error.
+  The conversion is also available on its own, both ways:
+  `rtk_geo_to_tigre_geo` and `tigre_geo_to_rtk_geo` (Python, in
+  `tigre.utilities.rtk_geometry`; MATLAB, in `Utilities`).
+- **Varian scans.** If the folder also has Varian's own files, `Scan.xml` and
+  the `Calibrations` folder (as TrueBeam writes them; COBRA2026's Varian cases
+  have them), the projections are corrected as `VarianDataLoader` does: blank
+  (air) scans, detector and kernel-based scatter, and rings. This is slower
+  than a single `I0` (minutes for a full scan). It is skipped if you give `I0`,
+  or with `vendor_corrections=False` (MATLAB: `'vendor_corrections', false`).
+  The `.mha` file does not keep each projection's exposure reading, so one
+  value is used for the whole scan.
+- **Volume.** The file does not say which volume to reconstruct. The default
+  covers the field of view, in cubic voxels the size of a detector pixel at the
+  isocentre, at most 512 across; change `geo.nVoxel`, `geo.dVoxel` and
+  `geo.sVoxel` for another grid.
+
+To read other MetaImage files, such as a reference reconstruction, use
+`read_metaimage` (Python, in `tigre.utilities.io`) or `readMetaImage` (MATLAB).
 
 ## Other scanners
 
