@@ -12,6 +12,7 @@ import zlib
 
 import numpy as np
 
+
 def read_metaimage(filename, header_only=False):
     """Read an ITK MetaImage file into a numpy array.
 

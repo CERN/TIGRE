@@ -10,7 +10,6 @@ from tigre.utilities.io.varian.varian_io import (
     read_varian_geometry,
     load_projections,
     load_blank_projections,
-    find_blank_files,
 )
 from tigre.utilities.io.varian.scatter import (
     DetScattParams,
@@ -81,23 +80,24 @@ def correct_projections(
     dps: bool = True,
     sc: bool = True,
 ) -> NDArray:
-    """Varian's corrections for projections that were not read from their .xim files (for example the
-    projections of a Varian scan saved in RTK's format): detector point scatter and kernel-based scatter
-    correction, division by the blank (air) scans, -log, and ring artifact correction, as VarianDataLoader
-    does (without beam hardening correction).
+    """Varian's corrections for projections that were not read from their .xim files (for
+    example the projections of a Varian scan saved in RTK's format): detector point scatter and
+    kernel-based scatter correction, division by the blank (air) scans, -log, and ring artifact
+    correction, as VarianDataLoader does (without beam hardening correction).
 
     Args:
-        counts (NDArray): raw detector counts, shape (N, v, u), with pixels as stored in the .xim files
+        counts (NDArray): raw detector counts, shape (N, v, u), pixels as stored in the .xim files
         angles (NDArray): kV source angles in degrees, as VarianDataLoader's (gantry angle + 90)
         filepath (PathLike): Varian scan folder, with Scan.xml and the Calibrations folder
         geometry (Geometry): geometry of the projections (only the detector is used)
         dps (bool): detector point scatter correction (default: True)
         sc (bool): kernel-based scatter correction (default: True)
 
-    Each projection's exposure (KVNormChamber in its .xim file) is not known here, so the projections are
-    scaled to the blank scans with one factor for the whole scan: the brightest pixels the scan reaches,
-    where nothing attenuates the beam, become equal to the blank scan there. (The tube current and pulse
-    length in Scan.xml do not give it accurately: on a COBRA2026 scan they were 26% off.)
+    Each projection's exposure (KVNormChamber in its .xim file) is not known here, so the
+    projections are scaled to the blank scans with one factor for the whole scan: the brightest
+    pixels the scan reaches, where nothing attenuates the beam, become equal to the blank scan
+    there. (The tube current and pulse length in Scan.xml do not give it accurately: on a
+    COBRA2026 scan they were 26% off.)
 
     Returns:
         NDArray: line integrals, float32, shape and pixel order as counts
@@ -107,16 +107,20 @@ def correct_projections(
 
     # VarianDataLoader flips the .xim pixels left-right; so do the blank scans
     projs = np.ascontiguousarray(counts[..., ::-1], dtype=np.float32)
-    blank = blank_proj_data.projs if blank_proj_data.projs.ndim == 2 else blank_proj_data.projs.mean(axis=0)
+    blank = blank_proj_data.projs
+    if blank.ndim == 3:
+        blank = blank.mean(axis=0)
     brightest = np.percentile(projs[:: max(1, len(projs) // 60)], 99, axis=0)
-    projs /= np.float32(np.percentile(brightest / np.maximum(blank, np.finfo(np.float32).tiny), 99.5))
+    ratio = brightest / np.maximum(blank, np.finfo(np.float32).tiny)
+    projs /= np.float32(np.percentile(ratio, 99.5))
     proj_data = ProjData(projs=projs, angles=np.asarray(angles, dtype=float))
     if dps:
         dps_calib = DetScattParams(filepath)
         blank_proj_data.projs = correct_detector_scatter(blank_proj_data.projs, geometry, dps_calib)
         proj_data.projs = correct_detector_scatter(proj_data.projs, geometry, dps_calib)
     if sc:
-        proj_data.projs = correct_scatter(proj_data, blank_proj_data, geometry, ScattParams(filepath))
+        sc_calib = ScattParams(filepath)
+        proj_data.projs = correct_scatter(proj_data, blank_proj_data, geometry, sc_calib)
     log_projs = correct_ring_artifacts(log_normalize(proj_data, blank_proj_data))
     return np.ascontiguousarray(log_projs[..., ::-1], dtype=np.float32)
 

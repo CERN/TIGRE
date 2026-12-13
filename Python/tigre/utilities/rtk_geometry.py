@@ -14,6 +14,8 @@ flips are needed.
 
 import numpy as np
 
+from tigre.utilities.geometry import Geometry
+
 
 def rtk_geo_to_tigre_geo(rtk, nDetector, dDetector, detector_origin=None):
     """Convert RTK's geometry of a circular cone-beam scan to TIGRE's geometry and angles.
@@ -53,17 +55,25 @@ def rtk_geo_to_tigre_geo(rtk, nDetector, dDetector, detector_origin=None):
     --------
     tigre_geo_to_rtk_geo : the reverse conversion.
     """
-    from tigre.utilities.geometry import Geometry
-
-    names = ["GantryAngle", "OutOfPlaneAngle", "InPlaneAngle", "SourceOffsetX", "SourceOffsetY",
-             "ProjectionOffsetX", "ProjectionOffsetY", "SourceToIsocenterDistance",
-             "SourceToDetectorDistance"]
+    names = [
+        "GantryAngle",
+        "OutOfPlaneAngle",
+        "InPlaneAngle",
+        "SourceOffsetX",
+        "SourceOffsetY",
+        "ProjectionOffsetX",
+        "ProjectionOffsetY",
+        "SourceToIsocenterDistance",
+        "SourceToDetectorDistance",
+    ]
     for name in ("SourceToIsocenterDistance", "SourceToDetectorDistance"):
         if name not in rtk:
             raise ValueError(f"rtk_geo_to_tigre_geo: RTK's {name} is needed")
     n = max(np.size(rtk[name]) for name in names if name in rtk)
-    p = {name: np.broadcast_to(np.ravel(np.asarray(rtk.get(name, 0.0), dtype=float)), (n,))
-         for name in names}
+    p = {
+        name: np.broadcast_to(np.ravel(np.asarray(rtk.get(name, 0.0), dtype=float)), (n,))
+        for name in names
+    }
     if np.any(p["SourceToDetectorDistance"] == 0):
         raise NotImplementedError(
             "rtk_geo_to_tigre_geo: parallel-beam RTK geometries (SourceToDetectorDistance = 0) "
@@ -194,9 +204,17 @@ def tigre_geo_to_rtk_geo(geo, angles):
         return np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
 
     to_rtk = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]])  # RTK (x, y, z) = TIGRE (y, z, x)
-    names = ["GantryAngle", "OutOfPlaneAngle", "InPlaneAngle", "SourceOffsetX", "SourceOffsetY",
-             "ProjectionOffsetX", "ProjectionOffsetY", "SourceToIsocenterDistance",
-             "SourceToDetectorDistance"]
+    names = [
+        "GantryAngle",
+        "OutOfPlaneAngle",
+        "InPlaneAngle",
+        "SourceOffsetX",
+        "SourceOffsetY",
+        "ProjectionOffsetX",
+        "ProjectionOffsetY",
+        "SourceToIsocenterDistance",
+        "SourceToDetectorDistance",
+    ]
     rtk = {name: np.zeros(n) for name in names}
     for i in range(n):
         # Source, detector centre and detector axes, placed as TIGRE's projectors place them

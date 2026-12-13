@@ -64,9 +64,10 @@ def parkerweight(proj, geo, angles, q):
         )
     if totangles < np.pi + 2 * delta:
         warnings.warn(
-            f"The scan covers {np.degrees(totangles):.1f} degrees, less than 180 degrees plus the fan angle "
-            f"({np.degrees(np.pi + 2 * delta):.1f} degrees): rays near the edges of the fan have no opposite ray. "
-            "Parker weights are still applied; expect errors near the edge of the field of view."
+            f"The scan covers {np.degrees(totangles):.1f} degrees, less than 180 degrees plus "
+            f"the fan angle ({np.degrees(np.pi + 2 * delta):.1f} degrees): rays near the edges "
+            "of the fan have no opposite ray. Parker weights are still applied; expect errors "
+            "near the edge of the field of view."
         )
     epsilon = max(totangles - (np.pi + 2 * delta), 0)
 

@@ -10,7 +10,10 @@ import zlib
 import numpy as np
 import pytest
 
+from tigre.utilities.geometry import Geometry
 from tigre.utilities.io import loadRTKProjections, read_metaimage
+from tigre.utilities.io.RTKDataLoader import readRTKGeometry, rtkMatrix
+from tigre.utilities.rtk_geometry import rtk_geo_to_tigre_geo, tigre_geo_to_rtk_geo
 
 
 def write_scan_file(tmp_path, data, kind):
@@ -66,8 +69,6 @@ def test_projections_to_line_integrals(tmp_path):
 
 def write_rtk_scan(tmp_path, params, nu=40, nv=30, origin=(-14.0, -9.0)):
     """Write an RTK geometry file, with RTK's matrices, and a projections header."""
-    from tigre.utilities.io.RTKDataLoader import rtkMatrix
-
     rows = []
     for p in params:
         tags = "".join(f"<{k}>{v!r}</{k}>" for k, v in p.items() if k not in ("sid", "sdd"))
@@ -141,8 +142,6 @@ def tigre_pixel(geo, angles, i, point):
 )
 def test_rtk_geometry_matches_rtk_matrices(tmp_path, extra):
     """Rays through TIGRE's converted geometry hit the same pixels as RTK's projection matrices."""
-    from tigre.utilities.io.RTKDataLoader import rtkMatrix, readRTKGeometry
-
     params = [
         dict(GantryAngle=g, ProjectionOffsetX=ox, ProjectionOffsetY=oy, **extra)
         for g, ox, oy in [(350.0, -110.0, 1.5), (10.0, -111.0, 0.5), (185.0, -109.0, 2.5)]
@@ -171,10 +170,6 @@ def test_rtk_geometry_matches_rtk_matrices(tmp_path, extra):
 def test_tigre_geo_to_rtk_geo_and_back():
     """A TIGRE geometry with every per-projection parameter, converted to RTK's and back, keeps
     every ray on the same pixel."""
-    from tigre.utilities.geometry import Geometry
-    from tigre.utilities.io.RTKDataLoader import rtkMatrix
-    from tigre.utilities.rtk_geometry import rtk_geo_to_tigre_geo, tigre_geo_to_rtk_geo
-
     rng = np.random.default_rng(1)
     n = 4
     geo = Geometry()
@@ -185,8 +180,10 @@ def test_tigre_geo_to_rtk_geo_and_back():
     geo.offOrigin = rng.uniform(-10, 10, (n, 3))
     geo.rotDetector = rng.uniform(-0.1, 0.1, (n, 3))
     geo.COR = 3.0
-    angles = np.stack([np.radians([10, 100, 200, 300]), rng.uniform(-0.2, 0.2, n),
-                       rng.uniform(-0.2, 0.2, n)], axis=1)
+    angles = np.stack(
+        [np.radians([10, 100, 200, 300]), rng.uniform(-0.2, 0.2, n), rng.uniform(-0.2, 0.2, n)],
+        axis=1,
+    )
 
     rtk, origin = tigre_geo_to_rtk_geo(geo, angles)
     back, back_angles = rtk_geo_to_tigre_geo(rtk, geo.nDetector, geo.dDetector, origin)

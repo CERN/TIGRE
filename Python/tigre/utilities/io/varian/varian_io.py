@@ -329,12 +329,12 @@ def find_blank_files(filepath: PathLike, scan_params: ScanParams) -> list[str]:
         names = ["FilterBowtie.xim"]
     # the folder is Air-* or AIR-*, depending on the system
     for name in names:
-        files = sorted(
-            glob.glob(os.path.join(filepath, "Calibrations", "[Aa][Ii][Rr]-*", "**", name), recursive=True)
-        )
+        pattern = os.path.join(filepath, "Calibrations", "[Aa][Ii][Rr]-*", "**", name)
+        files = sorted(glob.glob(pattern, recursive=True))
         if files:
             return files
-    raise RuntimeError(f"No blank scan ({' or '.join(names)}) in {os.path.join(filepath, 'Calibrations')}")
+    folder = os.path.join(filepath, "Calibrations")
+    raise RuntimeError(f"No blank scan ({' or '.join(names)}) in {folder}")
 
 
 def load_blank_projections(filepath: PathLike, scan_params: ScanParams) -> ProjData:

@@ -8,10 +8,12 @@ usually ``geometry.xml``). RTK writes this format for every scanner it reads
 
 from pathlib import Path
 import warnings
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
 from .metaimage import read_metaimage
+from .VarianDataLoader import correct_projections
 from ..rtk_geometry import rtk_geo_to_tigre_geo
 
 
@@ -73,18 +75,20 @@ def RTKDataLoader(filepath, **kwargs):
     # A Varian scan folder (Scan.xml and Calibrations, as TrueBeam writes them) with the raw counts
     folder = Path(geometry_file).parent
     element_type = read_metaimage(projection_file, header_only=True)[1]["ElementType"]
-    if (vendor_corrections and "I0" not in kwargs and element_type not in ("MET_FLOAT", "MET_DOUBLE")
-            and (folder / "Scan.xml").is_file() and (folder / "Calibrations").is_dir()):
-        from .VarianDataLoader import correct_projections
-
-        print(f"{folder}: a Varian scan folder: applying Varian's corrections (blank scans, detector and "
-              "kernel-based scatter, rings). vendor_corrections=False to skip them.")
+    if (
+        vendor_corrections
+        and "I0" not in kwargs
+        and element_type not in ("MET_FLOAT", "MET_DOUBLE")
+        and (folder / "Scan.xml").is_file()
+        and (folder / "Calibrations").is_dir()
+    ):
+        print(
+            f"{folder}: a Varian scan folder: applying Varian's corrections (blank scans, "
+            "detector and kernel-based scatter, rings). vendor_corrections=False to skip them."
+        )
         counts, indices = loadRTKProjections(projection_file, **dict(kwargs, convert=False))
-        if indices.max() >= len(angles):
-            raise ValueError(
-                f"{geometry_file} and {projection_file} have different numbers of projections"
-            )
-        # Varian's kV source angle (gantry angle + 90, as VarianDataLoader) is RTK's gantry angle - 180
+        # Varian's kV source angle (gantry angle + 90, as VarianDataLoader) is RTK's gantry
+        # angle - 180
         gantry = np.degrees(angles[indices, 0] if np.ndim(angles) == 2 else angles[indices])
         proj = correct_projections(counts, gantry - 180, folder, geo)
     else:
@@ -155,8 +159,6 @@ def readRTKGeometry(filepath, projections):
 
 def readParameters(filepath):
     """RTK's parameters for each projection, as arrays, checked against the stored matrices."""
-    import xml.etree.ElementTree as ET
-
     # RTK's per-projection parameters and their defaults (RTK stores a parameter once, at the top of
     # the file, when all projections share it, and leaves it out when it has its default value)
     defaults = {

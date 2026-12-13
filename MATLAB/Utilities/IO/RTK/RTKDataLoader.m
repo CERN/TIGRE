@@ -58,9 +58,6 @@ if vendorCorrections && ~any(strcmpi(opts(1:2:end), 'I0')) && ~any(strcmp(header
     fprintf(['%s: a Varian scan folder: applying Varian''s corrections (blank scans, detector and kernel-based ' ...
              'scatter, rings). ''vendor_corrections'', false to skip them.\n'], folder);
     [counts, indices] = loadRTKProjections(projectionFile, opts{:}, 'convert', false);
-    if max(indices) > size(angles, 2)
-        error('TIGRE:RTKDataLoader:files', '%s and %s have different numbers of projections', geometryFile, projectionFile);
-    end
     % Varian's kV source angle (gantry angle + 90, as VarianDataLoader) is RTK's gantry angle - 180
     proj = VarianCorrectProjections(counts, rad2deg(angles(1, indices)) - 180, folder, geo);
 else
