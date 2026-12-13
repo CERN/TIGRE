@@ -330,8 +330,17 @@ detector pixel height equal to the voxel height. In Python that means
 **Curved detectors.** TIGRE's projectors assume a flat detector. Resample
 curved-detector data onto a flat detector first with `flatten_detector`
 (in Python, `from tigre.utilities.curved_detector import flatten_detector`),
-then reconstruct as usual. See the curved-detector demo (`d24` in Python,
-`d024` in MATLAB).
+then reconstruct as usual with the geometry it returns (Python updates `geo`
+in place). It handles cylindrical detectors centred on the source, with the
+cylinder's axis parallel to the rotation axis: `DSD` is the radius of the arc,
+the detector's width is given as the angle the arc covers, in radians
+(`sDetector[1]` in Python, `sDetector(1)` in MATLAB, or the `arclength`
+option), and the detector must be centred (`offDetector` zero). Each flat
+pixel is interpolated from the curved pixels its ray crosses, so rows far from
+the centre are rescaled with the fan angle too. The flat detector keeps the
+curved one's rows; `oversample` sets how many flat columns there are per curved
+one. The interpolation blurs the data slightly. See the curved-detector demo
+(`d24` in Python, `d024` in MATLAB).
 
 ## Checking your geometry
 
