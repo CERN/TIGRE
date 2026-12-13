@@ -10,6 +10,8 @@
    gradient norm and the host adds the parts; that used to be in single
    precision, so the result depended on how the image was shared (up to ~3.5e-3
    of the image maximum per call). Needs 2 GPUs; skipped otherwise.
+3. 0 iterations return the image. They returned GPU memory that was never
+   written (often zeros).
 """
 import numpy as np
 import pytest
@@ -71,9 +73,9 @@ def _reference(img, alpha, iters, eps, prior=None, ratio=0.0):
 
 
 CALLS = {
-    "minTV": lambda x: minTV(x, 0.01, 10),
-    "AwminTV": lambda x: AwminTV(x, 0.01, 10, -0.005),
-    "minPICCS": lambda x: minPICCS(x, np.full_like(x, 0.25), 0.01, 10, 0.5),
+    "minTV": lambda x, n=10: minTV(x, 0.01, n),
+    "AwminTV": lambda x, n=10: AwminTV(x, 0.01, n, -0.005),
+    "minPICCS": lambda x, n=10: minPICCS(x, np.full_like(x, 0.25), 0.01, n, 0.5),
 }
 
 
@@ -123,3 +125,10 @@ def test_two_gpus_match_one(name, alpha, n):
     two = call(_gpus([0, 1]))
     err = float(np.abs(two - one).max() / np.abs(one).max())
     assert err < 1e-6, err
+
+
+# ---- 3. 0 iterations
+@pytest.mark.parametrize("name", sorted(CALLS))
+def test_zero_iterations_return_the_image(name):
+    img = np.random.default_rng(0).random((12, 20, 16), dtype=np.float32)
+    np.testing.assert_array_equal(CALLS[name](img.copy(), 0), img)

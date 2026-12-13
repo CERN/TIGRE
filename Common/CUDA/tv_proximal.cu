@@ -59,6 +59,7 @@
 #include "gpuUtils.hpp"
 #include "tigre_release_on_error.hpp"
 #include "page_locking.hpp"
+#include <cstring>
 #define cudaCheckErrors(msg) \
 do { \
         cudaError_t __err = cudaGetLastError(); \
@@ -193,6 +194,13 @@ void cpy_from_host(float* device_array,float* host_array,
         cudaCheckErrors("Device query fail");
         if (deviceCount == 0) {
             mexErrMsgIdAndTxt("tvDenoise:tvdenoising:GPUselect","There are no available device(s) that support CUDA\n");
+        }
+        // No iterations (maxIter <= 0): the result is the input. The loop below also
+        // does the first copy of src to the GPU, so 0 returned memory that was never
+        // written, and a negative value, compared as unsigned there, ran almost forever.
+        if (maxIter <= 0) {
+            memcpy(dst, src, (size_t)image_size[0]*image_size[1]*image_size[2]*sizeof(float));
+            return;
         }
         //
         // CODE assumes
