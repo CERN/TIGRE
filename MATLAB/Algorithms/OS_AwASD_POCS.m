@@ -201,7 +201,9 @@ while ~stop_criteria %POCS
     %  TV MINIMIZATION
     % =========================================================================
     %  Call GPU to minimize TV
-    f=minimizeAwTV(f0,dtvg,ng,delta,'gpuids',gpuids);   %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
+    if ng>0 % TViter=0 turns the TV step off
+        f=minimizeAwTV(f0,dtvg,ng,delta,'gpuids',gpuids);   %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
+    end
     %                                                       for ii=1:ng
     %                                                          % Steepest descend of TV norm
     %                                                            tv(ng*(iter-1)+ii)=im3Dnorm(f,'TV','forward');
@@ -338,6 +340,8 @@ for ii=1:length(opts)
         case 'tviter'
             if default
                 ng=20;
+            elseif val<0
+                error('TIGRE:OS_AwASD_POCS:InvalidInput','TViter should be 0 or more')
             else
                 ng=val;
             end

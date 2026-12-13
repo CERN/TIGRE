@@ -103,7 +103,8 @@ class SART_TV(IterativeReconAlg):
 
             getattr(self, self.dataminimizing)()
             # print("run_main_iter: gpuids = {}", self.gpuids)
-            self.res = im3ddenoise(self.res, self.tviter, self.tvlambda, self.gpuids)
+            if self.tviter > 0:  # tviter=0 turns the TV step off
+                self.res = im3ddenoise(self.res, self.tviter, self.tvlambda, self.gpuids)
             # also records the residual norm when computel2=True
             self.error_measurement(res_prev, i)
             self.lmbda *= self.lmbda_red
@@ -152,7 +153,8 @@ class OSSART_TV(IterativeReconAlg):
             
             getattr(self, self.dataminimizing)()
             # print("run_main_iter: gpuids = {}", self.gpuids)
-            self.res = im3ddenoise(self.res, self.tviter, self.tvlambda, self.gpuids)
+            if self.tviter > 0:  # tviter=0 turns the TV step off
+                self.res = im3ddenoise(self.res, self.tviter, self.tvlambda, self.gpuids)
             # also records the residual norm when computel2=True
             self.error_measurement(res_prev, i)
             self.lmbda *= self.lmbda_red

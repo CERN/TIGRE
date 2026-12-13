@@ -38,6 +38,8 @@ thank you.
 - Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
   MIT licence and copyright notice are now included with it, as that licence requires, and the package metadata
   says `BSD-3-Clause AND MIT`.
+- The algorithms with a TV step stop with an error for a negative `tviter` (`ValueError` in Python), before they
+  start. It made them run practically forever.
 
 ### Deprecated
 - `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
@@ -74,6 +76,9 @@ thank you.
   reading, which made strong streaks. Readings below one photon are now set to one photon.
 - MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
   was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
+- The algorithms with a TV step gave an all-zero or wrong image with `tviter=0`, without any error: `sart_tv`,
+  `ossart_tv`, `fista`, `ista` and the ASD-POCS, PCSD and PICCS algorithms (Python), `SART_TV`, `FISTA` and the
+  ASD-POCS, PCSD and PICCS algorithms (MATLAB). `tviter=0` now skips the TV step, so they reconstruct without TV.
 
 ## 3.3.3 (2026-12-06)
 

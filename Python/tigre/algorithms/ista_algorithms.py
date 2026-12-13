@@ -205,7 +205,9 @@ class FISTA(IterativeReconAlg):
             getattr(self, self.dataminimizing)()
 
             x_rec_old = copy.deepcopy(x_rec)
-            x_rec = im3ddenoise(self.res, self.__numiter_tv__, 1.0 / lambdaForTv, self.gpuids)
+            x_rec = self.res
+            if self.__numiter_tv__ > 0:  # tviter=0 turns the TV step off
+                x_rec = im3ddenoise(self.res, self.__numiter_tv__, 1.0 / lambdaForTv, self.gpuids)
             t_old = t
             t = (self.__p__ + np.sqrt(self.__q__ + 4 * t ** 2,dtype=np.float32)) / 2
             self.res = x_rec + (t_old - 1) / t * (x_rec - x_rec_old)
@@ -239,7 +241,8 @@ class ISTA(FISTA):  # noqa: D101
 
             getattr(self, self.dataminimizing)()
 
-            self.res = im3ddenoise(self.res, self.__numiter_tv__, 1.0 / lambdaForTv, self.gpuids)
+            if self.__numiter_tv__ > 0:  # tviter=0 turns the TV step off
+                self.res = im3ddenoise(self.res, self.__numiter_tv__, 1.0 / lambdaForTv, self.gpuids)
             
             # also records the residual norm when computel2=True
             self.error_measurement(res_prev, i)

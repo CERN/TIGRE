@@ -167,7 +167,9 @@ for ii=1:niter
     
     lambda=lambda*lamdbared;
     % TV denoising
-    res=im3DDenoise(res,'TV',TViter,TVlambda,'gpuids',gpuids);
+    if TViter>0 % TViter=0 turns the TV step off
+        res=im3DDenoise(res,'TV',TViter,TVlambda,'gpuids',gpuids);
+    end
     
     
     if computeL2
@@ -346,6 +348,8 @@ for ii=1:length(opts)
         case 'tviter'
             if default
                 TViter=50;
+            elseif val<0
+                error('TIGRE:SART_TV:InvalidInput','TViter should be 0 or more')
             else
                 TViter=val;
             end
