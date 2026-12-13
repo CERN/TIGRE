@@ -16,7 +16,7 @@ N_ANGLES = 24
 TOL = 1e-4  # float32 sums in a different order; any inconsistency is percent-level
 
 
-def _geometry(mode, rng):
+def cor_geometry(mode, rng):
     geo = tigre.geometry(mode=mode, default=True, nVoxel=np.array([48, 48, 48]))
     geo.sVoxel = np.array([96.0, 96.0, 96.0])
     geo.dVoxel = geo.sVoxel / geo.nVoxel
@@ -35,7 +35,7 @@ def _geometry(mode, rng):
     return geo
 
 
-def _without_cor(geo, angles):
+def without_cor(geo, angles):
     """The same scan with COR = 0 and the image moved by -COR * (-sin(alpha), cos(alpha), 0) instead."""
     moved = tigre.geometry(mode=geo.mode, default=True, nVoxel=geo.nVoxel)
     for name, value in vars(geo).items():
@@ -49,19 +49,19 @@ def _without_cor(geo, angles):
     return moved
 
 
-def _angles(mode, rng):
+def cor_angles(mode, rng):
     alpha = np.linspace(0, 2 * np.pi, N_ANGLES, endpoint=False)
     return np.stack([alpha, rng.uniform(-0.2, 0.2, N_ANGLES), rng.uniform(-0.2, 0.2, N_ANGLES)], axis=1)
 
 
-def _image(geo):
+def phantom_image(geo):
     z, y, x = np.meshgrid(*[np.linspace(-1, 1, n) for n in geo.nVoxel], indexing="ij")
     img = np.exp(-((x - 0.2) ** 2 + (y + 0.3) ** 2 + (z - 0.1) ** 2) / 0.1)
     img += 2 * np.exp(-((x + 0.4) ** 2 + (y - 0.2) ** 2 + (z + 0.3) ** 2) / 0.03)
     return img.astype(np.float32)
 
 
-def _rel(a, b):
+def rel_error(a, b):
     return np.linalg.norm(a - b) / np.linalg.norm(a)
 
 
@@ -69,11 +69,11 @@ def _rel(a, b):
 @pytest.mark.parametrize("projection_type", ["interpolated", "Siddon"])
 def test_projectors(mode, projection_type):
     rng = np.random.default_rng(0)
-    geo, angles = _geometry(mode, rng), _angles(mode, rng)
-    img = _image(geo)
+    geo, angles = cor_geometry(mode, rng), cor_angles(mode, rng)
+    img = phantom_image(geo)
     a = tigre.Ax(img, geo, angles, projection_type=projection_type)
-    b = tigre.Ax(img, _without_cor(geo, angles), angles, projection_type=projection_type)
-    assert _rel(a, b) < TOL
+    b = tigre.Ax(img, without_cor(geo, angles), angles, projection_type=projection_type)
+    assert rel_error(a, b) < TOL
 
 
 @pytest.mark.parametrize(
@@ -81,8 +81,8 @@ def test_projectors(mode, projection_type):
 )
 def test_backprojectors(mode, backprojection_type):
     rng = np.random.default_rng(1)
-    geo, angles = _geometry(mode, rng), _angles(mode, rng)
-    proj = tigre.Ax(_image(geo), geo, angles)
+    geo, angles = cor_geometry(mode, rng), cor_angles(mode, rng)
+    proj = tigre.Ax(phantom_image(geo), geo, angles)
     a = tigre.Atb(proj, geo, angles, backprojection_type=backprojection_type)
-    b = tigre.Atb(proj, _without_cor(geo, angles), angles, backprojection_type=backprojection_type)
-    assert _rel(a, b) < TOL
+    b = tigre.Atb(proj, without_cor(geo, angles), angles, backprojection_type=backprojection_type)
+    assert rel_error(a, b) < TOL
