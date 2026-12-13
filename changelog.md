@@ -59,6 +59,12 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- `COR` means the same in the backprojectors as in the projectors: the whole scan moves by
+  `COR*(-sin(alpha), cos(alpha), 0)`. The cone and parallel backprojectors (`FDK` and `matched`) moved it
+  along the rotated detector's u axis instead, which is the same only for an unrotated detector with
+  theta = psi = 0, so with a rotated detector or tilted angles `Atb` did not match `Ax`. The cone `FDK`
+  weight also added `COR` to the voxel's y coordinate, which changed it by about `COR*sin(alpha)/DSO`
+  even for a plain circular scan; it is now unchanged by `COR`, which is perpendicular to the central ray.
 - Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
   summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
   direction; not `FilterBowtie_Baseline.xim`), and Python: `AIR-*` calibration folders, are now found.
