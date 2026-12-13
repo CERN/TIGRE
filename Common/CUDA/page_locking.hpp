@@ -150,7 +150,8 @@ inline void copyToGpus(const GpuIds& gpuids, const float* data, cudaExtent exten
     const int n = gpuids.GetLength();
     const size_t slice = extent.width * extent.height * sizeof(float);
     const size_t chunk = slice > ((size_t)16 << 20) ? slice : ((size_t)16 << 20);
-    float** buf = stagingBuffers(2, chunk);
+    // Less than two chunks: nothing to overlap, and page-locking the buffers would cost more than the copy saves.
+    float** buf = slice * extent.depth >= 2 * chunk ? stagingBuffers(2, chunk) : NULL;
     const size_t per = buf ? chunk / slice : extent.depth;  // slices per chunk (no buffers: all at once, as before)
     for (size_t z0 = 0, i = 0; z0 < extent.depth; z0 += per, i++) {
         const size_t k = (extent.depth - z0 < per) ? extent.depth - z0 : per;
@@ -189,9 +190,10 @@ inline void copyFromGpus(const GpuIds& gpuids, float** src, float** dst, const s
                          cudaStream_t* stream, int streamsPerGpu, int streamOffset) {
     const int n = gpuids.GetLength();
     const size_t chunk = (size_t)16 << 20;
-    float** buf = stagingBuffers(2 * n, chunk);
     size_t most = 0;
     for (int dev = 0; dev < n; dev++) if (bytes[dev] > most) most = bytes[dev];
+    // Less than two chunks: nothing to overlap, and page-locking the buffers would cost more than the copy saves.
+    float** buf = most >= 2 * chunk ? stagingBuffers(2 * n, chunk) : NULL;
     for (int dev = 0; dev < n; dev++) {  // no buffers: copy directly, as before; else start each GPU's first chunk
         if (bytes[dev] == 0) continue;
         cudaSetDevice(gpuids[dev]);
