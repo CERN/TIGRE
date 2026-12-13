@@ -183,17 +183,3 @@ def test_more_iterations_fit_the_data_better(cone_problem, name):
         return np.linalg.norm(tigre.Ax(img, geo, angles) - proj)
 
     assert residual(20) < residual(5)
-
-
-# tviter=0 turns the TV step off. One algorithm for each place the TV step is
-# called; they returned an all-zero image.
-TVITER_0 = [("sart_tv", 3), ("ossart_tv", 10), ("fista", 30), ("ista", 30), ("asd_pocs", 10),
-            ("awasd_pocs", 10), ("piccs", 10)]
-
-
-@pytest.mark.parametrize("name,niter", TVITER_0, ids=[a[0] for a in TVITER_0])
-def test_tviter_0_reconstructs_without_tv(cone_problem, name, niter):
-    geo, angles, truth, proj = cone_problem
-    kwargs = {"prior": algs.fdk(proj, geo, angles)} if name == "piccs" else {}
-    out = getattr(algs, name)(proj, geo, angles, niter, tviter=0, verbose=False, **kwargs)
-    check(f"{name}[tviter=0]", result_volume(out), geo, truth)

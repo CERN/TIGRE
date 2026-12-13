@@ -40,6 +40,12 @@ def cuda_raise_errors(error_code):
 
 
 def minTV(np.ndarray[np.float32_t, ndim=3] src,float alpha = 15.0,int maxiter = 100, gpuids=None):
+    # The CUDA code needs at least one iteration: with 0 it returned memory that
+    # was never written, and a negative count ran practically forever.
+    if maxiter < 0:
+        raise ValueError(f"The number of iterations should be 0 or more, got {maxiter}")
+    if maxiter == 0:
+        return src.copy()
     cdef c_GpuIds* c_gpuids = convert_to_c_gpuids(gpuids)
     if not c_gpuids:
         raise MemoryError()

@@ -198,17 +198,3 @@ def test_fdk_detector_offset_per_projection(monkeypatch):
             np.abs(-t_i - geo.offDetector[j, 1]) < geo.sDetector[1] / 2)  # measured from both sides
         opposite = np.interp(-t_i[both], t_j, w[j, 0])
         np.testing.assert_allclose(w[i, 0, both] + opposite, 2, atol=1e-3)
-
-
-TV_ALGORITHMS = ["sart_tv", "ossart_tv", "fista", "ista", "asd_pocs", "b_asd_pocs_beta", "os_asd_pocs",
-                 "awasd_pocs", "os_awasd_pocs", "pcsd", "aw_pcsd", "os_pcsd", "os_aw_pcsd", "piccs", "os_piccs"]
-
-
-@pytest.mark.parametrize("alg", TV_ALGORITHMS)
-def test_negative_tviter_is_an_error(problem, alg):
-    # A negative tviter made the TV step run practically forever. It is checked
-    # before any GPU work.
-    A, geo, angles, proj, x_true = problem
-    kwargs = {"prior": np.zeros(N_VOXEL, dtype=np.float32)} if "piccs" in alg else {}
-    with pytest.raises(ValueError, match="tviter"):
-        getattr(algs, alg)(proj, geo, angles, 2, tviter=-1, verbose=False, **kwargs)

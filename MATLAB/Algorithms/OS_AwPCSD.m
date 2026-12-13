@@ -212,9 +212,7 @@ while ~stop_criteria %POCS
     %  TV MINIMIZATION
     % =========================================================================
     %  Call GPU to minimize AwTV
-    if ng>0 % TViter=0 turns the TV step off
-        f=minimizeAwTV(f0,step,ng,delta,'gpuids',gpuids);    %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
-    end
+    f=minimizeAwTV(f0,step,ng,delta,'gpuids',gpuids);    %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
     %                                             for ii=1:ng
     %                                                 %delta=-0.00038 for thorax phantom
     %                                                 df=weighted_gradientTVnorm(f,delta);
@@ -367,8 +365,6 @@ for ii=1:length(opts)
         case 'tviter'
             if default
                 ng=20;
-            elseif val<0
-                error('TIGRE:OS_AwPCSD:InvalidInput','TViter should be 0 or more')
             else
                 ng=val;
             end

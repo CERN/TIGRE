@@ -91,11 +91,7 @@ for ii = 1:niter
     
     lambdaforTV = 2* bm* lambda;
     x_recold = x_rec;
-    if tviter>0 % TViter=0 turns the TV step off
-        x_rec = im3DDenoise(res,'TV',tviter,1/lambdaforTV, 'gpuids', gpuids);
-    else
-        x_rec = res;
-    end
+    x_rec = im3DDenoise(res,'TV',tviter,1/lambdaforTV, 'gpuids', gpuids);
     told = t;
     t = ( p+sqrt(q+r*t*t) ) / 2;
     res= x_rec + (told-1)/t * (x_rec - x_recold);
@@ -215,8 +211,6 @@ for ii=1:length(opts)
                 tviter = 20;
             elseif length(val)>1 || ~isnumeric( val)
                 error('TIGRE:FISTA:InvalidInput','Invalid lambda')
-            elseif val<0
-                error('TIGRE:FISTA:InvalidInput','TViter should be 0 or more')
             else
                 tviter = val;
             end

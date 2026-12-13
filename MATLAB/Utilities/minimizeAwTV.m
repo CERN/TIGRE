@@ -38,6 +38,12 @@ else
     end
 end
 
+if ng<0
+    error('TIGRE:minimizeAwTV:InvalidInput','The number of iterations should be 0 or more')
+end
+if ng==0 % no iterations: the image as it is
+    return
+end
 img=AwminTV(img,dtvg,ng,delta,gpuids.devices);
 
 end

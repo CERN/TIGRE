@@ -135,11 +135,6 @@ class IterativeReconAlg(object):
         self.geo = geo
         self.niter = niter
 
-        # tviter=0 turns the TV step off. A negative count made the TV step run
-        # practically forever.
-        if "tviter" in kwargs and np.asarray(kwargs["tviter"]).item() < 0:
-            raise ValueError("tviter should be 0 or more, got " + str(np.asarray(kwargs["tviter"]).item()))
-
         self.geo.check_geo(angles)
 
         options = dict(
@@ -394,22 +389,16 @@ class IterativeReconAlg(object):
                 np.clip(self.res, 0, None, out=self.res)
 
     def minimizeTV(self, res_prev, dtvg):
-        if self.numiter_tv <= 0:  # tviter=0 turns the TV step off
-            return res_prev
         if self.gpuids is None:
             self.gpuids = GpuIds()
         return minTV(res_prev, dtvg, self.numiter_tv, self.gpuids)
 
     def minimizeTV_prior(self, res_prev, dtvg, prior, ratio):
-        if self.numiter_tv <= 0:  # tviter=0 turns the TV step off
-            return res_prev
         if self.gpuids is None:
             self.gpuids = GpuIds()
         return minPICCS(res_prev, prior, dtvg, self.numiter_tv, ratio, self.gpuids)
 
     def minimizeAwTV(self, res_prev, dtvg):
-        if self.numiter_tv <= 0:  # tviter=0 turns the TV step off
-            return res_prev
         if self.gpuids is None:
             self.gpuids = GpuIds()
         return AwminTV(res_prev, dtvg, self.numiter_tv, self.delta, self.gpuids)

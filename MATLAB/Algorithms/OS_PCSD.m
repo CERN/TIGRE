@@ -207,9 +207,7 @@ while ~stop_criteria %POCS
     %  TV MINIMIZATION
     % =========================================================================
     %  Call GPU to minimize TV
-    if ng>0 % TViter=0 turns the TV step off
-        f=minimizeTV(f0,step,ng,'gpuids',gpuids);    %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
-    end
+    f=minimizeTV(f0,step,ng,'gpuids',gpuids);    %   This is the MATLAB CODE, the functions are sill in the library, but CUDA is used nowadays
     %                                             for ii=1:ng
     %                                                 df=gradientTVnorm(f);
     %                                                 df=df./im3Dnorm(df,'L2');
@@ -361,8 +359,6 @@ for ii=1:length(opts)
         case 'tviter'
             if default
                 ng=20;
-            elseif val<0
-                error('TIGRE:OS_PCSD:InvalidInput','TViter should be 0 or more')
             else
                 ng=val;
             end
