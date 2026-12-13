@@ -26,6 +26,12 @@ else
 end
 
 % minPICCS reads single precision: a double prior used to be read as garbage.
+if ng<0
+    error('TIGRE:minimizeTV_prior:InvalidInput','The number of iterations should be 0 or more')
+end
+if ng==0 % no iterations: the image as it is
+    return
+end
 img=minPICCS(single(img),single(prior),dtvg,ng,ratio,gpuids.devices);
 
 end

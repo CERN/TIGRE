@@ -33,6 +33,13 @@ else
 end
 
 if strcmp(type,'TV')
+    if iter<0
+        error('TIGRE:im3DDenoise:InvalidInput','The number of iterations should be 0 or more')
+    end
+    if iter==0 % no iterations: the image as it is
+        imgO=img;
+        return
+    end
     immin=min(img(:));
     img=(img-immin);
 %     immax=prctile(img(:),99);
