@@ -220,6 +220,8 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // If a CUDA error raises (Python build) before the end of this function,
     // onError releases what it holds; see tigre_release_on_error.hpp.
     tigre::ReleaseOnError onError;
+    freeStagingBuffers();  // anything an earlier call that failed left (MATLAB's errors can skip clean-up)
+    onError.add([]{ freeStagingBuffers(); });
     if (deviceCount == 0) {
         mexErrMsgIdAndTxt("Atb:voxel_backprojection_parallel:GPUselect","There are no available device(s) that support CUDA\n");
     }
@@ -473,6 +475,7 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     if (registered) cudaHostUnregister(projections);
     if (result_registered) cudaHostUnregister(result);
     cudaCheckErrors("cudaFree fail");
+    freeStagingBuffers();  // page-locked memory is never kept between calls (page_locking.hpp)
     return 0;
 }  // END voxel_backprojection_parallel
 

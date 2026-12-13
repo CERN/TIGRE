@@ -257,6 +257,8 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     // If a CUDA error raises (Python build) before the end of this function,
     // onError releases what it holds; see tigre_release_on_error.hpp.
     tigre::ReleaseOnError onError;
+    freeStagingBuffers();  // anything an earlier call that failed left (MATLAB's errors can skip clean-up)
+    onError.add([]{ freeStagingBuffers(); });
     if (gpuData && deviceCount != 1) {
         mexErrMsgIdAndTxt("Ax:GPUdata", "GPU arrays can only be projected on one GPU, the one they are on.");
     }
@@ -676,6 +678,7 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     cudaCheckErrors("cudaFree  fail");
     
 //     cudaDeviceReset();
+    freeStagingBuffers();  // page-locked memory is never kept between calls (page_locking.hpp)
     return 0;
 }
 // The copy goes on the stream of each GPU's kernels (stream[2*dev]), which orders it before them: the host does
