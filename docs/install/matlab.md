@@ -80,12 +80,15 @@ Your Windows user name must not contain spaces.
 
 ## Choosing the GPU backend
 
-TIGRE is compiled for one GPU backend. `Compile` uses the first one whose
-compiler it finds, in this order: `cuda` (NVIDIA: `CUDA_PATH` or `CUDA_HOME`,
+TIGRE is compiled for one GPU backend. `Compile` uses the backend of the GPU
+in your machine (with GPUs of more than one make, NVIDIA, then AMD, then
+Intel), and stops if that backend's compiler is not installed. When it finds
+no GPU, it uses the first backend whose compiler it finds, in this order: `cuda` (NVIDIA: `CUDA_PATH` or `CUDA_HOME`,
 `nvcc` on the `PATH`, or the default CUDA install location), `hip` (AMD:
 `ROCM_PATH`, `ROCM_HOME`, `HIP_PATH` or `HIP_HOME`, `hipcc` on the `PATH`, or `/opt/rocm`), `sycl`
 (Intel: `icpx`, or `icx` on Windows, on the `PATH`) and `metal` (a Mac with
-Apple Silicon). It prints which one it chose and why. To choose one yourself:
+Apple Silicon). It prints which one it chose and why. To choose one yourself,
+for example to compile for another machine:
 
 ```matlab
 Compile -backend cuda

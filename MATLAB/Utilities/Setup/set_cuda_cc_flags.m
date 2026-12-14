@@ -78,6 +78,11 @@ elseif cuda_version>7.0
 else
    A{idx+1}='        COMPFLAGS=" -gencode=arch=compute_30,code=sm_30 -gencode=arch=compute_35,code=sm_35 --default-stream per-thread  --ptxas-options=-v --compiler-options=/c,/GR,/W3,/EHs,/nologo,/MD"';
 end
+% nvcc 11.2 and newer compile the GPU architectures of each file in parallel,
+% on every CPU core (same output).
+if cuda_version>=11.2
+   A{idx+1}=strrep(A{idx+1},' --default-stream',' --threads 0 --default-stream');
+end
 % Write cell A into txt
 fid = fopen(filename, 'w');
 for i = 1:numel(A)
@@ -109,6 +114,12 @@ if isempty(tok)
     return
 end
 cc=unique(cellfun(@(t) str2double(t{1}), tok));
+% The GPUs of NVIDIA's Jetson boards (compute capability 5.3, 6.2, 7.2, 8.7 and
+% Thor's 10.1, 11.0 from CUDA 13) are only in those boards: leave them out
+% unless this is one, which shortens the build.
+if ~exist('/etc/nv_tegra_release','file')
+    cc=setdiff(cc,[53 62 72 87 101 110]);
+end
 for c=cc
     gencode=[gencode, sprintf('-gencode=arch=compute_%d,code=sm_%d ', c, c)]; %#ok<AGROW>
 end

@@ -30,8 +30,8 @@ if no_pinned:
 IS_WINDOWS = sys.platform == "win32"
 
 # The SYCL backend (Common/SYCL, oneAPI DPC++) is built with TIGRE_BACKEND=sycl, or
-# when no CUDA or HIP compiler is found and the SYCL compiler is: TIGRE_SYCL_CXX if
-# it is set, otherwise icpx (icx on Windows). CUDA is not needed for this build.
+# for an Intel GPU (see select_backend), with TIGRE_SYCL_CXX if it is set, otherwise
+# icpx (icx on Windows). CUDA is not needed for this build.
 SYCL_CXX = os.environ.get("TIGRE_SYCL_CXX", "icx" if IS_WINDOWS else "icpx")
 # -fp-model=precise keeps IEEE inf/NaN handling, which the ray tracing relies on.
 if IS_WINDOWS:
@@ -43,11 +43,13 @@ else:
     SYCL_LINK_FLAGS = ["-fsycl"]
 
 
-# GPU backend. TIGRE_BACKEND=cuda|hip|sycl|metal chooses it; when it is not set,
-# the first backend whose compiler is installed is used, in this order. CUDA is
-# first, so machines that build CUDA today keep doing so (for example a laptop
-# with an NVIDIA GPU and an Intel integrated GPU). CUDA, HIP and SYCL (Common/SYCL)
-# are built in this version; Metal is being added (see BACKEND_PENDING).
+# GPU backend. TIGRE_BACKEND=cuda|hip|sycl|metal chooses it. When it is not set,
+# the backend is that of the GPU in this machine (NVIDIA first, then AMD, then
+# Intel, so a GPU card wins over the integrated GPU of the CPU), and the build stops
+# if that backend's compiler is not installed. When no GPU is found (wheel builds,
+# containers, login nodes), the first backend whose compiler is installed is used,
+# in this order. CUDA, HIP and SYCL (Common/SYCL) are built in this version; Metal
+# is being added (see BACKEND_PENDING).
 BACKENDS = ("cuda", "hip", "sycl", "metal")
 BACKEND_PENDING = {
     "metal": "Apple Silicon, https://github.com/CERN/TIGRE/issues/876",
@@ -98,8 +100,47 @@ def _detect_metal():
     return None
 
 
+def detect_gpu_backends():
+    """Return the backends of the GPUs in this machine, in the order of BACKENDS, or [] if none is found."""
+    vendors = {"10de": "cuda", "1002": "hip", "8086": "sycl"}  # PCI vendor IDs: NVIDIA, AMD, Intel
+    found = set()
+    if sys.platform.startswith("linux"):
+        for dev in glob.glob("/sys/bus/pci/devices/*"):
+            try:
+                with open(pjoin(dev, "class")) as f:
+                    pci_class = f.read().strip()
+                with open(pjoin(dev, "vendor")) as f:
+                    vendor = f.read().strip().lower().replace("0x", "")
+            except OSError:
+                continue
+            # 0x03: display controllers (GPUs); 0x12: processing accelerators, as AMD Instinct MI300 shows up.
+            # Intel's 0x12 devices are NPUs, not GPUs.
+            if vendor in vendors and (pci_class.startswith("0x03") or (pci_class.startswith("0x12") and vendor == "1002")):
+                found.add(vendors[vendor])
+    elif IS_WINDOWS:
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).PNPDeviceID"],
+                                 capture_output=True, text=True, timeout=60).stdout.upper()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        for vendor in vendors:
+            if "VEN_" + vendor.upper() in out:
+                found.add(vendors[vendor])
+    # WSL2 and some containers do not show the GPU as a PCI device; nvidia-smi comes with the NVIDIA driver.
+    if "cuda" not in found and shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        if out.lstrip().startswith("GPU"):
+            found.add("cuda")
+    if _detect_metal():
+        found.add("metal")
+    return [b for b in BACKENDS if b in found]
+
+
 def select_backend():
-    """Return (backend, reason): from TIGRE_BACKEND, or the first compiler found."""
+    """Return (backend, reason): from TIGRE_BACKEND, the GPU in this machine, or the first compiler found."""
     requested = os.environ.get("TIGRE_BACKEND", "").strip().lower()
     if requested:
         if requested not in BACKENDS:
@@ -108,15 +149,34 @@ def select_backend():
             )
         return requested, "set by TIGRE_BACKEND"
     detectors = {"cuda": _detect_cuda, "hip": _detect_hip, "sycl": _detect_sycl, "metal": _detect_metal}
+    gpus = detect_gpu_backends()
+    if gpus:
+        backend = gpus[0]
+        gpu = {"cuda": "an NVIDIA GPU", "hip": "an AMD GPU", "sycl": "an Intel GPU", "metal": "Apple Silicon"}[backend]
+        reason = detectors[backend]()
+        if not reason:
+            install = {
+                "cuda": "Install the CUDA toolkit and make sure nvcc is on the PATH, or set CUDA_HOME or CUDA_PATH "
+                "to its folder.",
+                "hip": "Install ROCm and set ROCM_PATH to its folder, or put hipcc on the PATH.",
+                "sycl": "Install the oneAPI DPC++/C++ compiler and put " + SYCL_CXX + " on the PATH, or set "
+                "TIGRE_SYCL_CXX to it.",
+            }[backend]
+            raise RuntimeError(
+                "TIGRE: this machine has " + gpu + ", but its compiler was not found. " + install + " To build "
+                "for another backend (for example for another machine), set TIGRE_BACKEND to one of: "
+                + ", ".join(BACKENDS) + "."
+            )
+        return backend, gpu + " is in this machine and " + reason
     for backend in BACKENDS:
         reason = detectors[backend]()
         if reason:
-            return backend, reason
+            return backend, reason + "; no GPU was found in this machine"
     raise RuntimeError(
         "TIGRE could not find a GPU compiler. Install the CUDA toolkit (NVIDIA GPUs) and make "
         "sure nvcc is on the PATH, or set CUDA_HOME or CUDA_PATH to its folder; for AMD GPUs, "
-        "install ROCm and set ROCM_PATH to its folder. To choose a "
-        "backend yourself, set TIGRE_BACKEND to one of: " + ", ".join(BACKENDS) + "."
+        "install ROCm and set ROCM_PATH to its folder; for Intel GPUs, install the oneAPI DPC++/C++ "
+        "compiler. To choose a backend yourself, set TIGRE_BACKEND to one of: " + ", ".join(BACKENDS) + "."
     )
 
 
@@ -329,11 +389,19 @@ else:
         for item in re.findall(r"\d+", _arch):
             COMPUTE_CAPABILITY_ARGS.insert(0, f"-gencode=arch=compute_{item},code=sm_{item}")
     else:
+        # The GPUs of NVIDIA's Jetson boards (compute capability 5.3, 6.2, 7.2, 8.7 and Thor's 10.1, 11.0 from CUDA 13)
+        # are only in those boards: leave them out unless this is one, which shortens the build.
+        on_jetson = os.path.exists("/etc/nv_tegra_release")
         for item in get_cuda_cc(CUDA["home"]):
+            if not on_jetson and item in ("53", "62", "72", "87", "101", "110"):
+                continue
             str_arg = f"-gencode=arch=compute_{item},code=sm_{item}"
             COMPUTE_CAPABILITY_ARGS.insert(0, str_arg)
     if _arch:
         print("TIGRE: compiling only for the GPU architectures in TIGRE_CUDA_ARCH=" + _arch)
+    # nvcc 11.2 and newer compile the GPU architectures of each file in parallel, on every CPU core (same output).
+    if cuda_version >= 11.2:
+        COMPUTE_CAPABILITY_ARGS.append("--threads=0")
 
 
 # Obtain the numpy include directory.  This logic works across numpy versions.

@@ -25,8 +25,8 @@ thank you.
 - SYCL backend (`TIGRE_BACKEND=sycl`, in `Common/SYCL`): all projectors, backprojectors, TV/PICCS
   regularisers and noise generation, compiled with the oneAPI DPC++ compiler instead of CUDA, for
   Intel GPUs (Level Zero) and Intel CPUs (Intel OpenCL CPU runtime). The Python build no longer
-  stops at `sycl`; without `TIGRE_BACKEND` it is chosen only when no CUDA or HIP compiler is found
-  (#885). See `docs/install/python.md`. MATLAB's `Compile -backend sycl` still stops for now.
+  stops at `sycl`; without `TIGRE_BACKEND` it is chosen for an Intel GPU, or when there is no GPU and no
+  CUDA or HIP compiler (#885). See `docs/install/python.md`. MATLAB's `Compile -backend sycl` still stops for now.
 - `docs/technical-notes/sycl/backend_times.py`: times the projectors and algorithms on the backend
   TIGRE was built with and saves the measurements as JSON, so that CUDA and SYCL builds can be
   compared on the same problem (`--compare`).
@@ -59,6 +59,15 @@ thank you.
   their noise changes.
 
 ### Changed
+- Building from source (`pip install`, MATLAB's `Compile`) chooses the GPU backend from the GPU in the machine: NVIDIA,
+  then AMD, then Intel when there are several, so a GPU card wins over the GPU built into the CPU. If that backend's
+  compiler is not installed, the build stops and says what to install, instead of building another backend that the
+  machine cannot use. When no GPU is found (wheel builds, containers, login nodes), the first compiler found decides,
+  as before. `TIGRE_BACKEND` / `Compile -backend` still choose any backend, for example to build for another machine.
+  MATLAB's `Compile` also finds ROCm from `ROCM_HOME` and `HIP_HOME`, as Python does.
+- Compiling for NVIDIA GPUs (Python and MATLAB, and the wheels) is faster: nvcc compiles the GPU architectures of each
+  file in parallel (CUDA 11.2 or newer), and the architectures of NVIDIA's Jetson boards (compute capability 5.3, 6.2,
+  7.2, 8.7, 10.1 and 11.0) are left out unless the build runs on a Jetson. `TIGRE_CUDA_ARCH` still chooses any.
 - Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
   20 times), and their progress bars show the total and the time left.
 - Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan

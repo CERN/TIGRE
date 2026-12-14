@@ -33,7 +33,8 @@ v0.1 release.
   - NVIDIA, from Python and MATLAB. The prebuilt wheels run on compute
     capability 5.0 (Maxwell) and newer, with a driver for CUDA 12.8 (version
     570 or newer on Linux, 572.61 or newer on Windows). When you compile TIGRE
-    yourself, it is built for every GPU architecture your CUDA toolkit supports.
+    yourself, it is built for every GPU architecture your CUDA toolkit supports
+    (except those of NVIDIA's Jetson boards, unless you build on one).
   - AMD, with ROCm, from Python and MATLAB; see
     [AMD GPUs](python.md#amd-gpus-rocm).
   - Intel, with oneAPI, from Python only for now; see
