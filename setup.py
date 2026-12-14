@@ -127,7 +127,7 @@ USE_SYCL = BACKEND == "sycl"
 
 # HIP (AMD GPUs): ROCM_PATH locates the ROCm install (default /opt/rocm) and
 # HIP_ARCH selects the target GPU architecture(s) for --offload-arch
-# (comma-separated, default gfx90a). The .cu sources are compiled with hipcc and
+# (comma-separated, default: the AMD GPUs in this machine). The .cu sources are compiled with hipcc and
 # the GPU runtime is amdhip64; the CUDA path below is unchanged.
 IS_HIP = BACKEND == "hip"
 GPU_RUNTIME_LIB = "amdhip64" if IS_HIP else "cudart"
