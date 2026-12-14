@@ -466,7 +466,9 @@ void computeDeltas_Siddon_parallel(Geometry geo, float angles,int i, Point3D* uv
     P.y  =P.y  +geo.offDetecU[i];    P.z  =P.z  +geo.offDetecV[i];
     Pu0.y=Pu0.y+geo.offDetecU[i];    Pu0.z=Pu0.z+geo.offDetecV[i];
     Pv0.y=Pv0.y+geo.offDetecU[i];    Pv0.z=Pv0.z+geo.offDetecV[i];
-    //S doesnt need to chagne
+    // Translate both ends of each parallel ray by the detector offset.
+    S.y += geo.offDetecU[i];
+    S.z += geo.offDetecV[i];
     
     
     //3: Rotate using full Euler angles (ZYZ convention: alpha, theta, psi)

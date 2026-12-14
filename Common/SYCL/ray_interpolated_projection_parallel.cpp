@@ -94,6 +94,38 @@
 // Parameters of the PROJ_PER_BLOCK projections of one kernel call (constant memory in the CUDA code)
 struct ProjParamsParallelInterp { Point3D data[4*PROJ_PER_BLOCK]; float floats[2*PROJ_PER_BLOCK]; };
 
+// The interpolated image is zero outside the box (-1, n) of each axis, in the voxel units the rays are traced in
+// (voxel centres at 0 .. n-1): there the filter reads only the zero border. So of the samples s+i*v of a ray, only those in
+// that box can add to the sum. interpolatedSampleRange gives the range [first, last] of i that can: the box widened
+// by pad voxels against rounding, plus one sample at each end. first>last when the ray misses the box.
+// As in Common/CUDA/ray_interpolated_projection_parallel.cu.
+static inline void interpolatedSlab(float s, float v, float n, float pad, float* lo, float* hi){
+    if (v==0.0f){
+        if (s<=-1.0f-pad || s>=n+pad){
+            *lo=INFINITY;
+            *hi=-INFINITY;
+        }
+        return;
+    }
+    float t1=(-1.0f-pad-s)/v;
+    float t2=(n+pad-s)/v;
+    *lo=sycl::fmax(*lo,sycl::fmin(t1,t2));
+    *hi=sycl::fmin(*hi,sycl::fmax(t1,t2));
+}
+static inline void interpolatedSampleRange(const Geometry& geo, float sx, float sy, float sz,
+        float vx, float vy, float vz, float* first, float* last){
+    float nx=(float)geo.nVoxelX, ny=(float)geo.nVoxelY, nz=(float)geo.nVoxelZ;
+    // One voxel, plus the float rounding of the sample points (1.1920929e-7f is FLT_EPSILON, 2^-23; the source can be
+    // far from the image).
+    float pad=1.0f+8.0f*1.1920929e-7f*(sycl::fabs(sx)+sycl::fabs(sy)+sycl::fabs(sz)+nx+ny+nz);
+    float lo=-INFINITY, hi=INFINITY;
+    interpolatedSlab(sx,vx,nx,pad,&lo,&hi);
+    interpolatedSlab(sy,vy,ny,pad,&lo,&hi);
+    interpolatedSlab(sz,vz,nz,pad,&lo,&hi);
+    *first=sycl::floor(lo)-1.0f;
+    *last=sycl::ceil(hi)+1.0f;
+}
+
 static inline void kernelPixelDetector_parallel_interpolated(const Geometry& geo,
         float* detector,
         const int currProjSetNumber, const int totalNoOfProjections, const float* tex,
@@ -130,7 +162,6 @@ static inline void kernelPixelDetector_parallel_interpolated(const Geometry& geo
     Point3D deltaV = projParamsArrayDev[4*projNumber+2];
     Point3D source = projParamsArrayDev[4*projNumber+3];
     
-    float DSO = projFloatsArrayDev[2*projNumber+0];
     float maxdist = projFloatsArrayDev[2*projNumber+1];
     
     
@@ -164,12 +195,19 @@ static inline void kernelPixelDetector_parallel_interpolated(const Geometry& geo
     float i;
     
     
-    // limit the amount of mem access after the cube, but before the detector.
-    if ((2*DSO/geo.dVoxelX+maxdist)/geo.accuracy  <   length)
-        length=sycl::ceil((2*DSO/geo.dVoxelX+maxdist)/geo.accuracy);
+    // Read only the samples that can be inside the image (see interpolatedSampleRange): the others are zero.
+    // Never before the old start (maxdist): i stays >= 0, and no sample is read that the old code skipped there.
+    float first,last;
+    interpolatedSampleRange(geo,S.x,S.y,S.z,vectX,vectY,vectZ,&first,&last);
+    first=sycl::fmax(first,sycl::floor(maxdist/geo.accuracy));
+    if (last<length)
+        length=last;
     //Length is not actually a length, but the amount of memreads with given accuracy ("samples per voxel")
     
-    for (i=sycl::floor(maxdist/geo.accuracy); i<=length; i=i+1){
+    // Count the samples with an int: from 2^24 on, i=i+1 would not change a float i (source far from the image).
+    int nsamples=(first<=length) ? (int)(length-first)+1 : 0;
+    for (int n=0; n<nsamples; n++){
+        i=first+n;
         tx=vectX*i+S.x;
         ty=vectY*i+S.y;
         tz=vectZ*i+S.z;
@@ -381,17 +419,15 @@ void computeDeltas_parallel(Geometry geo, float alpha,unsigned int i, Point3D* u
     P.y  =P.y  +geo.offDetecU[i];    P.z  =P.z  +geo.offDetecV[i];
     Pu0.y=Pu0.y+geo.offDetecU[i];    Pu0.z=Pu0.z+geo.offDetecV[i];
     Pv0.y=Pv0.y+geo.offDetecU[i];    Pv0.z=Pv0.z+geo.offDetecV[i];
-    //S doesnt need to chagne
+    // Translate both ends of each parallel ray by the detector offset.
+    S.y += geo.offDetecU[i];
+    S.z += geo.offDetecV[i];
     
     
     //3: Rotate (around z)!
-    Point3D Pfinal, Pfinalu0, Pfinalv0;
-    Pfinal.x  =P.x;
-    Pfinal.y  =P.y  +geo.offDetecU[i]; Pfinal.z  =P.z  +geo.offDetecV[i];
-    Pfinalu0.x=Pu0.x;
-    Pfinalu0.y=Pu0.y  +geo.offDetecU[i]; Pfinalu0.z  =Pu0.z  +geo.offDetecV[i];
-    Pfinalv0.x=Pv0.x;
-    Pfinalv0.y=Pv0.y  +geo.offDetecU[i]; Pfinalv0.z  =Pv0.z  +geo.offDetecV[i];
+    Point3D Pfinal = P;
+    Point3D Pfinalu0 = Pu0;
+    Point3D Pfinalv0 = Pv0;
     
     eulerZYZ(geo,&Pfinal);
     eulerZYZ(geo,&Pfinalu0);
