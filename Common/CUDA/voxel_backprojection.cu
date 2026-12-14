@@ -92,7 +92,7 @@ do { \
      *
      **/
     
-    void CreateTexture(const GpuIds& gpuids,float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, int nStreamDevice,bool allocate, cudaMemcpyKind kind);
+    void CreateTexture(const GpuIds& gpuids,float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, int nStreamDevice,bool allocate, cudaMemcpyKind kind, bool staged);
     static void fdkKernelParams(const Geometry& geo, int i, float sinalpha, float cosalpha, Point3D* params);  // see its definition
 
 
@@ -293,6 +293,8 @@ int voxel_backprojection(float  *  projections, Geometry geo, float* result,floa
     // If a CUDA error raises (Python build) before the end of this function,
     // onError releases what it holds; see tigre_release_on_error.hpp.
     tigre::ReleaseOnError onError;
+    freeStagingBuffers();  // anything an earlier call that failed left (MATLAB's errors can skip clean-up)
+    onError.add([]{ freeStagingBuffers(); });
     if (gpuData && deviceCount != 1) {
         mexErrMsgIdAndTxt("Atb:GPUdata", "GPU arrays can only be backprojected on one GPU, the one they are on.");
     }
@@ -327,6 +329,11 @@ int voxel_backprojection(float  *  projections, Geometry geo, float* result,floa
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,gpuids[0]);
 #endif
     if (gpuData) isHostRegisterSupported = 0;  // GPU memory: nothing to pin
+    // One or two GPUs and an image that is not split: the projections are not page-locked (worthPageLocking), so
+    // their copies go through small page-locked buffers instead, to keep them asynchronous (page_locking.hpp).
+    const bool staged = stageProjections(gpuData, split_image, deviceCount);
+    // Two GPUs: the result comes back from both at the same time, through the same kind of buffers (page_locking.hpp).
+    const bool stagedResult = stageImage(gpuData, split_image, deviceCount);
     // empirical testing shows that when the image split is smaller than 1 (also implies the image is not very big), the time to
     // pin the memory is greater than the lost time in Synchronously launching the memcpys. This is only worth it when the image is too big.
 #ifndef NO_PINNED_MEMORY    
@@ -497,7 +504,7 @@ int voxel_backprojection(float  *  projections, Geometry geo, float* result,floa
                         &texProj   [(proj_block_split%2)*deviceCount],
                         stream, nStreamDevice,
                         (proj_block_split<2)&!proj&!img_slice,// Only allocate if its the first 2 calls
-                        (gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice));
+                        (gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice), staged);
                 // Stop here if the texture could not be made (e.g. out of memory),
                 // rather than run the kernels on a broken texture.
                 cudaCheckErrors("Texture creation fail");
@@ -611,7 +618,16 @@ int voxel_backprojection(float  *  projections, Geometry geo, float* result,floa
         
        
         // Now we need to take the image out of the GPU
-        for (dev = 0; dev < deviceCount; dev++){
+        if (stagedResult){  // two GPUs: both copy their piece back at the same time (page_locking.hpp)
+            float* resultPiece[2];
+            size_t resultBytes[2];
+            for (dev = 0; dev < deviceCount; dev++){
+                resultBytes[dev]=(size_t)geoArray[img_slice*deviceCount+dev].nVoxelX*(size_t)geoArray[img_slice*deviceCount+dev].nVoxelY*(size_t)geoArray[img_slice*deviceCount+dev].nVoxelZ*sizeof(float);
+                resultPiece[dev]=&result[(size_t)geo.nVoxelX*(size_t)geo.nVoxelY*(size_t)geoArray[0].nVoxelZ*(size_t)(img_slice*deviceCount+dev)];
+            }
+            copyFromGpus(gpuids, dimage, resultPiece, resultBytes, stream, nStreamDevice, 1);
+        }
+        else for (dev = 0; dev < deviceCount; dev++){
             cudaSetDevice(gpuids[dev]);
             // We do not need to sycnronize because the array dealocators already do.
             num_bytes_img_curr=(size_t)geoArray[img_slice*deviceCount+dev].nVoxelX*(size_t)geoArray[img_slice*deviceCount+dev].nVoxelY*(size_t)geoArray[img_slice*deviceCount+dev].nVoxelZ*sizeof(float);
@@ -671,6 +687,7 @@ int voxel_backprojection(float  *  projections, Geometry geo, float* result,floa
     cudaCheckErrors("cudaFree fail");
     
     //cudaDeviceReset(); // For the Nvidia Visual Profiler
+    freeStagingBuffers();  // page-locked memory is never kept between calls (page_locking.hpp)
     return 0;
     
 }  // END voxel_backprojection
@@ -729,7 +746,7 @@ void splitCTbackprojection(const GpuIds& gpuids, Geometry geo,int nalpha, unsign
 }
 
 
-void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind){
+void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream,int nStreamDevice,bool allocate, cudaMemcpyKind kind, bool staged){
     //size_t size_image=geo.nVoxelX*geo.nVoxelY*geo.nVoxelZ;
 #if IS_FOR_MATLAB_TIGRE
     const cudaExtent extent =make_cudaExtent(geo.nDetecV, geo.nDetecU, nangles);
@@ -752,7 +769,9 @@ void CreateTexture(const GpuIds& gpuids, float* projectiondata,Geometry geo,cuda
             
         }
     }
-    for (unsigned int dev = 0; dev < num_devices; dev++){
+    if (staged)  // asynchronous, and to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, projectiondata, extent, d_cuArrTex, stream, nStreamDevice, 1);
+    else for (unsigned int dev = 0; dev < num_devices; dev++){
         cudaSetDevice(gpuids[dev]);
         cudaMemcpy3DParms copyParams = {0};
         //Array creation
@@ -903,10 +922,11 @@ void rollPitchYawT(Geometry geo,int i, Point3Ddouble* point){
 //                      with the projection (detector rotation and offsets included); the rest is folded here, in
 //                      double, so that the kernel's setup per projection is a few multiply-adds:
 //                        [0..2] deltaX, deltaY, deltaZ: the change of the source-to-voxel vector per voxel index
-//                        [3]    that vector at voxel (0,0,0): xyzOrigin - source, and COR (in detector pixels) in y
+//                        [3]    that vector at voxel (0,0,0): xyzOrigin - source (COR is in the voxel grid)
 //                        [4]    (DSO-DSD-source.x, source.y+nDetecU/2, source.z+nDetecV/2): t=[4].x/vectX, u=vectY*t+[4].y
 //                        [5]    the FDK weight's denominator, (DSO+realy*sin(alpha)-realx*cos(alpha))/DSO with realx,
-//                               realy the voxel's centre, as w0 + i*wx + j*wy (the weight is 1/den^2)
+//                               realy the voxel's centre (COR included, which leaves den unchanged as it is perpendicular to the
+//                               central ray), as w0 + i*wx + j*wy (the weight is 1/den^2)
 //                      This set-up per projection on the host follows the design of the ASTRA Toolbox's
 //                      backprojectors (cuda/3d/cone_bp.cu), which fold it the same way.
 //______________________________________________________________________________
@@ -918,13 +938,13 @@ static void fdkKernelParams(const Geometry& geo, int i, float sinalpha, float co
     const double COR=geo.COR[i], DSO=geo.DSO[i], DSD=geo.DSD[i];
     Point3D c0, tuv, wden;
     c0.x=(float)((double)xyzOrigin.x-(double)source.x);
-    c0.y=(float)((double)xyzOrigin.y-COR/(double)geo.dDetecU-(double)source.y);
+    c0.y=(float)((double)xyzOrigin.y-(double)source.y);
     c0.z=(float)((double)xyzOrigin.z-(double)source.z);
     tuv.x=(float)(DSO-DSD-(double)source.x);
     tuv.y=(float)((double)source.y+(double)geo.nDetecU*0.5);
     tuv.z=(float)((double)source.z+(double)geo.nDetecV*0.5);
-    const double rx0=-((double)geo.sVoxelX-(double)geo.dVoxelX)*0.5+(double)geo.offOrigX[i];
-    const double ry0=-((double)geo.sVoxelY-(double)geo.dVoxelY)*0.5+(double)geo.offOrigY[i]+COR;
+    const double rx0=-((double)geo.sVoxelX-(double)geo.dVoxelX)*0.5+(double)geo.offOrigX[i]-COR*(double)sinalpha;
+    const double ry0=-((double)geo.sVoxelY-(double)geo.dVoxelY)*0.5+(double)geo.offOrigY[i]-COR*(double)cosalpha;  // as computeDeltasCube
     wden.x=(float)((DSO+ry0*(double)sinalpha-rx0*(double)cosalpha)/DSO);
     wden.y=(float)(-(double)geo.dVoxelX*(double)cosalpha/DSO);
     wden.z=(float)( (double)geo.dVoxelY*(double)sinalpha/DSO);
@@ -954,6 +974,10 @@ void computeDeltasCube(Geometry geo,int i, Point3D* xyzorigin, Point3D* deltaX, 
     P.x=-(geo.sVoxelX/2-geo.dVoxelX/2)+geo.offOrigX[i];
     P.y=-(geo.sVoxelY/2-geo.dVoxelY/2)+geo.offOrigY[i];
     P.z=-(geo.sVoxelZ/2-geo.dVoxelZ/2)+geo.offOrigZ[i];
+    // COR moves the whole scan by COR*(-sin(alpha), cos(alpha), 0), as in the projectors, so the image moves the
+    // other way. Here geo.alpha is -alpha.
+    P.x-=geo.COR[i]*sin(geo.alpha);
+    P.y-=geo.COR[i]*cos(geo.alpha);
     
     // Get coords from next voxel in each direction
     Px.x=P.x+geo.dVoxelX;       Py.x=P.x;                Pz.x=P.x;

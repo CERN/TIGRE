@@ -36,6 +36,11 @@ if(isempty(tag_bowtie))
         blkfilestr = dir([datafolder filesep 'Calibrations' filesep 'AIR-*' filesep '**' filesep 'FilterBowtie.xim']);
     elseif(Version == 2.7)
         blkfilestr = dir([datafolder filesep 'Calibrations' filesep 'AIR-*' filesep '**' filesep 'FilterBowtie_'  RtnDirection '*.xim']);
+        if isempty(blkfilestr) % some systems name them FilterBowtie_<n>.xim, without the direction
+            blkfilestr = dir([datafolder filesep 'Calibrations' filesep 'AIR-*' filesep '**' filesep 'FilterBowtie_*.xim']);
+            % numbered ones only: FilterBowtie_Baseline.xim is not at an angle
+            blkfilestr = blkfilestr(~cellfun(@isempty, regexp({blkfilestr.name}, '^FilterBowtie_\d+\.xim$', 'once')));
+        end
     end
 else
     blkfilestr = dir([datafolder filesep 'Calibrations' filesep 'AIR-*' filesep '**' filesep 'Filter.xim']);

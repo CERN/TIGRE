@@ -173,6 +173,28 @@ def test_parallel_line_integral_through_uniform_cube(ptype, rtol, angle):
     np.testing.assert_allclose(centre, N, rtol=rtol)
 
 
+@pytest.mark.parametrize("ptype", FORWARD_TYPES)
+def test_parallel_offdetector_shifts_rays(ptype):
+    """An integer detector offset translates each parallel projection by whole pixels."""
+    geo = tigre.geometry(mode="parallel", nVoxel=np.array([32, 32, 32]))
+    geo.DSO, geo.DSD = 100.0, 200.0
+    volume = np.zeros(tuple(geo.nVoxel), dtype=np.float32)
+    volume[8:17, 19:25, 20:28] = 1
+    a = angles(4)
+    reference = tigre.Ax(volume, geo, a, ptype)
+
+    # A detector shift of (+1, -2) pixels moves image features by (-1, +2) in (row, column).
+    geo.offDetector = np.array([[1.0, -2.0], [-1.0, 2.0]] * 2)
+    shifted = tigre.Ax(volume, geo, a, ptype)
+    for actual, expected in (
+        (shifted[::2, :-1, 2:], reference[::2, 1:, :-2]),
+        (shifted[1::2, 1:, :-2], reference[1::2, :-1, 2:]),
+    ):
+        assert np.isfinite(actual).all() and np.isfinite(expected).all()
+        assert expected.max() > 0
+        np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6 * expected.max())
+
+
 def test_siddon_and_interpolated_agree(geo):
     a = angles()
     x = head(geo)

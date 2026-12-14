@@ -93,7 +93,7 @@ do { \
      *
      *
      **/
-void CreateTextureParallel( float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool allocate, cudaMemcpyKind kind);
+void CreateTextureParallel( float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool allocate, cudaMemcpyKind kind, bool copy);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // RB, 10/31/2016: Add constant memory arrays to store parameters for all projections to be analyzed during a single kernel call
@@ -220,6 +220,8 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // If a CUDA error raises (Python build) before the end of this function,
     // onError releases what it holds; see tigre_release_on_error.hpp.
     tigre::ReleaseOnError onError;
+    freeStagingBuffers();  // anything an earlier call that failed left (MATLAB's errors can skip clean-up)
+    onError.add([]{ freeStagingBuffers(); });
     if (deviceCount == 0) {
         mexErrMsgIdAndTxt("Atb:voxel_backprojection_parallel:GPUselect","There are no available device(s) that support CUDA\n");
     }
@@ -342,6 +344,9 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // then the uploads are sent again for each piece or to each GPU, and the GPUs copy their pieces of the result back at
     // the same time instead of one after another.
     bool registered=false, result_registered=false;
+    // One or two GPUs and an image that is not split: the projections are not page-locked (worthPageLocking), so
+    // their copies go through small page-locked buffers instead, to keep them asynchronous (page_locking.hpp).
+    const bool staged = stageProjections(gpuData, splits, deviceCount);
     int isHostRegisterSupported = 0;
 #if CUDART_VERSION >= 9020
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
@@ -386,11 +391,21 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
         for (unsigned int b=0; b<nBlocks; b++){
             const unsigned int first=b*PROJ_PER_KERNEL;
             const unsigned int nproj=((unsigned int)nalpha-first<PROJ_PER_KERNEL)? (unsigned int)nalpha-first : PROJ_PER_KERNEL;
-            // Upload this block of projections to every GPU working on a piece.
+            // Upload this block of projections to every GPU working on a piece. Staged (one or two GPUs, all with a piece):
+            // through page-locked buffers, into the arrays and onto the streams CreateTextureParallel uses; else directly.
+            bool stageBlock = staged;
+            for (dev = 0; dev < deviceCount; dev++) if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) stageBlock = false;
+            if (stageBlock){
+                cudaArray* arrays[2] = {d_cuArrTex[b%2], deviceCount > 1 ? d_cuArrTex[2+(b%2)] : NULL};
+                // nproj projections, not extentProj's PROJ_PER_KERNEL: the last block can have fewer, and copying a whole
+                // block from there reads past the end of the caller's array.
+                copyToGpus(gpuids, &projections[(size_t)first*geo.nDetecU*geo.nDetecV],
+                           make_cudaExtent(extentProj.width, extentProj.height, nproj), arrays, stream, 2, 1);
+            }
             for (dev = 0; dev < deviceCount; dev++){
                 if (geoArray[sp*deviceCount+dev].nVoxelZ<=0) continue;
                 cudaSetDevice(devIds[dev]);
-                CreateTextureParallel(&projections[(size_t)first*geo.nDetecU*geo.nDetecV],geo,&d_cuArrTex[2*dev+(b%2)],nproj,&texProj[2*dev+(b%2)],&stream[dev*2],false,kindIn);
+                CreateTextureParallel(&projections[(size_t)first*geo.nDetecU*geo.nDetecV],geo,&d_cuArrTex[2*dev+(b%2)],nproj,&texProj[2*dev+(b%2)],&stream[dev*2],false,kindIn,!stageBlock);
             }
             for (dev = 0; dev < deviceCount; dev++){
                 Geometry& g=geoArray[sp*deviceCount+dev];
@@ -403,10 +418,10 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
                     g.theta=-alphas[p*3+1];
                     g.psi  =-alphas[p*3+2];
                     computeDeltasCubeParallel(g,p,&xyzOrigin,&deltaX,&deltaY,&deltaZ,&source);
-                    // The kernel's old per-voxel sum, folded: u = P.y - COR/dDetecU + nDetecU/2 - 0.5 and
+                    // The kernel's old per-voxel sum, folded: u = P.y + nDetecU/2 - 0.5 and
                     // v = P.z + nDetecV/2 - 0.5 for the voxel's position P = xyzOrigin + i*deltaX + j*deltaY +
                     // k*deltaZ (detector units), plus 0.5 for the texel centre.
-                    const double u0=(double)xyzOrigin.y-(double)g.COR[p]/(double)geo.dDetecU+geo.nDetecU/2.0;
+                    const double u0=(double)xyzOrigin.y+geo.nDetecU/2.0;  // COR is in the voxel grid (computeDeltasCubeParallel)
                     const double v0=(double)xyzOrigin.z+geo.nDetecV/2.0;
                     projUVArrayHostParallel[2*j]  =make_float4(deltaX.y,deltaY.y,deltaZ.y,(float)u0);
                     projUVArrayHostParallel[2*j+1]=make_float4(deltaX.z,deltaY.z,deltaZ.z,(float)v0);
@@ -460,6 +475,7 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     if (registered) cudaHostUnregister(projections);
     if (result_registered) cudaHostUnregister(result);
     cudaCheckErrors("cudaFree fail");
+    freeStagingBuffers();  // page-locked memory is never kept between calls (page_locking.hpp)
     return 0;
 }  // END voxel_backprojection_parallel
 
@@ -472,6 +488,10 @@ void computeDeltasCubeParallel(Geometry geo, int i, Point3D* xyzorigin, Point3D*
     P.x=-(geo.sVoxelX/2-geo.dVoxelX/2)+geo.offOrigX[i];
     P.y=-(geo.sVoxelY/2-geo.dVoxelY/2)+geo.offOrigY[i];
     P.z=-(geo.sVoxelZ/2-geo.dVoxelZ/2)+geo.offOrigZ[i];
+    // COR moves the whole scan by COR*(-sin(alpha), cos(alpha), 0), as in the projectors, so the image moves the
+    // other way. Here geo.alpha is -alpha.
+    P.x-=geo.COR[i]*sin(geo.alpha);
+    P.y-=geo.COR[i]*cos(geo.alpha);
     
     // Get coors from next voxel in each direction
     Px.x=P.x+geo.dVoxelX;       Py.x=P.x;                Pz.x=P.x;
@@ -540,7 +560,7 @@ void computeDeltasCubeParallel(Geometry geo, int i, Point3D* xyzorigin, Point3D*
 
     
 }  // END computeDeltasCube
-void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool alloc, cudaMemcpyKind kind)
+void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuArrTex,unsigned int nangles, cudaTextureObject_t *texImage,cudaStream_t* stream, bool alloc, cudaMemcpyKind kind, bool copy)
 {
         //cudaArray Descriptor
 #if IS_FOR_MATLAB_TIGRE
@@ -555,6 +575,7 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         tigre::checkMalloc(cudaMalloc3DArray(&d_cuArrTex[0], &channelDesc, extent, cudaArrayLayered), "Atb:voxel_backprojection_parallel:GPUmemory", "Backprojection (parallel beam)", (size_t)extent.width*extent.height*extent.depth*sizeof(float));
         cudaCheckErrors("Texture memory allocation fail");
         }
+        if (copy){  // false: the caller has copied the projections already (page_locking.hpp)
         cudaMemcpy3DParms copyParams = {0};
         
         
@@ -565,6 +586,7 @@ void CreateTextureParallel(float* projectiondata,Geometry geo,cudaArray** d_cuAr
         copyParams.kind     = kind;
         cudaMemcpy3DAsync(&copyParams,stream[0+1]);
         cudaCheckErrors("Texture memory data copy fail");
+        }
         //Array creation End
         
         cudaResourceDesc    texRes;

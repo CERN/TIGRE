@@ -122,7 +122,10 @@ work.
 
 There is no automatic converter between TIGRE and
 [ASTRA](https://astra-toolbox.com/) geometries, but the two describe the same
-scans, so translating by hand is straightforward. Things to watch:
+scans, so translating by hand is straightforward. TIGRE can also read a
+geometry given as per-view vectors in the layout of ASTRA's `cone_vec`, once
+the vectors are in TIGRE's frame and units: see
+{ref}`geometries-from-other-software`. Things to watch:
 
 | | TIGRE | ASTRA |
 |---|---|---|

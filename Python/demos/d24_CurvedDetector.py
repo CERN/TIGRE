@@ -29,6 +29,8 @@ import tigre.algorithms as algs
 geo = tigre.geometry_default(high_resolution=False)
 
 # If you have a curved detector, currently the only way to process it is to "flatten" the detector. 
+# Describe the curved detector in geo: geo.DSD is the radius of the arc, geo.sDetector[1] the angle
+# the arc covers, in radians, and geo.dDetector[0] the row pitch in mm. The detector must be centred.
 from tigre.utilities.curved_detector import flatten_detector
 
 proj= ...

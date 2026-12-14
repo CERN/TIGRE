@@ -194,9 +194,10 @@ def parse_inputs(geometry, angles, **kwargs):
     indices = numpy.arange(0, len(angles))
 
     if sampling == "equidistant":
-        step = int(round(len(angles) / nangles))
-        indices = indices[::step]
-        angles = angles[::step]
+        # exactly nangles projections, spread evenly over the scan
+        nangles = min(nangles, len(angles))
+        indices = numpy.round(numpy.linspace(0, len(angles) - 1, nangles)).astype(int)
+        angles = angles[indices]
     elif sampling == "continuous":
         indices = indices[:nangles]
         angles = angles[:nangles]

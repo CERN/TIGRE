@@ -55,7 +55,10 @@ plotgeometry(geo, -pi/6);
 :alt: Diagram of TIGRE's cone-beam geometry, labelling the source, detector and image with their distances, sizes and offsets
 :width: 100%
 
-TIGRE's geometry for one projection, with the names of the `geo` fields.
+TIGRE's geometry for one projection. In the figure, $\vec{V}_{orig}$ is
+`offOrigin`, $\vec{V}_{det}$ is `offDetector`, CoR is `COR`, $(\phi, \theta, \psi)$
+is `rotDetector`, and the turns $z_1$, $y_1$, $z_2$ are a view's three `angles`, in
+that order (see [Angles](#angles)).
 From [Biguri et al. (2025), TIGRE v3](https://doi.org/10.1088/2631-8695/adbb3a),
 figure 1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). MATLAB's
 `showGeoCBCTDiagram` shows a similar diagram.
@@ -79,7 +82,7 @@ uses the same one) and all angles are in radians.
 | `offOrigin` | 3, or 3 per angle | Shift of the image centre from the origin. Optional, default 0. |
 | `offDetector` | 2, or 2 per angle | Shift of the detector centre. Optional, default 0. |
 | `rotDetector` | 3, or 3 per angle | Detector rotation (roll, pitch, yaw). Optional, default 0. |
-| `COR` | 1, or one per angle | Centre-of-rotation shift, along y. Optional, default 0. |
+| `COR` | 1, or one per angle | Centre-of-rotation shift: moves source and detector together, sideways to the central ray (along y at angle 0). Optional, default 0. |
 | `accuracy` | 1 | Sampling step of the `interpolated` projector, in voxels. Optional, default 0.5. |
 | `mode` | text | `"cone"` (default) or `"parallel"`. |
 
@@ -308,9 +311,17 @@ geo = tigre.spotDriftGeo(geo, drift, angles)
 geo = spotDriftGeo(geo, drift, angles);
 ```
 
-**Fixed detectors and moving sources.** Python has helpers that build
-per-angle geometries for these cases: `tigre.staticDetectorGeo`,
-`tigre.staticDetLinearSourceGeo` and `tigre.ArbitrarySourceDetMoveGeo`.
+**Fixed detectors and moving sources.** Helpers build per-angle geometries
+for these cases: `staticDetectorGeo` (the source on an arc),
+`staticDetLinearSourceGeo` (the source on a line) and
+`ArbitrarySourceDetMoveGeo` (source and detector anywhere). In Python they are
+`tigre.staticDetectorGeo` and so on. They return a geometry and its angles:
+in Python as `geo.angles`, in MATLAB as a second output,
+`[geo, angles] = staticDetLinearSourceGeo(geo, s_pos)`.
+
+**Any source and detector positions.** A geometry described by the positions
+of the source and the detector in each view can be converted to a TIGRE
+geometry: see {ref}`geometries-from-other-software`.
 
 ## Other scanner types
 
@@ -330,8 +341,17 @@ detector pixel height equal to the voxel height. In Python that means
 **Curved detectors.** TIGRE's projectors assume a flat detector. Resample
 curved-detector data onto a flat detector first with `flatten_detector`
 (in Python, `from tigre.utilities.curved_detector import flatten_detector`),
-then reconstruct as usual. See the curved-detector demo (`d24` in Python,
-`d024` in MATLAB).
+then reconstruct as usual with the geometry it returns (Python updates `geo`
+in place). It handles cylindrical detectors centred on the source, with the
+cylinder's axis parallel to the rotation axis: `DSD` is the radius of the arc,
+the detector's width is given as the angle the arc covers, in radians
+(`sDetector[1]` in Python, `sDetector(1)` in MATLAB, or the `arclength`
+option), and the detector must be centred (`offDetector` zero). Each flat
+pixel is interpolated from the curved pixels its ray crosses, so rows far from
+the centre are rescaled with the fan angle too. The flat detector keeps the
+curved one's rows; `oversample` sets how many flat columns there are per curved
+one. The interpolation blurs the data slightly. See the curved-detector demo
+(`d24` in Python, `d024` in MATLAB).
 
 ## Checking your geometry
 
@@ -347,3 +367,70 @@ algorithm:
 
 [](geometry-walkthrough.md) goes through these checks step by step, and
 [](artefacts.md) shows what each common mistake looks like.
+
+(geometries-from-other-software)=
+## Geometries from other software
+
+TIGRE describes a scan with the fields above, and that is how to set up a TIGRE
+geometry. If a scanner or another program already describes the scan another
+way, TIGRE can convert two such descriptions into its own:
+
+- **Vectors.** One row of 12 numbers per view, in the layout of ASTRA's
+  `cone_vec` geometry: the source position `s`, the detector centre `d`, the
+  step `u` from one pixel to the next column, and the step `v` from one row to
+  the next. They are in TIGRE's frame (the image centre at the origin, in the
+  units of `geo`) and follow TIGRE's projection layout, so check the axes,
+  units and row order before using vectors from ASTRA (see
+  [](interoperability.md)). `from_vector_to_TIGRE` makes a TIGRE geometry from
+  them and `from_TIGRE_to_vector` does the reverse (Python:
+  `from tigre.utilities.vector_geometry import from_vector_to_TIGRE`; MATLAB:
+  `[geo, angles] = from_vector_to_TIGRE(geo, vectors)`). Any rigid placement
+  of source and detector relative to the image converts, including static
+  source arrays that do not rotate about a common centre. Detectors whose `u`
+  and `v` are not perpendicular, or whose pixel size changes between views,
+  are refused.
+- **RTK's geometry** (the Reconstruction Toolkit's `geometry.xml`):
+  `rtk_geo_to_tigre_geo` and `tigre_geo_to_rtk_geo` (Python: in
+  `tigre.utilities.rtk_geometry`; MATLAB: in `Utilities`). The RTK data
+  loader uses them; see [](loading-data.md).
+
+The three figures below show one view of one scan, described each way. Every
+position and number in them is computed by these conversion functions
+(`docs/tools/make_geometry_figures.py` draws them).
+
+```{figure} images/geometry-tigre.png
+:alt: One cone-beam view labelled with TIGRE's geo fields: DSO, DSD, the angle alpha, offDetector from the centred detector, and diagrams of the three angles and of the detector rotation
+:width: 85%
+
+TIGRE's fields. In this view only α, `DSO`, `DSD` and `offDetector` are not
+zero; the two small diagrams show the three angles of a view and the
+detector's rotation.
+```
+
+```{figure} images/geometry-vectors.png
+:alt: The same view labelled as vectors: source s, detector centre d, and the pixel steps u and v, with the row of the vectors array printed and indexed below
+:width: 85%
+
+The same view as vectors: the row of `vectors` for view `i`, with each group of
+three numbers and its slice.
+```
+
+```{figure} images/geometry-rtk.png
+:alt: The same view labelled with RTK's parameters: RTK's axes, GantryAngle, SourceToIsocenterDistance, SourceToDetectorDistance and ProjectionOffset
+:width: 85%
+
+The same view in RTK's parameters, drawn in TIGRE's frame: RTK's x, y and z
+are TIGRE's y, z and x. The position of the first pixel is stored with the
+projections (their MetaImage Offset), not in `geometry.xml`.
+```
+
+Demo 27 converts this view each way and back, and builds a scan from vectors
+in which the source goes up and down twice per turn
+([Python](https://github.com/CERN/TIGRE/blob/master/Python/demos/d27_VectorGeometry.py),
+[MATLAB](https://github.com/CERN/TIGRE/blob/master/MATLAB/Demos/d27_VectorGeometry.m)).
+
+**Another geometry definition?** If your scanner or software describes its
+geometry another way, please open an
+[issue](https://github.com/CERN/TIGRE/issues) with the definition (a document
+or a paper) and, if you can, one example scan, and we will add a conversion to
+TIGRE.

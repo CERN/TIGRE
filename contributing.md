@@ -43,6 +43,24 @@ AI tools are welcome, and we use them too. Say so in the pull request if one wro
 most of the change. Pull requests that skip these steps are closed without review;
 you can still comment on the issue and start again from step 2.
 
+## Code from other projects
+
+These rules are for everyone, however many pull requests you have had merged:
+
+- **Do not copy code from another project into TIGRE** unless its owners have
+  given explicit permission for it to be used in TIGRE. A licence that allows
+  copying is not enough on its own: ask them. Link their permission in the pull
+  request, and say in the code where it came from.
+- **Reading another project's code and rewriting it for TIGRE is copying too**,
+  whether you or an AI agent does it: translating it to another language,
+  renaming it, restructuring it or rewriting the ideas taken from someone's
+  source code.
+- **Implementing a method from its paper or the maths is fine**, as is reading
+  a file format from its specification and sample data. That is how TIGRE is
+  written. Cite the paper as described in [Adding an algorithm](#adding-an-algorithm).
+
+Pull requests with copied code are closed.
+
 ## Setting up a development environment
 
 You need an NVIDIA GPU, the CUDA toolkit and a C++ compiler (MSVC on Windows,

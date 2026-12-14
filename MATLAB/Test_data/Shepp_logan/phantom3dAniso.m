@@ -79,6 +79,11 @@ function [p,ellipse]=phantom3dAniso(varargin)
 % Added support for anisotropic phantom sizes: the phantom size can now be 
 % a vector. 
 %
+% Licence note (TIGRE): both authors also released this code under a BSD
+% licence on the MATLAB File Exchange. TIGRE uses it under that licence: see
+% license.txt in this folder, and
+% https://www.mathworks.com/matlabcentral/fileexchange/50974-3d-shepp-logan-phantom
+%
 
 
 [ellipse,n] = parse_inputs(varargin{:});
