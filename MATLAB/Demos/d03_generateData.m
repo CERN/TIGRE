@@ -44,7 +44,9 @@ projections=Ax(head,geo,angles,'interpolated');
 % 'Gaussian' is related to possible electronic noise in the detector. mean
 % of 0 and std of 10 is common in clinical scenario. Increase std for more
 % noise.
-noise_projections=addCTnoise(projections,'Poisson',1e5,'Gaussian',[0 10]);
+% 'Attenuation' is how much an image value of 1 attenuates, in 1/mm. 0.046 is
+% right for this phantom; use 1 if your image is already in 1/mm.
+noise_projections=addCTnoise(projections,'Poisson',1e5,'Gaussian',[0 10],'Attenuation',0.046);
 
 % Plot Projections
 plotProj(projections,angles)

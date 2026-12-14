@@ -13,6 +13,36 @@ function [res]=FDK(proj,geo,angles,varargin)
 %
 %   'wang': adds detector offset weights. Default TRUE
 %
+%   'truncation': truncation correction, for objects wider than the
+%              detector: before the ramp filter, each detector row is
+%              continued past both edges instead of padded with zeros, which
+%              would give a bright ring at the edge of the field of view.
+%              'reflect' (the default): Ohnesorge et al. 2000
+%              (doi:10.1118/1.598855): the row reflected through its
+%              edge value (2*edge
+%              minus the values inside), with a cos^0.75 taper, over at most
+%              'truncationwidth'. 'cylinder': the projection
+%              of a cylinder of attenuation 'truncationmu' matching the row's
+%              value and slope at the edge (Hsieh et al. 2004,
+%              doi:10.1118/1.1776673). 'edge': the
+%              edge value, fading to zero; it continues heavily truncated
+%              rows too far, which darkens the image. 'none' turns it off
+%              (plain FDK).
+%              When the object fits on the detector, the rows end near zero
+%              and so does the extension.
+%
+%   'truncationwidth': how far the rows are continued at most, as a
+%              fraction of the detector width. Default 0.35. (Ohnesorge et al.
+%              used about 1/15, which leaves heavily truncated scans, such as
+%              small-field CBCT, too bright.)
+%
+%   'truncationmu': attenuation of the 'cylinder' model, in the inverse of
+%              the geometry's length unit. Default 0.02 (water, per mm, at
+%              about 70 keV). Too large a value corrects too little (the ring
+%              partly comes back); too small a value corrects a little too
+%              much. Change it for objects that are not mostly water, or
+%              geometries not in mm.
+%
 %   'filter': selection of filter. Default 'ram-lak' (ramp)
 %              options are: 
 %                  'ram-lak' (ramp)
@@ -38,11 +68,14 @@ function [res]=FDK(proj,geo,angles,varargin)
 % Codes:              https://github.com/CERN/TIGRE/
 % Coded by:           Kyungsang Kim, modified by Ander Biguri, Brandon Nelson 
 %--------------------------------------------------------------------------
-[filter,parker,dowang,gpuids]=parse_inputs(angles,varargin);
+[filter,parker,dowang,gpuids,truncation]=parse_inputs(angles,varargin);
 
 geo=checkGeo(geo,angles);
 geo.filter=filter;
 
+if dowang && ~any(axisOffset(geo))
+    dowang=false; % the detector is centred on the rotation axis
+end
 if dowang && (max(angles(1,:))-min(angles(1,:)) < 2*pi-1.5*max(abs(diff(angles(1,:)))))
     % Wang's displaced-detector weights assume a FULL circle: they ramp one
     % side of the detector down and rely on the opposing (beta+pi) views to
@@ -53,19 +86,12 @@ if dowang && (max(angles(1,:))-min(angles(1,:)) < 2*pi-1.5*max(abs(diff(angles(1
     dowang=false;
 end
 if dowang
-    % Zero-padding to avoid FFT-induced aliasing %TODO: should't this be
-    % for all cases, not just wang?
-    % Preweighting using Wang function
-    proj=proj.*redundancy_weighting(geo);
-    [proj, geo] = zeropadding(proj, geo);
-
+    % Wang weights, each projection with its own detector offset, and zeros on the short side of the
+    % detector so that the filtered projections reach the whole field of view
+    [proj, geo] = wangWeights(proj, geo);
 end
 
-if size(geo.offDetector,2)==1
-    offset=repmat(geo.offDetector,[1 size(angles,2)]);
-else
-    offset=geo.offDetector;
-end
+offset=geo.offDetector; % 2xN after checkGeo
 
 %% Weight
 proj=permute(proj,[2 1 3]);
@@ -82,7 +108,7 @@ for ii=1:size(angles,2)
     proj(:,:,ii) = proj(:,:,ii).*w';
 end
 %% Fourier transform based filtering
-proj = filtering(proj,geo,angles,parker); % Not sure if offsets are good in here
+proj = filtering(proj,geo,angles,parker,truncation);
 
 % RMFIELD Remove fields from a structure array.
 geo=rmfield(geo,'filter');
@@ -96,35 +122,64 @@ res=Atb((proj),geo,angles, 'gpuids', gpuids); % Weighting is inside
 
 end
 
-function [zproj, zgeo] = zeropadding(proj, geo)
-% ZEROPADDING as preprocessing for preweighting
-zgeo = geo;
+function off = axisOffset(geo)
+% Per projection: how far the detector centre is from where the ray through the rotation axis meets the
+% detector, along u (mm). offDetector moves the detector; COR moves source and detector together, which
+% moves that ray by COR*DSD/DSO.
+off = geo.offDetector(1,:) + geo.DSD./geo.DSO.*geo.COR;
+end
 
-offset = geo.offDetector(1);
-offset = offset + (geo.DSD(1) / geo.DSO(1)) * geo.COR(1);
 
-padwidth = fix(2*offset./geo.dDetector(1));
-zgeo.offDetector(1,:) = geo.offDetector(1,:) - padwidth/2 * geo.dDetector(1);
-zgeo.nDetector(1) = abs(padwidth) + geo.nDetector(1);
-zgeo.sDetector(1) = zgeo.nDetector(1) * zgeo.dDetector(1);
-
-% Pad on the left size when offset >0
-if(offset>0)
-    for ii = 1:size(proj,3)
-        zproj(:,:,ii) = [zeros(size(proj,1), padwidth), proj(:,:,ii)];
-    end
+function [zproj, zgeo] = wangWeights(proj, geo)
+% Wang's weights for a detector displaced to one side of the rotation axis, each projection with its own
+% offset, COR, DSD and DSO. Pads the short side of the detector with zeros, so that the filtered
+% projections reach the whole field of view. A pixel at distance t from the axis ray (at the isocentre,
+% positive on the long side) gets twice 0 / 0.5*(1+sin(pi/2*atan(t/DSO)/atan(T/DSO))) / 1 for
+% t < -T / |t| <= T / t > T, where T is how far the detector reaches on its short side: the least of all
+% projections, so that the weights of a ray and of the same ray seen from the other side add up to 2 also
+% when the offset changes.
+% Same as _wang_weights in Python's single_pass_algorithms.py.
+% Ref: Wang, Ge. X-ray micro-CT with a displaced detector array. Medical Physics, 2002, 29(7):1634-1636.
+off = axisOffset(geo);
+if mean(off) > 0
+    side = 1;  % the side the detector is moved to
 else
-    for ii = 1:size(proj,3)
-        zproj(:,:,ii) = [proj(:,:,ii), zeros(size(proj,1), abs(padwidth))];
-    end
+    side = -1;
+end
+du = geo.dDetector(1);
+pad = fix(max(0, max(2*side*off))/du); % columns that make the longest projection symmetric
+nu = geo.nDetector(1);
+reach = geo.sDetector(1)/2 - side*off; % how far each projection reaches on the short side, mm
+bigT = min(abs(reach.*geo.DSO./geo.DSD)); % the same ramp for all projections, at the isocentre
+
+zgeo = geo;
+zgeo.nDetector(1) = nu + pad;
+zgeo.sDetector(1) = zgeo.nDetector(1)*du;
+zgeo.offDetector(1,:) = geo.offDetector(1,:) - side*pad*du/2;
+zproj = zeros(size(proj,1), nu+pad, size(proj,3), 'like', proj);
+if side > 0
+    cols = pad+1:nu+pad;
+else
+    cols = 1:nu;
 end
 
+uz = ((0:nu+pad-1) - (nu+pad)/2 + 0.5)*du;
+for ii = 1:size(proj,3)
+    dso = geo.DSO(ii);
+    dsd = geo.DSD(ii);
+    t = side*(uz + (zgeo.offDetector(1,ii) + dsd/dso*geo.COR(ii)))*dso/dsd;
+    w = ones(1, nu+pad);
+    ramp = abs(t) <= bigT;
+    w(ramp) = 0.5*(sin((pi/2)*atan(t(ramp)/dso)/atan(bigT/dso)) + 1);
+    w(t < -bigT) = 0;
+    zproj(:,cols,ii) = proj(:,:,ii).*(2*w(cols));
+end
 end
 
 
-function [filter, parker, wang, gpuids]=parse_inputs(angles,argin)
+function [filter, parker, wang, gpuids, truncation]=parse_inputs(angles,argin)
 
-opts =  {'filter','parker','wang','gpuids'};
+opts =  {'filter','parker','wang','gpuids','truncation','truncationwidth','truncationmu'};
 defaults=ones(length(opts),1);
 
 % Check inputs
@@ -162,7 +217,7 @@ for ii=1:length(opts)
         case 'parker'
             if default
                 if size(angles,1)==1 || (all(angles(2,:)==0) && all(angles(3,:)==0))
-                    parker=max(angles(1,:))-min(angles(1,:))<(2*pi-1.5*max(diff(angles(1,:))));
+                    parker=max(angles(1,:))-min(angles(1,:))<(2*pi-1.5*max(abs(diff(angles(1,:)))));
                 else
                     parker=false;
                 end
@@ -190,6 +245,30 @@ for ii=1:length(opts)
                 gpuids = GpuIds();
             else
                 gpuids = val;
+            end
+        case 'truncation'
+            if default
+                truncation.method = 'reflect';
+            else
+                if ~ischar(val) || ~any(strcmpi(val, {'none','reflect','cylinder','edge'}))
+                    error('TIGRE:FDK:InvalidInput','truncation must be ''none'', ''reflect'', ''cylinder'' or ''edge''')
+                end
+                truncation.method = lower(val);
+            end
+        case 'truncationwidth'
+            if default
+                truncation.width = 0.35;
+            else
+                if ~isscalar(val) || val < 0
+                    error('TIGRE:FDK:InvalidInput','truncationwidth must be 0 or more (a fraction of the detector width)')
+                end
+                truncation.width = val;
+            end
+        case 'truncationmu'
+            if default
+                truncation.mu = 0.02;
+            else
+                truncation.mu = val;
             end
        
         otherwise

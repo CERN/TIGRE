@@ -102,7 +102,7 @@ do { \
      *
      *
      **/
-    void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream);
+    void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream, bool staged);
 __constant__ Point3D projParamsArrayDev[4*MAX_PROJ_PER_LAUNCH];  // Dev means it is on device
 __constant__ float projFloatsArrayDev[2*MAX_PROJ_PER_LAUNCH];  // Dev means it is on device
 
@@ -115,6 +115,37 @@ __global__ void vecAddInPlaceInterp(float *a, float *b, size_t n)
         a[idx] = a[idx] + b[idx];
 }
 
+
+// The interpolated image is zero outside the box (-1, n) of each axis, in the voxel units the rays are traced in
+// (voxel centres at 0 .. n-1): there the filter reads only the zero border. So of the samples s+i*v of a ray, only those in
+// that box can add to the sum. interpolatedSampleRange gives the range [first, last] of i that can: the box widened
+// by pad voxels against rounding, plus one sample at each end. first>last when the ray misses the box.
+static __device__ inline void interpolatedSlab(float s, float v, float n, float pad, float* lo, float* hi){
+    if (v==0.0f){
+        if (s<=-1.0f-pad || s>=n+pad){
+            *lo=INFINITY;
+            *hi=-INFINITY;
+        }
+        return;
+    }
+    float t1=(-1.0f-pad-s)/v;
+    float t2=(n+pad-s)/v;
+    *lo=fmaxf(*lo,fminf(t1,t2));
+    *hi=fminf(*hi,fmaxf(t1,t2));
+}
+static __device__ inline void interpolatedSampleRange(const Geometry& geo, float sx, float sy, float sz,
+        float vx, float vy, float vz, float* first, float* last){
+    float nx=(float)geo.nVoxelX, ny=(float)geo.nVoxelY, nz=(float)geo.nVoxelZ;
+    // One voxel, plus the float rounding of the sample points (1.1920929e-7f is FLT_EPSILON, 2^-23; the source can be
+    // far from the image).
+    float pad=1.0f+8.0f*1.1920929e-7f*(fabsf(sx)+fabsf(sy)+fabsf(sz)+nx+ny+nz);
+    float lo=-INFINITY, hi=INFINITY;
+    interpolatedSlab(sx,vx,nx,pad,&lo,&hi);
+    interpolatedSlab(sy,vy,ny,pad,&lo,&hi);
+    interpolatedSlab(sz,vz,nz,pad,&lo,&hi);
+    *first=floorf(lo)-1.0f;
+    *last=ceilf(hi)+1.0f;
+}
 
 template<bool sphericalrotation>
         __global__ void kernelPixelDetector( Geometry geo,
@@ -147,7 +178,6 @@ template<bool sphericalrotation>
     Point3D deltaV = projParamsArrayDev[4*projNumber+2];
     Point3D source = projParamsArrayDev[4*projNumber+3];
     
-    float DSO = projFloatsArrayDev[2*projNumber+0];
     float cropdist_init = projFloatsArrayDev[2*projNumber+1];
     
     
@@ -179,21 +209,20 @@ template<bool sphericalrotation>
     
     
     
-//  Because I have no idea how to efficiently cutoff the legth path in 3D, a very upper limit is computed (see maxdistanceCuboid)
-//  for the 3D case. However it would be bad to lose performance in the 3D case
-//  TODO: can ge really improve this?
-    if (sphericalrotation){
-        if ((2*DSO/fminf(fminf(geo.dVoxelX,geo.dVoxelY),geo.dVoxelZ)+cropdist_init)/geo.accuracy  <   length)
-            length=ceilf((2*DSO/fminf(fminf(geo.dVoxelX,geo.dVoxelY),geo.dVoxelZ)+cropdist_init)/geo.accuracy);
-    }
-    else{
-        if ((2*DSO/fminf(geo.dVoxelX,geo.dVoxelY)+cropdist_init)/geo.accuracy  <   length)
-            length=ceilf((2*DSO/fminf(geo.dVoxelX,geo.dVoxelY)+cropdist_init)/geo.accuracy);
-    }
+//  Read only the samples that can be inside the image (see interpolatedSampleRange): the others are zero.
+//  Never before the old start (cropdist_init): i stays >= 0, and no sample is read that the old code skipped there.
+    float first,last;
+    interpolatedSampleRange(geo,source.x,source.y,source.z,vectX,vectY,vectZ,&first,&last);
+    first=fmaxf(first,floorf(cropdist_init/geo.accuracy));
+    if (last<length)
+        length=last;
     
     
     //Length is not actually a length, but the amount of memreads with given accuracy ("samples per voxel")
-    for (i=floorf(cropdist_init/geo.accuracy); i<=length; i=i+1){
+    // Count the samples with an int: from 2^24 on, i=i+1 would not change a float i (source far from the image).
+    int nsamples=(first<=length) ? (int)(length-first)+1 : 0;
+    for (int n=0; n<nsamples; n++){
+        i=first+n;
         tx=vectX*i+source.x;
         ty=vectY*i+source.y;
         tz=vectZ*i+source.z;
@@ -228,6 +257,8 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     // If a CUDA error raises (Python build) before the end of this function,
     // onError releases what it holds; see tigre_release_on_error.hpp.
     tigre::ReleaseOnError onError;
+    freeStagingBuffers();  // anything an earlier call that failed left (MATLAB's errors can skip clean-up)
+    onError.add([]{ freeStagingBuffers(); });
     if (gpuData && deviceCount != 1) {
         mexErrMsgIdAndTxt("Ax:GPUdata", "GPU arrays can only be projected on one GPU, the one they are on.");
     }
@@ -352,6 +383,9 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     // empirical testing shows that when the image split is smaller than 1 (also implies the image is not very big), the time to
     // pin the memory is greater than the lost time in Synchronously launching the memcpys. This is only worth it when the image is too big.
    
+    // Two GPUs and an image that is not split: the image is not page-locked (worthPageLocking), so it goes to both GPUs
+    // at the same time through small page-locked buffers instead (page_locking.hpp).
+    const bool staged = stageImage(gpuData, splits, deviceCount);
 #ifndef NO_PINNED_MEMORY
     // tigre::hostRegister: an array that is already page-locked (e.g. pinned by PyTorch) is used as it is and not unregistered here.
     bool img_registered=false;
@@ -428,7 +462,7 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
         size_t linear_idx_start;
         // They are all the same size, except the last one.
         linear_idx_start= (size_t)sp*(size_t)geoArray[0].nVoxelX*(size_t)geoArray[0].nVoxelY*(size_t)geoArray[0].nVoxelZ;
-        CreateTextureInterp(gpuids,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,false,(gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice),stream);  // arrays allocated above
+        CreateTextureInterp(gpuids,&img[linear_idx_start],geoArray[sp],d_cuArrTex,texImg,false,(gpuData ? cudaMemcpyDeviceToDevice : cudaMemcpyHostToDevice),stream,staged);  // arrays allocated above
         cudaCheckErrors("Texture object creation fail");
         
         
@@ -644,11 +678,12 @@ int interpolation_projection(float  *  img, Geometry geo, float** result,float c
     cudaCheckErrors("cudaFree  fail");
     
 //     cudaDeviceReset();
+    freeStagingBuffers();  // page-locked memory is never kept between calls (page_locking.hpp)
     return 0;
 }
 // The copy goes on the stream of each GPU's kernels (stream[2*dev]), which orders it before them: the host does
-// not wait for it.
-void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream)
+// not wait for it (except when staged: copyToGpus returns when the copies are done).
+void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry geo,cudaArray** d_cuArrTex, cudaTextureObject_t *texImage,bool allocate, cudaMemcpyKind kind, cudaStream_t* stream, bool staged)
 {
     const unsigned int num_devices = gpuids.GetLength();
     //size_t size_image=geo.nVoxelX*geo.nVoxelY*geo.nVoxelZ;
@@ -667,7 +702,9 @@ void CreateTextureInterp(const GpuIds& gpuids,const float* imagedata,Geometry ge
         }
         
     }
-    for (unsigned int dev = 0; dev < num_devices; dev++){
+    if (staged)  // to both GPUs at the same time (page_locking.hpp)
+        copyToGpus(gpuids, imagedata, extent, d_cuArrTex, stream, 2, 0);
+    else for (unsigned int dev = 0; dev < num_devices; dev++){
         cudaMemcpy3DParms copyParams = {0};
         cudaSetDevice(gpuids[dev]);
         //Array creation

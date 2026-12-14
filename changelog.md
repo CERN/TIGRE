@@ -8,11 +8,11 @@ thank you.
 ## Unreleased
 
 ### Added
-
 - AMD GPUs (ROCm), from Jeff Daily's port (#747, #1001): `TIGRE_BACKEND=hip` builds TIGRE for Python and
   `Compile -backend hip` for MATLAB. `ROCM_PATH` (or `ROCM_HOME`, `HIP_PATH`, `HIP_HOME`) locates ROCm and
-  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine). gpuArray support in MATLAB
-  stays NVIDIA only. `cuda` and `hip` can now be built; `sycl` and `metal` are still pending.
+  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `HIPCC` overrides the compiler.
+  MATLAB's build is #1007. There are no prebuilt AMD wheels: build from source. gpuArray support in MATLAB stays
+  NVIDIA only.
 - AMD Instinct MI300 and MI350 (gfx942, gfx950), which have no texture hardware: TIGRE reads the image and the
   projections from plain GPU memory and interpolates in software, with the same results as the texture path
   (#1000). The approach (plain-memory buffers and software trilinear sampling in place of textures) comes from
@@ -22,12 +22,155 @@ thank you.
 - AMD build: `ROCM_HOME` and `HIP_HOME` locate ROCm too, `rocminfo` is the last resort for finding the GPU
   architecture, and the install docs explain building on HPC clusters where ROCm is only on the GPU nodes. All
   three from Conn O'Rourke's AMD port.
+- SYCL backend (`TIGRE_BACKEND=sycl`, in `Common/SYCL`): all projectors, backprojectors, TV/PICCS
+  regularisers and noise generation, compiled with the oneAPI DPC++ compiler instead of CUDA, for
+  Intel GPUs (Level Zero) and Intel CPUs (Intel OpenCL CPU runtime). The Python build no longer
+  stops at `sycl`; without `TIGRE_BACKEND` it is chosen only when no CUDA or HIP compiler is found
+  (#885). See `docs/install/python.md`. MATLAB's `Compile -backend sycl` still stops for now.
+- `docs/technical-notes/sycl/backend_times.py`: times the projectors and algorithms on the backend
+  TIGRE was built with and saves the measurements as JSON, so that CUDA and SYCL builds can be
+  compared on the same problem (`--compare`).
+- MATLAB: `staticDetLinearSourceGeo`, `ArbitrarySourceDetMoveGeo` and `ArbitrarySourceDetectorFixedObject`, as in
+  Python (positions and directions as 3xN; they return `[geo, angles]`).
+- `plot_geometry` (Python) and `plotgeometry` (MATLAB) draw any cone-beam geometry, from
+  `from_TIGRE_to_vector`: detector rotations, the three angles, per-view values and trajectories that are
+  not a circle. The whole scan shows faintly (source and detector paths, detector outlines along the scan,
+  the paths' shadow on the floor); one view is drawn in full. Options: the angles, `view`, `trajectory`,
+  and `animate` (steps through the views on screen; nothing is saved, so no movie writer is needed; in a
+  Jupyter notebook with the inline backend it plays in the notebook).
+  Python and MATLAB draw the same; MATLAB no longer needs `arrow3d`.
+- `from_vector_to_TIGRE` and `from_TIGRE_to_vector` (Python: in `tigre.utilities.vector_geometry`;
+  MATLAB: `Utilities/`): convert between a cone-beam geometry and per-view
+  vectors (source, detector centre, u, v) in the layout of ASTRA's `cone_vec`, with the first pixel as an
+  option instead of the centre. Any rigid placement of source and detector relative to the image converts
+  both ways, including static source arrays with no common rotation centre. Vector geometries TIGRE cannot
+  describe (u and v not perpendicular, pixel size changing between views) are refused, not approximated.
+  No new geometry fields and no kernel changes.
+- `RTKDataLoader` (Python and MATLAB): loads scans in the format of RTK, the Reconstruction Toolkit: projections in an
+  ITK MetaImage file (`.mha`/`.mhd`) and the geometry in RTK's `geometry.xml`, as in the COBRA2026 dataset (#1026).
+  Every per-projection parameter is converted (angles, detector and source offsets, distances) and checked against
+  RTK's stored projection matrices. Also `read_metaimage` / `readMetaImage` for other MetaImage files, and
+  `rtk_geo_to_tigre_geo` / `tigre_geo_to_rtk_geo` to convert geometries both ways. No ITK needed.
+  If the folder also has Varian's own files (`Scan.xml`, `Calibrations`), the projections get Varian's corrections
+  (blank scans, detector and kernel-based scatter, rings), as in `VarianDataLoader`; `vendor_corrections` turns this off.
+- `CTnoise.add(..., attenuation=...)` (Python) and `addCTnoise(...,'Attenuation',...)` (MATLAB): the attenuation, in
+  1/mm, of an image value of 1. The simulated noise is then physical: larger and denser objects absorb more photons
+  and give noisier data. Use 1 if your image is in 1/mm, and 0.046 for TIGRE's head phantom. The demos now use it, so
+  their noise changes.
+
+### Changed
+- Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
+  20 times), and their progress bars show the total and the time left.
+- Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan
+  angle now gives both angles and says that the weights are still applied, instead of saying they are not needed.
+- Nikon, Bruker, YXLON and Diondo loaders (Python and MATLAB): `sampling="equidistant"` loads exactly `num_angles`
+  projections, spread evenly from the first to the last. It rounded a step before, so it could load more or fewer
+  (50 asked of 356 gave 51; of 190, 48).
+- `FDK` and `FBP` (Python and MATLAB) now correct for truncation by default: when the object is wider than the
+  detector, each detector row is continued past its edges before the ramp filter, instead of padded with zeros.
+  This removes most of the bright ring at the edge of the field of view, and the too-high values near it, that
+  truncated scans (most clinical CBCT) had. Option `truncation`: `"reflect"` (default; Ohnesorge et al. 2000's
+  "symmetric mirroring": the row reflected through its edge value with a cos^0.75 taper, on every edge, as their
+  threshold on the edge value depends on the object's attenuation), `"cylinder"` (the projection of a water cylinder
+  matching the edge's value and slope, after Hsieh et al. 2004) or `"edge"` (the edge value, fading to zero with
+  half a cosine); `truncation=None` (MATLAB `'none'`) gives the old zero padding. `truncation_width` (fraction of
+  the detector width, default 0.35; the paper's 1/15 leaves heavily truncated small-field CBCT too bright) and
+  `truncation_mu` (the cylinder's attenuation, default 0.02 per mm) tune them. Scans whose projections end near zero at the detector edges are
+  unchanged.
+- The Siddon note and the backprojectors' code comments credit the ASTRA Toolbox for two backprojector changes
+  taken from its design: layered 2D textures (#912, from ASTRA's pull request #632, and also the design of
+  TIGRE 1.2–1.4, lost in the 2019 multi-GPU rewrite) and the per-projection set-up computed on the host (#901, #912).
+- The 3.3.1 speed note (`docs/technical-notes/speed-3.3.1/`) is removed, and the Siddon note keeps only its
+  measurements of TIGRE itself.
+- MATLAB `sheppLogan3D` no longer warns that it is not under a BSD licence. The code it uses (`phantom3dAniso.m`) was
+  also released by its authors under BSD, and that licence is now included, for MATLAB and for Python's `sl3d.py`.
+- Python's Varian `.xim` reader (`tigre/utilities/io/varian/xim.py`) is a trimmed copy of pylinac's reader. Pylinac's
+  MIT licence and copyright notice are now included with it, as that licence requires, and the package metadata
+  says `BSD-3-Clause AND MIT`.
+- The TV functions listed under Fixed stop with an error for a negative number of iterations (`ValueError` in Python),
+  and so do the algorithms with a TV step for a negative `tviter`. It made them run practically forever.
+
+### Deprecated
+- `CTnoise.add` / `addCTnoise` without `attenuation` / `'Attenuation'`: gives a warning. The noise is as before: the
+  most attenuated ray always keeps 37 % of the photons, whatever the object. `attenuation=1/proj.max()`
+  (`'Attenuation',1/max(proj(:))`) gives that noise without the warning. In TIGRE 4 the default will be 1 (an image in
+  1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
-
 - AMD GPUs: host memory is now page-locked when it helps (large images split into pieces, several GPUs), as on
   NVIDIA. The check for it was written for CUDA only and was always false with ROCm (found while comparing with
   Conn O'Rourke's AMD port, which had the same check).
+- Geometry helpers for fixed detectors and moving sources now build the scans they describe; they are rebuilt on
+  `from_vector_to_TIGRE`, with the same arguments (Python, `tigre.utilities.common_geometry`):
+  - `staticDetLinearSourceGeo`: the "fixed" detector moved by several mm between source positions, and the
+    function failed on the default geometry (its integer `rotDetector`).
+  - `ArbitrarySourceDetMoveGeo`: the "fixed" detector moved by several mm, sources spread around the object
+    gave geometries hundreds of mm off (or NaN), and bad input raised `TypeError` instead of a message.
+    `d_rot` is still added to `rotDetector`, in its (roll, pitch, yaw) order.
+  - `ArbitrarySourceDetectorFixedObject`: detector offsets were scaled by `2*DSO/DSD` (right only at
+    magnification 2), an offset detector also misplaced the source, and a source on the -x axis raised
+    "Rotation matrix must be right handed". It no longer prints.
+  - `rotation_from_vecs` returned a reflection (`-I`) for opposite vectors; it now returns a rotation.
+- `COR` means the same in the backprojectors as in the projectors: the whole scan moves by
+  `COR*(-sin(alpha), cos(alpha), 0)`. The cone and parallel backprojectors (`FDK` and `matched`) moved it
+  along the rotated detector's u axis instead, which is the same only for an unrotated detector with
+  theta = psi = 0, so with a rotated detector or tilted angles `Atb` did not match `Ax`. The cone `FDK`
+  weight also added `COR` to the voxel's y coordinate, which changed it by about `COR*sin(alpha)/DSO`
+  even for a plain circular scan; it is now unchanged by `COR`, which is perpendicular to the central ray.
+- `flatten_detector` (Python and MATLAB), which resamples curved-detector projections onto a flat detector: it
+  only interpolated along the rows, so off-centre rows were placed wrongly by a factor 1/cos(fan angle) (about 6 mm
+  for a row 100 mm off centre at a fan angle of 20 degrees); it now interpolates in both directions along each ray.
+  Its output was also shifted by half a curved pixel, which acts like a wrong `COR`, and Python set the row pitch
+  to the voxel size instead of keeping the detector's. The MATLAB version did not run (undefined variables); it now
+  returns the same values as Python and takes `'oversample'` and `'arclength'` as options. Both raise an error if
+  the arc is not an angle in radians between 0 and pi, or the detector is not centred.
+- Python `VarianDataLoader`: interpolating between blank scans failed with "Invalid weights" when the weights
+  summed to 1 only up to rounding. Python and MATLAB: blank scans named `FilterBowtie_<n>.xim` (without the rotation
+  direction; not `FilterBowtie_Baseline.xim`), and Python: `AIR-*` calibration folders, are now found.
+- Parallel-beam forward projection (Python and MATLAB, Siddon and interpolated) now translates rays with `offDetector`.
+  Nonzero offsets previously tilted rays, affecting projections and iterative reconstructions. Zero-offset results stay the same.
+- The interpolated forward projector (`Ax(..., "interpolated")`, Python and MATLAB) now samples each ray only where
+  it crosses the image. Rays could stop before they had crossed the image, so some views were too small or all zero,
+  without a warning: in parallel beam with voxels thinner in y than in x (or, with `theta`, in z), from about 4 times
+  thinner when DSO is much larger than the image and 2 to 3 times when it is close to the image size; and in cone
+  beam with the image far off the origin compared with DSO. So were the reconstructions that use this projector:
+  `MLEM` and `FISTA` in Python; `PCSD`/`AwPCSD` and their `OS_` versions in MATLAB, and any MATLAB iterative algorithm
+  in parallel beam with `theta`/`psi` (`Ax` then switches to it). Results that were not cut short stay the same (to
+  the bit in all the geometries tested), and are faster on 256^3 images: about 2 times in parallel beam, 3.5 in cone
+  beam with DSD = 2 DSO, 600 with DSO = 2e5 voxels (RTX 3090). `Ax` no longer hangs when the image is more than 2^24
+  samples (8e6 voxels at `accuracy` 0.5) from the source.
+- Copies between host arrays (NumPy, MATLAB) and one or two GPUs are asynchronous again, as they were up to 3.3.0.
+  3.3.1 (#917) stopped page-locking the arrays there, because page-locking them on every call cost more than it saved,
+  but copies from ordinary memory are not asynchronous, so on two GPUs they ran one GPU after the other: the image of
+  a forward projection, the projections of a backprojection (also on one GPU), and the result of the FDK-weighted
+  backprojection. They now go through small page-locked buffers (16 MB each), freed at the end of each call. The forward
+  projection on two GPUs is up to 1.3 times faster (1024^3, Quadro RTX 6000). Three or more GPUs, split images, GPU
+  arrays and the results are unchanged.
+- `FDK` (Python and MATLAB) weighted every projection by the same angular step, so scans whose angles are not
+  equally spaced were weighted wrong: on a clinical Elekta short scan, where the gantry speeds up and slows down at
+  the ends, the image was about 5% too dark. Each projection now counts for half the angle between its neighbours.
+  Equally spaced angles give the same result as before. Python also uses each projection's `DSD/DSO` in this weight,
+  as MATLAB did, instead of the first projection's.
+- Parker weights (Python and MATLAB) decided whether a short scan's angles go up or down from every step, so a scan
+  whose gantry steps back by a few thousandths of a degree where it stops (as clinical Elekta scans do) got the
+  weights of the other direction, and strong streaks. The direction is now that of the whole scan, from the first to
+  the last angle. MATLAB's `ParkerWeight` also uses only the rotation angle of 3xN angles.
+- `FDK` with a detector offset that changes from projection to projection (`offDetector` of shape (N, 2) in Python,
+  2xN in MATLAB), as real scanners have. Python failed with Wang weights (full circle, displaced detector) and padded
+  the detector by the wrong offset; MATLAB used the first projection's offset for all, or refused Wang weights. Each
+  projection now gets its own Wang weights, cosine weights (Python ignored the offset in these) and Parker weights
+  (both languages ignored the offset there), with its own `DSD`, `DSO` and `COR`. A centred detector gives the same
+  result as before; with an offset, the weights above now include it, and Wang weights take `COR` into account the
+  same way everywhere (the padding ignored it in Python, the ramp's width in both). MATLAB's FDK warns that Wang weights are skipped on a short scan only when the detector
+  is offset, and its Parker default tests decreasing angles correctly.
+- `CTnoise.add` / `addCTnoise`: a ray that got no photons was given 1e-6 photons, far more attenuation than any real
+  reading, which made strong streaks. Readings below one photon are now set to one photon.
+- MATLAB `addCTnoise(...,'Implementation','matlab')` with the Image Processing Toolbox ignored `'Poisson'` (the noise
+  was that of 1e6 photons, or 1e12 for double projections) and used the wrong size of Gaussian noise.
+- The TV functions with 0 iterations returned memory that was never written instead of the image, without any error:
+  `im3ddenoise`, `minTV`, `AwminTV` and `minPICCS` (Python), `im3DDenoise`, `minimizeTV`, `minimizeAwTV` and
+  `minimizeTV_prior` (MATLAB). The algorithms with a TV step, such as `fista`, `sart_tv` and `asd_pocs`, then gave an
+  all-zero image with `tviter=0`. These functions now return the image, so `tviter=0` skips the TV step.
 
 ## 3.3.3 (2026-12-06)
 
@@ -135,13 +278,14 @@ thank you.
 - Parallel beam: `Atb(..., 'matched')` (MATLAB) and `tigre.Atb(..., "matched")` (Python, also with GPU arrays and the
   PyTorch bindings) are now multiplied by the voxel volume over the detector pixel area,
   `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`, as the cone beam matched backprojector always was. Before, the two
-  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was `dVoxelX*dVoxelY/dDetecU` instead of
-  `dDetecV/dVoxelZ` (1 when the detector rows are as tall as the voxels). Code that called the parallel matched
+  modes disagreed by that factor, and `<Ax,y>/<x,Atb(y)>` was about `dVoxelX*dVoxelY*dVoxelZ/(dDetecU*dDetecV)`
+  instead of about 1 (0.996 after the fix on a 64³ image with 1.5 mm pixels). With one slice and one detector row the
+  ratio is `dDetecV/(magnification*dVoxelZ)` in both modes, as in astra. Code that called the parallel matched
   backprojector directly sees a constant factor change; with 1 mm voxels and pixels nothing changes. `'FDK'`, and
   so FBP, SIRT and OS-SART, is unchanged. Of the algorithms that use `'matched'`, MLEM/OSEM and FISTA with the
   estimated `hyper` give the same results (the factor cancels). CGLS, LSQR, LSMR, the hybrid, GMRES and IRN methods,
   and FISTA with a `hyper` you set yourself, change in parallel beam when the voxel volume is not the pixel area: their
-  steps assume `Atb` is the transpose of `Ax`, which it now is (up to `dDetecV/dVoxelZ`).
+  steps assume `Atb` is the transpose of `Ax`, which it now is, up to a ratio of about 1.
 - MATLAB dual energy: `MakeVMproj` used 10 keV instead of 100 keV for one point of the NIST attenuation table, so
   virtual monoenergetic images at energies between the table's points were off by up to about 7% (at tabulated
   energies, such as 60 keV, they were right). `DeDecompose` ignored the `kVl`/`kVh` options (always 80/140 kV),
@@ -225,12 +369,13 @@ thank you.
 ## 3.3.1 (2026-11-23)
 
 ### Changed
-- Faster projection operators; results are bit-identical to 3.3.0 except where noted. The technical note
-  `docs/technical-notes/speed-3.3.1/` measures them against ASTRA 2.5 on one and several GPUs.
+- Faster projection operators; results are bit-identical to 3.3.0 except where noted.
   - Backprojection (`Atb`): the projections are read through layered 2D textures, a bilinear fetch instead
-    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Cone beam: no wait
-    for the GPU between the kernels of a chunk (#911). Parallel beam: the per-projection set-up is computed on
-    the host; results change by ~2e-6 (#912).
+    of a trilinear one at the same value: 1.4–1.6× faster in 3D, 5–8× in fan beam (#912). Taken from the
+    ASTRA Toolbox's backprojectors (its pull request #632); TIGRE 1.2–1.4 did the same, until the 2019 multi-GPU
+    rewrite. Cone beam: no wait for the GPU between the kernels of a
+    chunk (#911). Parallel beam: the per-projection set-up is computed on the host, as in ASTRA's backprojectors;
+    results change by ~2e-6 (#912).
   - Siddon `Ax`: several steps of the ray walk per pass, without branches, so that several texture reads are
     in flight; 1, 2 or 4 steps, chosen from the ray spacing and the image size (#913, #916). The constants of
     the next launch are computed while the kernels run (#913). 3D: 1.1–2.2× faster; fan beam: 5–10×.
@@ -243,8 +388,7 @@ thank you.
     copying into the FFT buffer (#914); fan-beam results can change by ~3e-7 on some CPUs.
     `tigre.utilities.filtering.filtering` takes optional `weights=` and `out=`.
   - SIRT, SART, OS-SART, CGLS: vector updates in place, without full-size temporaries (#915).
-- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass, comparison with
-  ASTRA).
+- Siddon technical note (`docs/technical-notes/siddon/`): revised for 3.3.1 (steps per pass).
 
 ### Fixed
 - `Atb` crashed at 1024³ with 32-bit sizes; page-locking that fails falls back to pageable memory with a
@@ -277,9 +421,10 @@ thank you.
 
 ### Changed
 - Backprojection (`Atb`, cone beam) is faster: the kernels step each voxel's position up its column instead of
-  rebuilding it from the indices, the per-projection set-up is precomputed on the host, and `matched` computes its
-  weight from numbers the kernel already has. Kernel time, RTX 4070: `matched` 0.73 of before, FDK weights 0.91;
-  Quadro RTX 6000, measured before the host precomputation: 0.65 and 0.86. Results change by float rounding
+  rebuilding it from the indices, and the per-projection set-up is precomputed on the host, as in the ASTRA
+  Toolbox's backprojectors; `matched` computes its weight from numbers the kernel already has. Kernel time, RTX
+  4070: `matched` 0.73 of before, FDK weights 0.91; Quadro RTX 6000, measured before the host precomputation: 0.65
+  and 0.86. Results change by float rounding
   (~5e-5 of the maximum), and `matched` as described under Fixed.
 - `Ax` and `Atb` with NumPy arrays no longer check `np.isreal` on the input, which the `float32` check already
   implies: it allocated two arrays the size of the input on every call (~0.1 s per call at 512³).

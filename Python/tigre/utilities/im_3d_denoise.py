@@ -12,7 +12,7 @@ def im3ddenoise(img, iter=50, lmbda=15.0, gpuids=None):
     img : numpy.ndarray
         Image, float32, shape ``(z, y, x)``.
     iter : int, optional
-        Number of iterations. Default 50.
+        Number of iterations, 0 or more (0 returns a copy of ``img``). Default 50.
     lmbda : float, optional
         Data-fidelity weight: larger values keep the result closer to ``img``,
         so they denoise less. Default 15.
@@ -29,6 +29,12 @@ def im3ddenoise(img, iter=50, lmbda=15.0, gpuids=None):
             f"Expected a 3D array (nZ, nY, nX), got shape {img.shape}. "
             f"For 2D denoising, use tigre.utilities.im2ddenoise()."
         )
+    # The CUDA code needs at least one iteration: with 0 it returned memory that
+    # was never written, and a negative count ran practically forever.
+    if iter < 0:
+        raise ValueError(f"The number of iterations should be 0 or more, got {iter}")
+    if iter == 0:
+        return img.copy()
     imgmin = np.amin(img.ravel())
     img = img - imgmin
     imgmax = np.amax(img.ravel())

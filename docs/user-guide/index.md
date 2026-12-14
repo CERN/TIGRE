@@ -46,7 +46,7 @@ angles = np.linspace(0, 2 * np.pi, 100, endpoint=False)
 # 2. Projections: here simulated from a phantom, with realistic noise
 head = sample_loader.load_head_phantom(geo.nVoxel)
 proj = tigre.Ax(head, geo, angles)
-proj = CTnoise.add(proj, Poisson=1e5, Gaussian=np.array([0, 10]))
+proj = CTnoise.add(proj, Poisson=1e5, Gaussian=np.array([0, 10]), attenuation=0.046)
 
 # 3. Reconstruct
 img_fdk = algs.fdk(proj, geo, angles)
@@ -66,7 +66,7 @@ angles = linspace(0, 2*pi, 100);
 % 2. Projections: here simulated from a phantom, with realistic noise
 head = headPhantom(geo.nVoxel);
 proj = Ax(head, geo, angles);
-proj = addCTnoise(proj);
+proj = addCTnoise(proj, 'Attenuation', 0.046);
 
 % 3. Reconstruct
 img_fdk = FDK(proj, geo, angles);

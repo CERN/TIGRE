@@ -42,8 +42,8 @@ angles = np.linspace(0, 2 * np.pi, 100, endpoint=False)
 head = sample_loader.load_head_phantom(geo.nVoxel)
 # generate projections
 projections = tigre.Ax(head, geo, angles)
-# add noise
-noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]))
+# add noise (attenuation: half of the other demos', as the head is 512 mm wide here, not 256)
+noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]), attenuation=0.023)
 
 # recon
 imgFBP = algs.fbp(projections, geo, angles)

@@ -1,5 +1,9 @@
 """This module is a trimmed down version of the image.py module from Pylinac for reading XIM images.
-(source: https://github.com/jrkerns/pylinac/tree/master)."""
+(source: https://github.com/jrkerns/pylinac/tree/master).
+
+Copyright (c) 2014-2022 James Kerns. Pylinac is under the MIT licence, which is in
+pylinac_license.txt next to this file and applies to this module.
+"""
 
 from __future__ import annotations
 

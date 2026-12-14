@@ -40,6 +40,12 @@ def cuda_raise_errors(error_code):
 
 
 def minPICCS(np.ndarray[np.float32_t, ndim=3] src,np.ndarray[np.float32_t, ndim=3] prior,float alpha = 15.0,int maxiter = 100, float ratio = 0.95, gpuids=None):
+    # The CUDA code needs at least one iteration: with 0 it returned memory that
+    # was never written, and a negative count ran practically forever.
+    if maxiter < 0:
+        raise ValueError(f"The number of iterations should be 0 or more, got {maxiter}")
+    if maxiter == 0:
+        return src.copy()
     # piccs_tv copies as many floats from prior as src holds, so a smaller
     # prior would be read out of bounds instead of reported.
     if (prior.shape[0] != src.shape[0] or prior.shape[1] != src.shape[1]

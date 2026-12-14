@@ -99,9 +99,11 @@ TIGRE needs $-\log(I/I_0)$, not raw intensities. Divide by a flat-field image
 
 ## 4. Look at the data and the geometry
 
-- Plot the geometry with `tigre.plot_geometry(geo)` (MATLAB:
-  `plotgeometry(geo, 0)`). The image should sit inside the cone of rays, and
-  the detector should be large enough to see all of it.
+- Plot the geometry with `tigre.plot_geometry(geo, angles)` (MATLAB:
+  `plotgeometry(geo, angles)`). The image should sit inside the cone of rays,
+  and the detector should be large enough to see all of it. The whole scan is
+  drawn faintly, so a wrong trajectory shows too; `animate=True` (MATLAB:
+  `'Animate', true`) steps through the views.
 - Step through the projections with `tigre.plotproj(proj)` (MATLAB:
   `plotProj(proj, angles)`). Dense material should be bright and air dark, and
   the object should turn from left to right. If air is bright, step 3 is

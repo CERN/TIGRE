@@ -179,7 +179,7 @@ def main():
 
     # 7. Iterations on noisy data: too few blur, too many amplify the noise.
     if wanted("iterations"):
-        noisy = CTnoise.add(proj, Poisson=2e4, Gaussian=np.array([0, 10])).astype(np.float32)
+        noisy = CTnoise.add(proj, Poisson=2e4, Gaussian=np.array([0, 10]), attenuation=1 / proj.max()).astype(np.float32)
         figure(out, "iterations", [
             ("CGLS, 3 iterations", axial(algs.cgls(noisy, G(), angles, 3)), None),
             ("CGLS, 20 iterations", axial(algs.cgls(noisy, G(), angles, 20)), None),
@@ -194,7 +194,8 @@ def main():
         p = tigre.Ax(head, g, angles)
         figure(out, "truncation", [
             ("Whole object on the detector", axial(good), None),
-            ("Detector too narrow, FDK", axial(algs.fdk(p, g, angles)), None),
+            ("Detector too narrow, truncation=None", axial(algs.fdk(p, g, angles, truncation=None)), None),
+            ("Same, FDK's default correction", axial(algs.fdk(p, g, angles)), None),
         ])
 
     # 9. Distances: DSO or DSD wrong by 5 %.

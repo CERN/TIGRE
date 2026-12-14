@@ -10,6 +10,11 @@ the "matched" pair, <Ax, y> / <x, A^T y>, in cone and parallel beam.
 
 Run them locally on a machine with a GPU:  pytest -m gpu Python/tests
 """
+import functools
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -168,6 +173,28 @@ def test_parallel_line_integral_through_uniform_cube(ptype, rtol, angle):
     np.testing.assert_allclose(centre, N, rtol=rtol)
 
 
+@pytest.mark.parametrize("ptype", FORWARD_TYPES)
+def test_parallel_offdetector_shifts_rays(ptype):
+    """An integer detector offset translates each parallel projection by whole pixels."""
+    geo = tigre.geometry(mode="parallel", nVoxel=np.array([32, 32, 32]))
+    geo.DSO, geo.DSD = 100.0, 200.0
+    volume = np.zeros(tuple(geo.nVoxel), dtype=np.float32)
+    volume[8:17, 19:25, 20:28] = 1
+    a = angles(4)
+    reference = tigre.Ax(volume, geo, a, ptype)
+
+    # A detector shift of (+1, -2) pixels moves image features by (-1, +2) in (row, column).
+    geo.offDetector = np.array([[1.0, -2.0], [-1.0, 2.0]] * 2)
+    shifted = tigre.Ax(volume, geo, a, ptype)
+    for actual, expected in (
+        (shifted[::2, :-1, 2:], reference[::2, 1:, :-2]),
+        (shifted[1::2, 1:, :-2], reference[1::2, :-1, 2:]),
+    ):
+        assert np.isfinite(actual).all() and np.isfinite(expected).all()
+        assert expected.max() > 0
+        np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6 * expected.max())
+
+
 def test_siddon_and_interpolated_agree(geo):
     a = angles()
     x = head(geo)
@@ -198,6 +225,35 @@ def _two_or_more_gpus():
 multi_gpu = pytest.mark.skipif(not _two_or_more_gpus(), reason="needs at least 2 GPUs")
 
 
+# Whole-result tolerance (relative L2) when the devices are of different kinds; see below.
+MIXED_DEVICES_RTOL = 1e-5
+
+
+@functools.lru_cache(maxsize=None)
+def _mixed_device_kinds():
+    # SYCL build with TIGRE_SYCL_ALL_DEVICES set: GPUs and other devices (e.g. the CPU) are
+    # listed together exactly when the list is longer than without the variable.
+    if os.environ.get("TIGRE_SYCL_ALL_DEVICES", "0") in ("", "0"):
+        return False
+    env = dict(os.environ)
+    del env["TIGRE_SYCL_ALL_DEVICES"]
+    code = "from tigre.utilities.gpu import getGpuNames; print(len(getGpuNames()))"
+    out = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+    )
+    return int(out.stdout.split()[-1]) < len(GpuIds())
+
+
+def _assert_multi_matches_single(geo, multi, single):
+    if geo.mode == "cone" and _mixed_device_kinds():
+        # Each device computes its share of angles or slices exactly as it does alone, but a GPU
+        # and a CPU round the cone kernels' float32 arithmetic differently (a few Siddon rays can
+        # even cross different voxels), so only the whole result is compared to the single device.
+        assert rel_diff(multi, single) < MIXED_DEVICES_RTOL
+    else:
+        np.testing.assert_allclose(multi, single, rtol=1e-6, atol=1e-6 * np.abs(single).max())
+
+
 @multi_gpu
 @pytest.mark.parametrize("ptype", FORWARD_TYPES)
 def test_forward_multi_gpu_matches_single_gpu(geo, ptype):
@@ -205,7 +261,7 @@ def test_forward_multi_gpu_matches_single_gpu(geo, ptype):
     x = head(geo)
     single = tigre.Ax(x, geo, a, ptype, gpuids=GpuIds()[0])
     multi = tigre.Ax(x, geo, a, ptype, gpuids=GpuIds())
-    np.testing.assert_allclose(multi, single, rtol=1e-6, atol=1e-6 * np.abs(single).max())
+    _assert_multi_matches_single(geo, multi, single)
 
 
 @multi_gpu
@@ -215,7 +271,7 @@ def test_backward_multi_gpu_matches_single_gpu(geo, btype):
     p = random_projections(geo, len(a), 8)
     single = tigre.Atb(p, geo, a, btype, gpuids=GpuIds()[0])
     multi = tigre.Atb(p, geo, a, btype, gpuids=GpuIds())
-    np.testing.assert_allclose(multi, single, rtol=1e-6, atol=1e-6 * np.abs(single).max())
+    _assert_multi_matches_single(geo, multi, single)
 
 
 # --- scale of the "matched" backprojector ---------------------------------------------------
@@ -239,9 +295,10 @@ def _anisotropic_geometry(mode):
 
 @pytest.mark.parametrize("mode", ["cone", "parallel"])
 def test_matched_adjoint_scale(mode):
-    # <Ax, y> / <x, Atb y> with "matched" is dDetecV / (magnification * dVoxelZ) in cone beam and
-    # dDetecV / dVoxelZ in parallel beam, as astra's. Parallel beam was dVoxelX * dVoxelY / dDetecU before
-    # its matched backprojector was scaled like the cone beam one (0.17 here, instead of 2).
+    # "matched" weights each voxel by voxel volume / pixel area, which assumes magnification * dVoxelZ / dDetecV
+    # rays cross it in v. With many slices and rows that averages out and <Ax, y> / <x, Atb y> is about 1. Here,
+    # one slice and one row, only one ray does, so the ratio is dDetecV / (magnification * dVoxelZ), as astra's:
+    # 1 in cone beam, 2 in parallel beam. Parallel beam was dVoxelX * dVoxelY / dDetecU (0.17 here) before #997.
     geo = _anisotropic_geometry(mode)
     a = angles(90)
     x = random_volume(geo, seed=0)

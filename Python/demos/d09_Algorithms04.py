@@ -59,7 +59,7 @@ head = sample_loader.load_head_phantom(geo.nVoxel)
 # generate projections
 projections = tigre.Ax(head, geo, angles)
 # add noise
-noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]))
+noise_projections = CTnoise.add(projections, Poisson=1e5, Gaussian=np.array([0, 10]), attenuation=0.046)
 
 #%% Lets create a OS-SART test for comparison
 imgOSSART = algs.ossart(noise_projections, geo, angles, 10)

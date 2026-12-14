@@ -10,6 +10,8 @@ see the error each test measures.
 
 Run them locally on a machine with a GPU:  pytest -m gpu Python/tests
 """
+import os
+
 import numpy as np
 import pytest
 
@@ -18,6 +20,36 @@ import tigre.algorithms as algs
 from tigre.utilities import sample_loader
 
 pytestmark = pytest.mark.gpu
+
+
+def _sycl_in_ci():
+    # The SYCL CI job (.github/workflows/sycl.yml) runs on the SYCL CPU device of a hosted runner.
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    try:
+        from tigre.utilities.cuda_interface import _gpuUtils
+    except ImportError:
+        return False
+    return getattr(_gpuUtils, "getBackend", lambda: "cuda")() == "sycl"
+
+
+# On the SYCL CPU device these take 10-100 s each (a second or two on a GPU), about half of the
+# SYCL CI job. There they are extended (pytest -m extended); each algorithm family keeps at least
+# one test in the default run. Everywhere else they run as usual.
+SLOW_ON_SYCL_CPU = {"ista", "fista", "mlem", "ab_gmres", "hybrid_flsqr_tv", "aw_pcsd", "irn_piccs_cgls", "cgls-more"}
+
+
+def params(cases, key=lambda case: case[0]):
+    if not _sycl_in_ci():
+        return cases
+    slow = pytest.mark.extended
+    return [
+        (pytest.param(*case, marks=slow) if isinstance(case, tuple) else pytest.param(case, marks=slow))
+        if key(case) in SLOW_ON_SYCL_CPU
+        else case
+        for case in cases
+    ]
+
 
 N_ANGLES = 60
 
@@ -151,14 +183,14 @@ def test_fbp_parallel(parallel_problem):
     check("fbp", algs.fbp(proj, geo, angles), geo, truth)
 
 
-@pytest.mark.parametrize("name,niter,kwargs", ITERATIVE, ids=[a[0] for a in ITERATIVE])
+@pytest.mark.parametrize("name,niter,kwargs", params(ITERATIVE), ids=[a[0] for a in ITERATIVE])
 def test_iterative_cone(cone_problem, name, niter, kwargs):
     geo, angles, truth, proj = cone_problem
     out = getattr(algs, name)(proj, geo, angles, niter, verbose=False, **kwargs)
     check(name, result_volume(out), geo, truth)
 
 
-@pytest.mark.parametrize("name,niter", PRIOR_BASED, ids=[a[0] for a in PRIOR_BASED])
+@pytest.mark.parametrize("name,niter", params(PRIOR_BASED), ids=[a[0] for a in PRIOR_BASED])
 def test_prior_based_cone(cone_problem, name, niter):
     geo, angles, truth, proj = cone_problem
     prior = algs.fdk(proj, geo, angles)
@@ -173,7 +205,7 @@ def test_iterative_parallel(parallel_problem, name, niter):
     check(f"{name}[parallel]", result_volume(out), geo, truth)
 
 
-@pytest.mark.parametrize("name", ["cgls", "sirt"])
+@pytest.mark.parametrize("name", params(["cgls", "sirt"], key=lambda name: name + "-more"))
 def test_more_iterations_fit_the_data_better(cone_problem, name):
     """CGLS and SIRT reduce the data residual ||Ax - b|| as iterations go on."""
     geo, angles, truth, proj = cone_problem

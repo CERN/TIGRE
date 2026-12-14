@@ -6,8 +6,8 @@ import os
 import xml.etree.ElementTree as ET
 from scipy.ndimage import gaussian_filter, median_filter
 from scipy.fft import fft2, ifft2
-from scipy.signal import decimate, convolve2d
-from scipy.interpolate import interpn
+from scipy.signal import decimate, fftconvolve
+from scipy.interpolate import interpn, make_interp_spline
 from tigre.utilities.geometry import Geometry
 from tigre.utilities.io.varian.utils import cm2mm, XML, PathLike, XMLReader
 from tigre.utilities.io.varian.varian_io import ProjData
@@ -219,7 +219,7 @@ class ScattParams(XML):
         avg_kernel = np.ones([filter_size, filter_size]) / filter_size
 
         for i in range(num_iter):
-            edge_weight = convolve2d(edge_weight, avg_kernel, mode="same")
+            edge_weight = fftconvolve(edge_weight, avg_kernel, mode="same")
 
         tmp = tmp_mask * edge_weight
         tmp_masked = np.ma.masked_not_equal(tmp, 0)
@@ -320,21 +320,20 @@ def correct_detector_scatter(
         NDArray: dps-corrected projections
     """
     u, v = _get_detector_coords(geometry)
-    U, V = np.meshgrid(u, v)
     du, dv = _get_detector_coords(geometry, downsample=downsample)
     DU, DV = np.meshgrid(du, dv)
 
     det_kernel = dps_calib.calculate_dps_kernel(grid_coords=(DU, DV))
+    # cubic spline from the downsampled grid to the detector, as matrices: the same as
+    # interpn(method="cubic", fill_value=None), which is separable, and much faster
+    upsample_v = make_interp_spline(dv, np.eye(len(dv)), k=3)(v)
+    upsample_u = make_interp_spline(du, np.eye(len(du)), k=3)(u)
 
     corrected_projs = np.zeros_like(projs)
-    print("Performing detector point scatter correction: ")
-    for i, proj in tqdm(enumerate(projs)):
+    for i, proj in enumerate(tqdm(projs, desc="Detector point scatter correction")):
         proj_down = interpn((v, u), proj, (DV, DU))
-        scatter_down = convolve2d(proj_down, det_kernel, mode="same")
-        scatter = interpn(
-            (dv, du), scatter_down, (V, U), method="cubic", bounds_error=False, fill_value=None
-        )
-        corrected_projs[i] = proj - scatter
+        scatter_down = fftconvolve(proj_down, det_kernel, mode="same")
+        corrected_projs[i] = proj - upsample_v @ scatter_down @ upsample_u.T
     eps = np.finfo(proj.dtype).eps
     corrected_projs[corrected_projs < eps] = eps
 
@@ -369,7 +368,6 @@ def correct_scatter(
     """
 
     u, v = _get_detector_coords(geometry)
-    U, V = np.meshgrid(u, v)
 
     du, dv = _get_detector_coords(geometry, downsample=downsample)
     DU, DV = np.meshgrid(du, dv)
@@ -378,11 +376,13 @@ def correct_scatter(
     step_dv = np.mean(np.diff(dv))
 
     grid_kernel = sc_calib.calculate_grid_response(du, dv)
+    # cubic spline from the downsampled grid to the detector, as in correct_detector_scatter
+    upsample_v = make_interp_spline(dv, np.eye(len(dv)), k=3)(v)
+    upsample_u = make_interp_spline(du, np.eye(len(du)), k=3)(u)
 
     primaries = np.zeros_like(proj_data.projs)
 
-    print("Performing FASKS scatter correction: ")
-    for i, proj in tqdm(enumerate(proj_data.projs)):
+    for i, proj in enumerate(tqdm(proj_data.projs, desc="FASKS scatter correction")):
         blank = blank_proj_data.interp_proj(proj_data.angles[i])
         blank = interpn((v, u), blank, (DV, DU))
         primary = interpn((v, u), proj, (DV, DU))
@@ -413,8 +413,5 @@ def correct_scatter(
             delta_scatter = np.mean(np.abs(scatter - scatter_old))
             n_iter += 1
 
-        scatter_est = interpn(
-            (dv, du), scatter, (V, U), method="cubic", bounds_error=False, fill_value=None
-        )
-        primaries[i] = _calculate_primary(proj, scatter_est)
+        primaries[i] = _calculate_primary(proj, upsample_v @ scatter @ upsample_u.T)
     return primaries
