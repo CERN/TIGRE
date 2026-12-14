@@ -30,8 +30,8 @@ if no_pinned:
 IS_WINDOWS = sys.platform == "win32"
 
 # The SYCL backend (Common/SYCL, oneAPI DPC++) is built with TIGRE_BACKEND=sycl, or
-# when no CUDA or HIP compiler is found and the SYCL compiler is: TIGRE_SYCL_CXX if
-# it is set, otherwise icpx (icx on Windows). CUDA is not needed for this build.
+# for an Intel GPU (see select_backend), with TIGRE_SYCL_CXX if it is set, otherwise
+# icpx (icx on Windows). CUDA is not needed for this build.
 SYCL_CXX = os.environ.get("TIGRE_SYCL_CXX", "icx" if IS_WINDOWS else "icpx")
 # -fp-model=precise keeps IEEE inf/NaN handling, which the ray tracing relies on.
 if IS_WINDOWS:

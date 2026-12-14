@@ -256,8 +256,9 @@ On Windows, run `set TIGRE_BACKEND=sycl` and the `pip` command from an x64
 Visual Studio developer prompt with `icx` and its libraries on `PATH` and
 `LIB`.
 
-Without `TIGRE_BACKEND`, the build picks `sycl` when no CUDA or HIP compiler
-is found and the SYCL compiler is available. TIGRE lists Level Zero GPUs if
+Without `TIGRE_BACKEND`, the build picks `sycl` for an Intel GPU, or when it
+finds no GPU and no CUDA or HIP compiler (see
+[Choosing the GPU backend](#choosing-the-gpu-backend)). TIGRE lists Level Zero GPUs if
 present, otherwise other GPUs, otherwise SYCL CPU devices. Set
 `TIGRE_SYCL_ALL_DEVICES=1` to append CPU devices after the GPUs, and use
 `ONEAPI_DEVICE_SELECTOR` to filter devices. PyTorch CUDA tensors and CuPy

@@ -8,9 +8,11 @@ function []=Compile(varargin)
 % Options:
 %   Compile -backend cuda      GPU backend: cuda, hip, sycl or metal. If not
 %                              given, the TIGRE_BACKEND environment variable,
-%                              or else the first backend whose compiler is
-%                              installed (CUDA first). Only cuda can be
-%                              compiled so far.
+%                              or else the backend of the GPU in this machine
+%                              (an error if its compiler is not installed),
+%                              or with no GPU found, the first backend whose
+%                              compiler is installed (CUDA first). cuda and
+%                              hip can be compiled so far.
 %   Compile -no_pinned_mem     compile without pinned host memory.
 %   Compile -mex_xml file.xml  Windows: the mex configuration file to use.
 %
@@ -113,7 +115,8 @@ plugins=unique(plugins,'stable');
 
 %% GPU backend
 % Same rule as the Python build (setup.py): Compile -backend, else
-% TIGRE_BACKEND, else the first backend whose compiler is installed.
+% TIGRE_BACKEND, else the GPU in this machine, else (no GPU found) the first
+% backend whose compiler is installed.
 addpath('./Utilities/Setup');
 [backend, backend_reason]=select_backend(requested_backend);
 pending=struct('sycl','Intel GPUs, https://github.com/CERN/TIGRE/issues/885', ...
