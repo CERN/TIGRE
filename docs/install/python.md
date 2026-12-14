@@ -164,7 +164,8 @@ if the build picks it, it stops and says so, and `TIGRE_BACKEND` chooses another
 
 ### Building for specific GPUs
 
-By default the build compiles for every NVIDIA GPU your CUDA toolkit supports,
+By default the build compiles for every NVIDIA GPU your CUDA toolkit supports
+(except those of NVIDIA's Jetson boards, unless you build on one),
 or for the AMD GPUs in your machine. To choose yourself:
 
 - NVIDIA: set `TIGRE_CUDA_ARCH` to the compute capability without the dot,

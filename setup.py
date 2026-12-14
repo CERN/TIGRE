@@ -389,11 +389,19 @@ else:
         for item in re.findall(r"\d+", _arch):
             COMPUTE_CAPABILITY_ARGS.insert(0, f"-gencode=arch=compute_{item},code=sm_{item}")
     else:
+        # The GPUs of NVIDIA's Jetson boards (compute capability 5.3, 6.2, 7.2, 8.7 and Thor's 10.1, 11.0 from CUDA 13)
+        # are only in those boards: leave them out unless this is one, which shortens the build.
+        on_jetson = os.path.exists("/etc/nv_tegra_release")
         for item in get_cuda_cc(CUDA["home"]):
+            if not on_jetson and item in ("53", "62", "72", "87", "101", "110"):
+                continue
             str_arg = f"-gencode=arch=compute_{item},code=sm_{item}"
             COMPUTE_CAPABILITY_ARGS.insert(0, str_arg)
     if _arch:
         print("TIGRE: compiling only for the GPU architectures in TIGRE_CUDA_ARCH=" + _arch)
+    # nvcc 11.2 and newer compile the GPU architectures of each file in parallel, on every CPU core (same output).
+    if cuda_version >= 11.2:
+        COMPUTE_CAPABILITY_ARGS.append("--threads=0")
 
 
 # Obtain the numpy include directory.  This logic works across numpy versions.

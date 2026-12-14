@@ -65,6 +65,9 @@ thank you.
   machine cannot use. When no GPU is found (wheel builds, containers, login nodes), the first compiler found decides,
   as before. `TIGRE_BACKEND` / `Compile -backend` still choose any backend, for example to build for another machine.
   MATLAB's `Compile` also finds ROCm from `ROCM_HOME` and `HIP_HOME`, as Python does.
+- Compiling for NVIDIA GPUs (Python and MATLAB, and the wheels) is faster: nvcc compiles the GPU architectures of each
+  file in parallel (CUDA 11.2 or newer), and the architectures of NVIDIA's Jetson boards (compute capability 5.3, 6.2,
+  7.2, 8.7, 10.1 and 11.0) are left out unless the build runs on a Jetson. `TIGRE_CUDA_ARCH` still chooses any.
 - Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
   20 times), and their progress bars show the total and the time left.
 - Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan
