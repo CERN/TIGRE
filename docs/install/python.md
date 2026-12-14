@@ -140,7 +140,12 @@ pip install .
 ### Choosing the GPU backend
 
 TIGRE is built for one GPU backend. When you build from source, it uses the
-first one whose compiler it finds, in this order:
+backend of the GPU in your machine; with GPUs of more than one make, NVIDIA,
+then AMD, then Intel, so a GPU card is used rather than the GPU built into the
+CPU. If that backend's compiler is not installed, the build stops and says what
+to install. When the build finds no GPU (for example in a container, or on the
+login node of a cluster), it uses the first backend whose compiler it finds, in
+this order:
 
 | Backend | GPUs | Found from |
 |---|---|---|
@@ -149,9 +154,9 @@ first one whose compiler it finds, in this order:
 | `sycl` | Intel | `TIGRE_SYCL_CXX`, or `icpx` (`icx` on Windows) on the `PATH` |
 | `metal` | Apple Silicon | a Mac with Apple Silicon |
 
-The build prints which backend it chose and why. To choose one yourself, set
-`TIGRE_BACKEND`, for example `TIGRE_BACKEND=cuda pip install .`
-(`set TIGRE_BACKEND=cuda` first on Windows).
+The build prints which backend it chose and why. To choose one yourself, for
+example to build for another machine, set `TIGRE_BACKEND`, for example
+`TIGRE_BACKEND=cuda pip install .` (`set TIGRE_BACKEND=cuda` first on Windows).
 
 `cuda`, `hip` and `sycl` can be built (`sycl`: see [Intel GPUs](#intel-gpus-sycl)
 below). `metal` is being added in [#876](https://github.com/CERN/TIGRE/issues/876);

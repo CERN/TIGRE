@@ -59,6 +59,12 @@ thank you.
   their noise changes.
 
 ### Changed
+- Building from source (`pip install`, MATLAB's `Compile`) chooses the GPU backend from the GPU in the machine: NVIDIA,
+  then AMD, then Intel when there are several, so a GPU card wins over the GPU built into the CPU. If that backend's
+  compiler is not installed, the build stops and says what to install, instead of building another backend that the
+  machine cannot use. When no GPU is found (wheel builds, containers, login nodes), the first compiler found decides,
+  as before. `TIGRE_BACKEND` / `Compile -backend` still choose any backend, for example to build for another machine.
+  MATLAB's `Compile` also finds ROCm from `ROCM_HOME` and `HIP_HOME`, as Python does.
 - Python `VarianDataLoader`: the scatter corrections are 3 to 20 times faster (FASKS 3 times, detector point scatter
   20 times), and their progress bars show the total and the time left.
 - Parker weights (Python and MATLAB): the warning for a short scan that covers less than 180 degrees plus the fan
