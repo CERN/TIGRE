@@ -148,11 +148,13 @@ def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_p
             from IPython.display import HTML, display
 
             frames = np.unique(np.linspace(0, n_views - 1, min(60, n_views)).round().astype(int))
+            frames = np.r_[frames, np.full(12, frames[-1])]  # hold the last view for about a second
             fig.tigre_animation = FuncAnimation(fig, update, frames=frames, interval=80)
             display(HTML(fig.tigre_animation.to_jshtml()))
             plt.close(fig)
             return fig, ax
-        fig.tigre_animation = FuncAnimation(fig, update, frames=n_views, interval=50)
+        frames = np.r_[np.arange(n_views), np.full(20, n_views - 1)]  # hold the last view for a second
+        fig.tigre_animation = FuncAnimation(fig, update, frames=frames, interval=50)
 
     if show_plot is None:
         show_plot = matplotlib.get_backend().lower() not in ("agg", "cairo", "pdf", "pgf", "ps", "svg", "template")

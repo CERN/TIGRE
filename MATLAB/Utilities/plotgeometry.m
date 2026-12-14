@@ -137,6 +137,7 @@ if animate && nViews>1
         drawnow
         pause(0.05);
     end
+    pause(1); % hold the last view, so the end is clear
 end
 end
 
