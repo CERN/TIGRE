@@ -1,5 +1,5 @@
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-16-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-17-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 
@@ -149,6 +149,7 @@ Sepideh Hatamikia, Robert Bryll, Emilien Valat, Sarinrat Wonglee, Thomas Blumens
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/connorourke"><img src="https://avatars.githubusercontent.com/u/13691703?v=4&size=100" width="100px" height="100px" alt="Conn O'Rourke"/><br /><sub><b>Conn O'Rourke</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=connorourke" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=connorourke" title="Tests">⚠️</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/richboardman"><img src="https://avatars.githubusercontent.com/u/33835673?v=4&size=100" width="100px" height="100px" alt="richboardman"/><br /><sub><b>richboardman</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=richboardman" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=richboardman" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Einse57"><img src="https://avatars.githubusercontent.com/u/12222515?v=4&size=100" width="100px" height="100px" alt="Andrew Lamkin"/><br /><sub><b>Andrew Lamkin</b></sub></a><br /><a href="https://github.com/CERN/TIGRE/commits?author=Einse57" title="Code">💻</a> <a href="https://github.com/CERN/TIGRE/commits?author=Einse57" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>

@@ -179,6 +179,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "Einse57",
+      "name": "Andrew Lamkin",
+      "avatar_url": "https://avatars.githubusercontent.com/u/12222515?v=4",
+      "profile": "https://github.com/Einse57",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
