@@ -128,6 +128,8 @@ or its geometry file; a projections file with another name goes in
   The conversion is also available on its own, both ways:
   `rtk_geo_to_tigre_geo` and `tigre_geo_to_rtk_geo` (Python, in
   `tigre.utilities.rtk_geometry`; MATLAB, in `Utilities`).
+  {ref}`geometries-from-other-software` has a figure of RTK's
+  parameters next to TIGRE's.
 - **Varian scans.** If the folder also has Varian's own files, `Scan.xml` and
   the `Calibrations` folder (as TrueBeam writes them; COBRA2026's Varian cases
   have them), the projections are corrected as `VarianDataLoader` does: blank

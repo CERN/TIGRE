@@ -8,6 +8,20 @@ thank you.
 ## Unreleased
 
 ### Added
+- `plot_geometry` (Python) and `plotgeometry` (MATLAB) draw any cone-beam geometry, from
+  `from_TIGRE_to_vector`: detector rotations, the three angles, per-view values and trajectories that are
+  not a circle. The whole scan shows faintly (source and detector paths, detector outlines along the scan,
+  the paths' shadow on the floor); one view is drawn in full. Options: the angles, `view`, `trajectory`,
+  and `animate` (steps through the views on screen; nothing is saved, so no movie writer is needed; in a
+  Jupyter notebook with the inline backend it plays in the notebook).
+  Python and MATLAB draw the same; MATLAB no longer needs `arrow3d`.
+- `from_vector_to_TIGRE` and `from_TIGRE_to_vector` (Python: in `tigre.utilities.vector_geometry`;
+  MATLAB: `Utilities/`): convert between a cone-beam geometry and per-view
+  vectors (source, detector centre, u, v) in the layout of ASTRA's `cone_vec`, with the first pixel as an
+  option instead of the centre. Any rigid placement of source and detector relative to the image converts
+  both ways, including static source arrays with no common rotation centre. Vector geometries TIGRE cannot
+  describe (u and v not perpendicular, pixel size changing between views) are refused, not approximated.
+  No new geometry fields and no kernel changes.
 - `RTKDataLoader` (Python and MATLAB): loads scans in the format of RTK, the Reconstruction Toolkit: projections in an
   ITK MetaImage file (`.mha`/`.mhd`) and the geometry in RTK's `geometry.xml`, as in the COBRA2026 dataset (#1026).
   Every per-projection parameter is converted (angles, detector and source offsets, distances) and checked against
