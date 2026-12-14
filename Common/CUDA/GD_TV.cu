@@ -462,7 +462,7 @@ do { \
             free(exchange_event); free(peer_access);
         });
         int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
         cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,gpuids[0]);
 #endif
         // splits>2 is completely empirical observation

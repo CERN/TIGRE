@@ -8,11 +8,20 @@ thank you.
 ## Unreleased
 
 ### Added
-- AMD GPUs (HIP/ROCm): `TIGRE_BACKEND=hip` builds TIGRE for Python on AMD GPUs, and `Compile -backend hip` for
-  MATLAB (#747, #1001, #1007). `ROCM_PATH` locates ROCm, `HIP_ARCH` selects the GPU architectures (default: the
-  AMD GPUs in the machine) and `HIPCC` the compiler. Needs an AMD GPU with texture hardware: Instinct MI300 and
-  MI350 are not supported yet (#1000). There are no prebuilt AMD wheels: build from source. MATLAB's gpuArray
-  support stays NVIDIA only.
+- AMD GPUs (ROCm), from Jeff Daily's port (#747, #1001): `TIGRE_BACKEND=hip` builds TIGRE for Python and
+  `Compile -backend hip` for MATLAB. `ROCM_PATH` (or `ROCM_HOME`, `HIP_PATH`, `HIP_HOME`) locates ROCm and
+  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `HIPCC` overrides the compiler.
+  MATLAB's build is #1007. There are no prebuilt AMD wheels: build from source. gpuArray support in MATLAB stays
+  NVIDIA only.
+- AMD Instinct MI300 and MI350 (gfx942, gfx950), which have no texture hardware: TIGRE reads the image and the
+  projections from plain GPU memory and interpolates in software, with the same results as the texture path
+  (#1000). The approach (plain-memory buffers and software trilinear sampling in place of textures) comes from
+  Conn O'Rourke's AMD port of TIGRE, which first ran TIGRE on MI300X.
+- The proton CT plugin builds for AMD GPUs too (`TIGRE_PLUGINS=pct` with `TIGRE_BACKEND=hip`, `Compile pCT` with
+  `-backend hip`). Conn O'Rourke's AMD port showed it needs no changes beyond the headers.
+- AMD build: `ROCM_HOME` and `HIP_HOME` locate ROCm too, `rocminfo` is the last resort for finding the GPU
+  architecture, and the install docs explain building on HPC clusters where ROCm is only on the GPU nodes. All
+  three from Conn O'Rourke's AMD port.
 - SYCL backend (`TIGRE_BACKEND=sycl`, in `Common/SYCL`): all projectors, backprojectors, TV/PICCS
   regularisers and noise generation, compiled with the oneAPI DPC++ compiler instead of CUDA, for
   Intel GPUs (Level Zero) and Intel CPUs (Intel OpenCL CPU runtime). The Python build no longer
@@ -88,6 +97,9 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- AMD GPUs: host memory is now page-locked when it helps (large images split into pieces, several GPUs), as on
+  NVIDIA. The check for it was written for CUDA only and was always false with ROCm (found while comparing with
+  Conn O'Rourke's AMD port, which had the same check).
 - Geometry helpers for fixed detectors and moving sources now build the scans they describe; they are rebuilt on
   `from_vector_to_TIGRE`, with the same arguments (Python, `tigre.utilities.common_geometry`):
   - `staticDetLinearSourceGeo`: the "fixed" detector moved by several mm between source positions, and the

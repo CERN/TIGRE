@@ -14,7 +14,7 @@ both Python and MATLAB, with the same function names, like the rest of TIGRE.
 
 | Plugin | What it does | Compiled | Page |
 |---|---|---|---|
-| `pct` (Python), `pCT` (MATLAB) | Optimised proton radiographies from single-proton data | Yes (CUDA, NVIDIA GPUs) | [](proton-ct.md) |
+| `pct` (Python), `pCT` (MATLAB) | Optimised proton radiographies from single-proton data | Yes (NVIDIA and AMD GPUs) | [](proton-ct.md) |
 | `dual_energy` (Python), `DualEnergy` (MATLAB) | Virtual monoenergetic images from dual-energy CBCT | No | [](dual-energy.md) |
 
 ## Building plugins

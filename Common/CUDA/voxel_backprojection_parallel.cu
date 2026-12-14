@@ -348,7 +348,7 @@ int voxel_backprojection_parallel(float  *  projections, Geometry geo, float* re
     // their copies go through small page-locked buffers instead, to keep them asynchronous (page_locking.hpp).
     const bool staged = stageProjections(gpuData, splits, deviceCount);
     int isHostRegisterSupported = 0;
-#if CUDART_VERSION >= 9020
+#if TIGRE_PINNED_SUPPORTED
     cudaDeviceGetAttribute(&isHostRegisterSupported,cudaDevAttrHostRegisterSupported,devIds[0]);
 #endif
     if (tigre::worthPageLocking(isHostRegisterSupported, gpuData, splits, deviceCount)){
