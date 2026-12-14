@@ -1,0 +1,814 @@
+{
+ "_": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "tuple"
+  }
+ ],
+ "algs.cgls": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.algorithms",
+   "module_short": "tigre.algorithms",
+   "name": "cgls"
+  }
+ ],
+ "alpha": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "angles": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "angles_r": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "centre": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "detector_origin": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "tuple"
+  }
+ ],
+ "from_TIGRE_to_vector": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.vector_geometry",
+   "module_short": "tigre.utilities.vector_geometry",
+   "name": "from_TIGRE_to_vector"
+  }
+ ],
+ "from_vector_to_TIGRE": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.vector_geometry",
+   "module_short": "tigre.utilities.vector_geometry",
+   "name": "from_vector_to_TIGRE"
+  }
+ ],
+ "geo": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry_default",
+   "module_short": "tigre.utilities.geometry_default",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "ConeGeometryDefault"
+  }
+ ],
+ "geo.DSD": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "float"
+  }
+ ],
+ "geo.DSO": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "float"
+  }
+ ],
+ "geo.dDetector": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo.nDetector": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo.nVoxel": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo.offDetector": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo.sDetector": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo_r": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry",
+   "module_short": "tigre.utilities.geometry",
+   "name": "Geometry"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "Geometry"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "Geometry"
+  }
+ ],
+ "geo_saddle": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry_default",
+   "module_short": "tigre.utilities.geometry_default",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "ConeGeometryDefault"
+  }
+ ],
+ "geo_saddle.angles": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "geo_v": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry_default",
+   "module_short": "tigre.utilities.geometry_default",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "ConeGeometryDefault"
+  }
+ ],
+ "geo_v.angles": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "head": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "height": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "float"
+  }
+ ],
+ "img": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "n_views": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "int"
+  }
+ ],
+ "np.abs": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ufunc"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "abs"
+  }
+ ],
+ "np.arctan2": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ufunc"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "arctan2"
+  }
+ ],
+ "np.array": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "builtin_function_or_method"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "array"
+  }
+ ],
+ "np.concatenate": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "concatenate"
+  }
+ ],
+ "np.cos": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ufunc"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "cos"
+  }
+ ],
+ "np.cross": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "cross"
+  }
+ ],
+ "np.hstack": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "hstack"
+  }
+ ],
+ "np.linalg.norm": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy.linalg",
+   "module_short": "numpy.linalg",
+   "name": "norm"
+  }
+ ],
+ "np.linspace": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "linspace"
+  }
+ ],
+ "np.pi": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "float"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "pi"
+  }
+ ],
+ "np.round": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "round"
+  }
+ ],
+ "np.set_printoptions": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "set_printoptions"
+  }
+ ],
+ "np.sin": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ufunc"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "sin"
+  }
+ ],
+ "np.stack": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "_ArrayFunctionDispatcher"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "stack"
+  }
+ ],
+ "projections": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "ray": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "rtk": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "dict"
+  }
+ ],
+ "rtk.items": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "builtin_function_or_method"
+  }
+ ],
+ "rtk_geo_to_tigre_geo": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.rtk_geometry",
+   "module_short": "tigre.utilities.rtk_geometry",
+   "name": "rtk_geo_to_tigre_geo"
+  }
+ ],
+ "sample_loader.load_head_phantom": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.sample_loader",
+   "module_short": "tigre.utilities.sample_loader",
+   "name": "load_head_phantom"
+  }
+ ],
+ "source": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "tigre.Ax": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "Ax"
+  }
+ ],
+ "tigre.geometry_default": [
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry_default",
+   "module_short": "tigre.utilities.geometry_default",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "ConeGeometryDefault"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.geometry",
+   "module_short": "tigre.utilities.geometry",
+   "name": "Geometry"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "Geometry"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "Geometry"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "geometry_default"
+  }
+ ],
+ "tigre.plot_geometry": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "plot_geometry"
+  }
+ ],
+ "tigre.plotimg": [
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.visualization.plotimg",
+   "module_short": "tigre.utilities.visualization.plotimg",
+   "name": "plotImg"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.visualization",
+   "module_short": "tigre.utilities.visualization",
+   "name": "plotImg"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "plotImg"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "plotImg"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "plotimg"
+  }
+ ],
+ "tigre.plotproj": [
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.visualization.plotproj",
+   "module_short": "tigre.utilities.visualization.plotproj",
+   "name": "plotProj"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities.visualization",
+   "module_short": "tigre.utilities.visualization",
+   "name": "plotProj"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre.utilities",
+   "module_short": "tigre.utilities",
+   "name": "plotProj"
+  },
+  {
+   "is_class": true,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "plotProj"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre",
+   "module_short": "tigre",
+   "name": "plotproj"
+  }
+ ],
+ "tigre_geo_to_rtk_geo": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "builtins",
+   "module_short": "builtins",
+   "name": "function"
+  },
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "tigre.utilities.rtk_geometry",
+   "module_short": "tigre.utilities.rtk_geometry",
+   "name": "tigre_geo_to_rtk_geo"
+  }
+ ],
+ "u": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "v": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ],
+ "vectors": [
+  {
+   "is_class": false,
+   "is_explicit": false,
+   "module": "numpy",
+   "module_short": "numpy",
+   "name": "ndarray"
+  }
+ ]
+}
