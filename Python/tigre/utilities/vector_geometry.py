@@ -33,7 +33,6 @@ import numpy as np
 
 __all__ = ["from_vector_to_TIGRE", "from_TIGRE_to_vector"]
 
-_REFERENCES = ("center", "first_pixel")
 
 
 def from_TIGRE_to_vector(geo, angles=None, detector_reference="center"):
@@ -62,7 +61,8 @@ def from_TIGRE_to_vector(geo, angles=None, detector_reference="center"):
     --------
     from_vector_to_TIGRE
     """
-    _check_reference(detector_reference)
+    if detector_reference not in ("center", "first_pixel"):
+        raise ValueError("detector_reference must be 'center' or 'first_pixel', got %r" % (detector_reference,))
     if getattr(geo, "mode", "cone") not in (None, "cone"):
         raise ValueError(
             "from_TIGRE_to_vector supports cone-beam geometries only, got mode=%r" % geo.mode
@@ -78,17 +78,17 @@ def from_TIGRE_to_vector(geo, angles=None, detector_reference="center"):
         raise ValueError("angles must have shape (N,) or (N, 3), got %s" % (angles.shape,))
     n = angles.shape[0]
 
-    dso = _per_view(geo, "DSO", n, ())
-    dsd = _per_view(geo, "DSD", n, ())
-    off_origin = _per_view(geo, "offOrigin", n, (3,), default=np.zeros(3))  # (z, y, x)
-    off_detector = _per_view(geo, "offDetector", n, (2,), default=np.zeros(2))  # (v, u)
-    rot_detector = _per_view(geo, "rotDetector", n, (3,), default=np.zeros(3))  # about (x, y, z)
-    cor = _per_view(geo, "COR", n, (), default=0.0)
+    dso = per_view(geo, "DSO", n, ())
+    dsd = per_view(geo, "DSD", n, ())
+    off_origin = per_view(geo, "offOrigin", n, (3,), default=np.zeros(3))  # (z, y, x)
+    off_detector = per_view(geo, "offDetector", n, (2,), default=np.zeros(2))  # (v, u)
+    rot_detector = per_view(geo, "rotDetector", n, (3,), default=np.zeros(3))  # about (x, y, z)
+    cor = per_view(geo, "COR", n, (), default=0.0)
     d_detector = np.asarray(geo.dDetector, dtype=np.float64).reshape(2)  # (v, u)
     n_detector = np.asarray(geo.nDetector, dtype=np.float64).reshape(2)
 
-    rot = _rot_zyz(angles[:, 0], angles[:, 1], angles[:, 2])
-    rot_det = _rot_roll_pitch_yaw(rot_detector[:, 2], rot_detector[:, 1], rot_detector[:, 0])
+    rot = rot_zyz(angles[:, 0], angles[:, 1], angles[:, 2])
+    rot_det = rot_roll_pitch_yaw(rot_detector[:, 2], rot_detector[:, 1], rot_detector[:, 0])
     full = rot @ rot_det
 
     # Shift of everything relative to the image: COR acts in the rotated x-y
@@ -149,7 +149,8 @@ def from_vector_to_TIGRE(geo, vectors, detector_reference="center", rtol=1e-6):
     --------
     from_TIGRE_to_vector
     """
-    _check_reference(detector_reference)
+    if detector_reference not in ("center", "first_pixel"):
+        raise ValueError("detector_reference must be 'center' or 'first_pixel', got %r" % (detector_reference,))
     vectors = np.asarray(vectors, dtype=np.float64)
     if vectors.ndim == 1 and vectors.shape[0] == 12:
         vectors = vectors[None, :]
@@ -211,13 +212,13 @@ def from_vector_to_TIGRE(geo, vectors, detector_reference="center", rtol=1e-6):
     y_axis = np.cross(z_axis, x_axis)
     rot = np.stack([x_axis, y_axis, z_axis], axis=2)  # columns are the axes
 
-    angles = _euler_zyz(rot)
-    rot = _rot_zyz(angles[:, 0], angles[:, 1], angles[:, 2])  # exact rotation from the angles
+    angles = euler_zyz(rot)
+    rot = rot_zyz(angles[:, 0], angles[:, 1], angles[:, 2])  # exact rotation from the angles
 
     centre_local = np.einsum("nji,nj->ni", rot, centre)  # rot^T @ centre
     detector_frame = np.stack([normal, u_hat, v_hat], axis=2)
     rot_det = np.transpose(rot, (0, 2, 1)) @ detector_frame
-    roll, pitch, yaw = _roll_pitch_yaw(rot_det)
+    roll, pitch, yaw = roll_pitch_yaw(rot_det)
 
     ngeo = copy.deepcopy(geo)
     ngeo.mode = "cone"
@@ -233,14 +234,7 @@ def from_vector_to_TIGRE(geo, vectors, detector_reference="center", rtol=1e-6):
     return ngeo
 
 
-def _check_reference(detector_reference):
-    if detector_reference not in _REFERENCES:
-        raise ValueError(
-            "detector_reference must be one of %s, got %r" % (_REFERENCES, detector_reference)
-        )
-
-
-def _per_view(geo, name, n, shape, default=None):
+def per_view(geo, name, n, shape, default=None):
     """``geo.<name>`` as float64 of shape ``(n,) + shape``, given once or per view."""
     value = getattr(geo, name, None)
     if value is None:
@@ -259,32 +253,32 @@ def _per_view(geo, name, n, shape, default=None):
     )
 
 
-def _rz(a):
+def rz(a):
     c, s, z, o = np.cos(a), np.sin(a), np.zeros_like(a), np.ones_like(a)
     return np.stack([np.stack([c, -s, z], -1), np.stack([s, c, z], -1), np.stack([z, z, o], -1)], -2)
 
 
-def _ry(a):
+def ry(a):
     c, s, z, o = np.cos(a), np.sin(a), np.zeros_like(a), np.ones_like(a)
     return np.stack([np.stack([c, z, s], -1), np.stack([z, o, z], -1), np.stack([-s, z, c], -1)], -2)
 
 
-def _rx(a):
+def rx(a):
     c, s, z, o = np.cos(a), np.sin(a), np.zeros_like(a), np.ones_like(a)
     return np.stack([np.stack([o, z, z], -1), np.stack([z, c, -s], -1), np.stack([z, s, c], -1)], -2)
 
 
-def _rot_zyz(alpha, theta, psi):
+def rot_zyz(alpha, theta, psi):
     """The kernels' ``eulerZYZ``: Rz(alpha) Ry(theta) Rz(psi)."""
-    return _rz(alpha) @ _ry(theta) @ _rz(psi)
+    return rz(alpha) @ ry(theta) @ rz(psi)
 
 
-def _rot_roll_pitch_yaw(roll, pitch, yaw):
+def rot_roll_pitch_yaw(roll, pitch, yaw):
     """The kernels' ``rollPitchYaw``: Rz(roll) Ry(pitch) Rx(yaw)."""
-    return _rz(roll) @ _ry(pitch) @ _rx(yaw)
+    return rz(roll) @ ry(pitch) @ rx(yaw)
 
 
-def _euler_zyz(rot, eps=1e-9):
+def euler_zyz(rot, eps=1e-9):
     """Angles (alpha, theta, psi) with Rz(alpha) Ry(theta) Rz(psi) == rot."""
     theta = np.arccos(np.clip(rot[:, 2, 2], -1.0, 1.0))
     sin_theta = np.sin(theta)
@@ -300,7 +294,7 @@ def _euler_zyz(rot, eps=1e-9):
     return np.stack([alpha, theta, psi], axis=1)
 
 
-def _roll_pitch_yaw(rot, eps=1e-9):
+def roll_pitch_yaw(rot, eps=1e-9):
     """Angles with Rz(roll) Ry(pitch) Rx(yaw) == rot."""
     pitch = -np.arcsin(np.clip(rot[:, 2, 0], -1.0, 1.0))
     general = np.cos(pitch) > eps

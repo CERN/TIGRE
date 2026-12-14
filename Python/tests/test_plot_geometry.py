@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import tigre
+from tigre.utilities.vector_geometry import from_TIGRE_to_vector
 
 
 def test_plot_geometry_follows_the_vectors():
@@ -13,7 +14,7 @@ def test_plot_geometry_follows_the_vectors():
     geo.rotDetector = np.array([0.1, 0.05, 0.0])
 
     fig, ax = tigre.plot_geometry(geo, angles, view=3, animate=True, show_plot=False)
-    vectors = tigre.from_TIGRE_to_vector(geo, angles)
+    vectors = from_TIGRE_to_vector(geo, angles)
     path = [line for line in ax.lines if line.get_label() == "source path"][0]
     assert np.allclose(np.array(path.get_data_3d()).T, vectors[:, 0:3])
     fig.canvas.draw()  # drawing is where older matplotlib failed (3D polygons without a fill)

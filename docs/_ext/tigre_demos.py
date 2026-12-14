@@ -113,6 +113,13 @@ CATALOGUE = [
             ("d26_ShortScanWangWeights.py", "d26_ShortScanWangWeights.m",
              "Shifted detector on a short scan",
              "Why Wang weights are skipped on short scans, shown on a uniform cylinder."),
+            ("d27_VectorGeometry.py", "d27_VectorGeometry.m", "Geometries from other software",
+             "Convert a geometry given as per-view vectors, or in RTK's parameters, to TIGRE's, "
+             "and build a scan from vectors. See :ref:`geometries-from-other-software`. The same "
+             "view, described each way:\n\n"
+             ".. image:: /user-guide/images/geometry-tigre.png\n   :width: 85%\n\n"
+             ".. image:: /user-guide/images/geometry-vectors.png\n   :width: 85%\n\n"
+             ".. image:: /user-guide/images/geometry-rtk.png\n   :width: 85%"),
         ],
     ),
     (

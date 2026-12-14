@@ -7,7 +7,8 @@ from ..vector_geometry import from_TIGRE_to_vector
 def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_plot=None, angle=None):
     """Draw the scanner geometry in 3D, to scale: the image, the source and the detector.
 
-    The positions come from :func:`tigre.from_TIGRE_to_vector`, the same model
+    The positions come from
+    :func:`tigre.utilities.vector_geometry.from_TIGRE_to_vector`, the same model
     of the geometry that the projectors use, so any TIGRE cone-beam geometry is
     drawn as it is: offsets, detector rotations, the three angles, values that
     change from view to view, and trajectories that are not a circle.

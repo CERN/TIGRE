@@ -28,6 +28,15 @@ Image quality
 Geometry conversion
 -------------------
 
+To make a TIGRE geometry from a geometry described another way. See
+:ref:`geometries-from-other-software`.
+
+To and from per-view vectors (source, detector centre, ``u``, ``v``; the layout of ASTRA's ``cone_vec``):
+
+.. autofunction:: tigre.utilities.vector_geometry.from_vector_to_TIGRE
+
+.. autofunction:: tigre.utilities.vector_geometry.from_TIGRE_to_vector
+
 To and from the geometry of RTK, the Reconstruction Toolkit (see also :doc:`/user-guide/loading-data`).
 
 .. autofunction:: tigre.utilities.rtk_geometry.rtk_geo_to_tigre_geo

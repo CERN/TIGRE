@@ -16,7 +16,8 @@
 #    in TIGRE's world frame: the image does not move, its centre is at the
 #    origin, and everything is in the units of geo (mm). This is the layout
 #    of ASTRA's "cone_vec" geometry, but the axes, units and data order are
-#    TIGRE's. tigre.from_TIGRE_to_vector / tigre.from_vector_to_TIGRE.
+#    TIGRE's. from_TIGRE_to_vector / from_vector_to_TIGRE, in
+#    tigre.utilities.vector_geometry.
 # 3. RTK's geometry (the Reconstruction Toolkit, openrtk.org): per view,
 #    the gantry, out-of-plane and in-plane angles, the source and detector
 #    offsets, and two distances, as in RTK's geometry.xml.
@@ -51,6 +52,7 @@ import tigre
 import tigre.algorithms as algs
 from tigre.utilities import sample_loader
 from tigre.utilities.rtk_geometry import rtk_geo_to_tigre_geo, tigre_geo_to_rtk_geo
+from tigre.utilities.vector_geometry import from_TIGRE_to_vector, from_vector_to_TIGRE
 
 np.set_printoptions(precision=4, suppress=True)
 
@@ -69,7 +71,7 @@ angles = np.array([np.arctan2(3.0, 4.0)])
 
 print("TIGRE:   DSO =", geo.DSO, " DSD =", geo.DSD, " angles =", angles, " offDetector =", geo.offDetector)
 
-vectors = tigre.from_TIGRE_to_vector(geo, angles)
+vectors = from_TIGRE_to_vector(geo, angles)
 print("Vectors: s =", vectors[0, 0:3], " d =", vectors[0, 3:6], " u =", vectors[0, 6:9], " v =", vectors[0, 9:12])
 
 rtk, detector_origin = tigre_geo_to_rtk_geo(geo, angles)
@@ -77,12 +79,12 @@ print("RTK:    ", {name: round(float(value[0]), 4) + 0.0 for name, value in rtk.
 print("         first pixel (the projections' MetaImage Offset):", np.round(detector_origin, 4))
 
 #%% 2. And back: each description gives the same scan
-geo_v = tigre.from_vector_to_TIGRE(geo, vectors)
+geo_v = from_vector_to_TIGRE(geo, vectors)
 geo_r, angles_r = rtk_geo_to_tigre_geo(rtk, geo.nDetector, geo.dDetector, detector_origin)
 print("From vectors, largest difference:",
-      np.abs(tigre.from_TIGRE_to_vector(geo_v, geo_v.angles) - vectors).max(), "mm")
+      np.abs(from_TIGRE_to_vector(geo_v, geo_v.angles) - vectors).max(), "mm")
 print("From RTK, largest difference:    ",
-      np.abs(tigre.from_TIGRE_to_vector(geo_r, angles_r) - vectors).max(), "mm")
+      np.abs(from_TIGRE_to_vector(geo_r, angles_r) - vectors).max(), "mm")
 
 #%% 3. A scan given as vectors: a saddle trajectory
 # The source goes round at distance DSO from the axis, at height
@@ -104,7 +106,7 @@ vectors = np.hstack([source, centre, geo.dDetector[1] * u, geo.dDetector[0] * v]
 
 # TIGRE's geometry of the same scan: per-view DSO, DSD, offDetector,
 # rotDetector and three Euler angles. Use geo_saddle.angles as the angles.
-geo_saddle = tigre.from_vector_to_TIGRE(geo, vectors)
+geo_saddle = from_vector_to_TIGRE(geo, vectors)
 # In RTK, the tilt of the source is an out-of-plane angle
 rtk, _ = tigre_geo_to_rtk_geo(geo_saddle, geo_saddle.angles)
 print("Saddle, RTK's OutOfPlaneAngle from %.2f to %.2f degrees"

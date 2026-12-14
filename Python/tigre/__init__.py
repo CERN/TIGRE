@@ -67,6 +67,5 @@ from .utilities.common_geometry import (
     computeImageGeo,
     changeResolution,
 )
-from .utilities.vector_geometry import from_vector_to_TIGRE, from_TIGRE_to_vector
 
 from . import algorithms
