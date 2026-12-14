@@ -281,10 +281,12 @@ end % build_core
 for ip=1:numel(plugins)
     switch plugins{ip}
         case 'pCT'
-            if strcmp(backend,'hip')
+            if strcmp(backend,'cuda')
+                compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts, []);
+            elseif strcmp(backend,'hip')
                 compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts, rocm);
             else
-                compile_pct(outdir, FLAGS, pct_pixel, pct_intercepts, []);
+                fprintf('TIGRE: the proton CT plugin is not available for the %s backend yet; not building it.\n',backend);
             end
     end
 end
