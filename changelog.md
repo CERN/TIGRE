@@ -7,6 +7,8 @@ thank you.
 
 ## Unreleased
 
+## 3.4.0 (2026-12-14)
+
 ### Added
 - AMD GPUs (ROCm), from Jeff Daily's port (#747, #1001): `TIGRE_BACKEND=hip` builds TIGRE for Python and
   `Compile -backend hip` for MATLAB. `ROCM_PATH` (or `ROCM_HOME`, `HIP_PATH`, `HIP_HOME`) locates ROCm and

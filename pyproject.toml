@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name="tigre"
-version="3.3.3"
+version="3.4.0"
 dependencies = [
 	"matplotlib",
 	# 1.24: the oldest NumPy tested, on Python 3.11. NumPy 1.23's bundled OpenBLAS
