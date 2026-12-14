@@ -28,7 +28,8 @@ def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_p
         The angles of the scan, shape ``(N,)`` or ``(N, 3)``, in radians.
         Default: ``geo.angles`` if it is set, else a single view at 0.
     view : int, optional
-        Index of the view drawn in full. Default 0.
+        Index of the view drawn in full, from 0 (the title counts views from
+        1, so ``view=0`` is "view 1 of N"). Default 0.
     trajectory : int, optional
         Number of views along the scan where a faint outline of the detector
         is drawn. 0 draws none. Default 12.
@@ -87,7 +88,7 @@ def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_p
 
     fig = plt.figure(figsize=(7, 6))
     ax = fig.add_subplot(111, projection="3d")
-    ax.set_title("TIGRE geometry, to scale: view %d of %d" % (view, n_views))
+    ax.set_title("TIGRE geometry, to scale: view %d of %d" % (view + 1, n_views))  # counted from 1
     ax.set_xlabel("x")
     ax.set_ylabel("y")
     ax.set_zlabel("z")
@@ -139,7 +140,7 @@ def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_p
             for ray, c in zip(rays, corners):
                 ray.set_data_3d(*np.array([vectors[k, 0:3], c]).T)
             central.set_data_3d(*vectors[k, 0:6].reshape(2, 3).T)
-            ax.set_title("TIGRE geometry, to scale: view %d of %d" % (k, n_views))
+            ax.set_title("TIGRE geometry, to scale: view %d of %d" % (k + 1, n_views))
             return [panel, source_dot, central] + rays
 
         backend = matplotlib.get_backend().lower()
