@@ -1,0 +1,63 @@
+name: SYCL Check
+
+# Builds the SYCL backend and imports it on PRs that change what it shares with the CUDA build (the
+# function declarations in Common/CUDA/*.hpp, TIGRE_common.cpp, the Cython wrappers, setup.py), so
+# such a change cannot break the SYCL build silently (about 3 minutes). It runs no tests: the full
+# SYCL tests (sycl.yml) run when Common/SYCL changes, for releases and by hand.
+on:
+  pull_request:
+    paths:
+      - "Common/CUDA/*.hpp"
+      - "Common/CUDA/TIGRE_common.cpp"
+      - "Python/tigre/utilities/cuda_interface/**"
+      - "setup.py"
+      - "pyproject.toml"
+      - ".github/workflows/sycl-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sycl-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build_sycl:
+    name: Build for Intel GPUs (SYCL, compile and import)
+    runs-on: ubuntu-latest
+    env:
+      TIGRE_BACKEND: sycl
+    steps:
+      - uses: actions/checkout@v7
+      # The same packages as the Linux job of sycl.yml, so the cached environment is shared.
+      - uses: mamba-org/setup-micromamba@v3.2.1
+        id: mamba
+        with:
+          environment-name: tigre-sycl
+          create-args: >-
+            python=3.12
+            dpcpp_linux-64=2025.2
+            intel-opencl-rt=2025.2
+            ocl-icd
+            numpy<2.5.1
+            cython
+            setuptools
+            wheel
+            scipy
+            matplotlib-base
+            h5py
+            tqdm
+            pytest
+          cache-environment: true
+          cache-downloads: true
+      - name: Set up the environment
+        shell: bash
+        run: |
+          env_path="${{ steps.mamba.outputs.environment-path }}"
+          echo "$env_path/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$env_path/lib" >> "$GITHUB_ENV"
+      - name: Build and install TIGRE
+        run: python -m pip install --no-build-isolation --no-deps .
+      - name: Import every compiled module
+        working-directory: /tmp
+        run: >
+          python -c "import tigre, tigre.algorithms, tigre.utilities.im_3d_denoise, tigre.utilities.CTnoise;
+          from tigre.utilities.gpu import getGpuNames; print('TIGRE', tigre.__version__, 'imports; devices:', getGpuNames())"
