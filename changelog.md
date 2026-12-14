@@ -8,6 +8,11 @@ thank you.
 ## Unreleased
 
 ### Added
+- AMD GPUs (HIP/ROCm): `TIGRE_BACKEND=hip` builds TIGRE for Python on AMD GPUs, and `Compile -backend hip` for
+  MATLAB (#747, #1001, #1007). `ROCM_PATH` locates ROCm, `HIP_ARCH` selects the GPU architectures (default: the
+  AMD GPUs in the machine) and `HIPCC` the compiler. Needs an AMD GPU with texture hardware: Instinct MI300 and
+  MI350 are not supported yet (#1000). There are no prebuilt AMD wheels: build from source. MATLAB's gpuArray
+  support stays NVIDIA only.
 - SYCL backend (`TIGRE_BACKEND=sycl`, in `Common/SYCL`): all projectors, backprojectors, TV/PICCS
   regularisers and noise generation, compiled with the oneAPI DPC++ compiler instead of CUDA, for
   Intel GPUs (Level Zero) and Intel CPUs (Intel OpenCL CPU runtime). The Python build no longer
@@ -252,10 +257,6 @@ thank you.
   values, at the top and at the bottom, using the existing `COR`, `rotDetector` and `offOrigin` fields (#98).
 - `tigre.__version__` and `tigre.show_versions()` (Python), and `tigreVersion` (MATLAB), which print
   the versions of TIGRE, Python or MATLAB, the OS and the GPUs, for bug reports.
-- Python build: `TIGRE_BACKEND=hip` builds for AMD GPUs with ROCm. `ROCM_PATH` locates ROCm and
-  `HIP_ARCH` selects the GPU architectures (default: the AMD GPUs in the machine); `cuda` and `hip` can now be built;
-  `sycl` and `metal` are still pending (#747). Needs an AMD GPU with texture hardware: Instinct MI300 and
-  MI350 are not supported yet (#1000).
 - Python wheels for Windows (x86-64) on the GitHub Release, next to the Linux ones. They need only the
   NVIDIA driver, not the CUDA toolkit.
 - Python: beam-hardening correction for Varian CBCT, `VarianDataLoader(..., bh=True)`, ported from MATLAB's `bh` option
