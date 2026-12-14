@@ -60,9 +60,11 @@ a few minutes.
 
 ::::{tab-item} Windows
 - Python 3.11–3.15
-- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
-- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads), or
-  [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
+- An NVIDIA GPU, an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm)), or an
+  Intel GPU with oneAPI (see [Intel GPUs](#intel-gpus-sycl))
+- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads),
+  [ROCm](https://rocm.docs.amd.com/) for an AMD GPU, or the oneAPI DPC++/C++
+  compiler for an Intel GPU
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
   with the C++ workload and the Windows SDK
 
@@ -75,10 +77,12 @@ Your Windows user name must not contain spaces.
 
 ::::{tab-item} Linux
 - Python 3.11–3.15
-- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
+- An NVIDIA GPU, an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm)), or an
+  Intel GPU with oneAPI (see [Intel GPUs](#intel-gpus-sycl))
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
-  carefully; or [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
+  carefully; or [ROCm](https://rocm.docs.amd.com/) for an AMD GPU, or the
+  oneAPI DPC++/C++ compiler for an Intel GPU
 - gcc, in a version your CUDA toolkit supports
 
 Tested on Ubuntu 16.04 and newer.
@@ -149,7 +153,7 @@ The build prints which backend it chose and why. To choose one yourself, set
 `TIGRE_BACKEND`, for example `TIGRE_BACKEND=cuda pip install .`
 (`set TIGRE_BACKEND=cuda` first on Windows).
 
-`cuda`, `hip` and `sycl` can be built (`sycl`: see [SYCL build](#sycl-build-intel-oneapi)
+`cuda`, `hip` and `sycl` can be built (`sycl`: see [Intel GPUs](#intel-gpus-sycl)
 below). `metal` is being added in [#876](https://github.com/CERN/TIGRE/issues/876);
 if the build picks it, it stops and says so, and `TIGRE_BACKEND` chooses another.
 
@@ -166,6 +170,8 @@ or for the AMD GPUs in your machine. To choose yourself:
   example `HIP_ARCH=gfx1100`, or a comma-separated list such as
   `HIP_ARCH=gfx90a,gfx1100`. You need it when building on a machine without
   the GPU.
+- Intel: nothing to set. The SYCL build makes generic code, which the SYCL
+  runtime compiles for your GPU (or CPU) the first time TIGRE runs.
 
 ### AMD GPUs (ROCm)
 
@@ -217,6 +223,53 @@ you will use. Installing the dependencies first on the login node, with
 `pip install numpy scipy matplotlib tqdm Cython`, saves time on the GPU node.
 Or build on any machine with ROCm and set `HIP_ARCH` to the cluster's GPUs.
 :::
+
+### Intel GPUs (SYCL)
+
+The `sycl` backend builds TIGRE for Python with SYCL instead of CUDA, using the
+Intel oneAPI DPC++/C++ compiler (MATLAB cannot use it yet:
+[#885](https://github.com/CERN/TIGRE/issues/885)). This build needs no CUDA
+toolkit and runs on Intel GPUs through Level Zero or OpenCL, or falls back to
+SYCL CPU devices when no SYCL GPU is present (printing once that TIGRE is
+running on the CPU).
+
+Requirements:
+
+- Python 3.11–3.14, NumPy, and Cython
+- The oneAPI DPC++/C++ compiler (`icpx` on Linux, `icx` on Windows) on the
+  `PATH`, or `TIGRE_SYCL_CXX` set to the compiler path
+- A SYCL runtime for your device (Intel Graphics Compute Runtime / Level Zero
+  for Intel GPUs, or the Intel OpenCL CPU runtime for Intel CPUs)
+
+From a local clone:
+
+```sh
+TIGRE_BACKEND=sycl pip install --no-build-isolation --no-cache-dir .
+```
+
+On Windows, run `set TIGRE_BACKEND=sycl` and the `pip` command from an x64
+Visual Studio developer prompt with `icx` and its libraries on `PATH` and
+`LIB`.
+
+Without `TIGRE_BACKEND`, the build picks `sycl` when no CUDA or HIP compiler
+is found and the SYCL compiler is available. TIGRE lists Level Zero GPUs if
+present, otherwise other GPUs, otherwise SYCL CPU devices. Set
+`TIGRE_SYCL_ALL_DEVICES=1` to append CPU devices after the GPUs, and use
+`ONEAPI_DEVICE_SELECTOR` to filter devices. PyTorch CUDA tensors and CuPy
+arrays passed to `tigre.Ax` or `tigre.Atb` are transferred through host
+memory.
+
+All projectors, backprojectors, TV/PICCS regularisers and `CTnoise.add` are
+available in the SYCL build. `CTnoise.add` uses a different random number
+generator than the CUDA build, so its values differ for the same input; the
+same seed still gives the same noise.
+
+CPUs: Intel CPUs, through the Intel OpenCL CPU runtime. It also runs on AMD x86
+CPUs: the CI runs the SYCL tests on an AMD EPYC.
+
+Tested with oneAPI 2025.2 on Linux with an Intel Xeon processor (Intel OpenCL
+CPU runtime), and on Windows 11 with an Intel Arc Pro B70 GPU (Level Zero) and
+an Intel Core Ultra 7 265F CPU (Intel OpenCL CPU runtime).
 
 ## Reading HDF5 data
 
@@ -323,48 +376,3 @@ TIGRE_NO_PINNED_MEMORY=1 pip install --no-cache-dir git+https://github.com/CERN/
 `--no-cache-dir` stops pip from reusing a wheel it built earlier with pinned
 memory. The same works with `pip install .` from a clone. The prebuilt wheels
 always use pinned memory.
-
-## SYCL build (Intel oneAPI)
-
-TIGRE can also be compiled with SYCL instead of CUDA, using the Intel oneAPI
-DPC++/C++ compiler. This build needs no CUDA toolkit and runs on Intel GPUs
-through Level Zero or OpenCL, or falls back to SYCL CPU devices when no SYCL
-GPU is present (printing once that TIGRE is running on the CPU).
-
-Requirements:
-
-- Python 3.11–3.14, NumPy, and Cython
-- The oneAPI DPC++/C++ compiler (`icpx` on Linux, `icx` on Windows) on the
-  `PATH`, or `TIGRE_SYCL_CXX` set to the compiler path
-- A SYCL runtime for your device (Intel Graphics Compute Runtime / Level Zero
-  for Intel GPUs, or the Intel OpenCL CPU runtime for Intel CPUs)
-
-From a local clone:
-
-```sh
-TIGRE_BACKEND=sycl pip install --no-build-isolation --no-cache-dir .
-```
-
-On Windows, run `set TIGRE_BACKEND=sycl` and the `pip` command from an x64
-Visual Studio developer prompt with `icx` and its libraries on `PATH` and
-`LIB`.
-
-Without `TIGRE_BACKEND`, the build picks `sycl` when no CUDA or HIP compiler
-is found and the SYCL compiler is available. TIGRE lists Level Zero GPUs if
-present, otherwise other GPUs, otherwise SYCL CPU devices. Set
-`TIGRE_SYCL_ALL_DEVICES=1` to append CPU devices after the GPUs, and use
-`ONEAPI_DEVICE_SELECTOR` to filter devices. PyTorch CUDA tensors and CuPy
-arrays passed to `tigre.Ax` or `tigre.Atb` are transferred through host
-memory.
-
-All projectors, backprojectors, TV/PICCS regularisers and `CTnoise.add` are
-available in the SYCL build. `CTnoise.add` uses a different random number
-generator than the CUDA build, so its values differ for the same input; the
-same seed still gives the same noise.
-
-CPUs: Intel CPUs, through the Intel OpenCL CPU runtime. It also runs on AMD x86
-CPUs: the CI runs the SYCL tests on an AMD EPYC.
-
-Tested with oneAPI 2025.2 on Linux with an Intel Xeon processor (Intel OpenCL
-CPU runtime), and on Windows 11 with an Intel Arc Pro B70 GPU (Level Zero) and
-an Intel Core Ultra 7 265F CPU (Intel OpenCL CPU runtime).

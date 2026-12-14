@@ -15,8 +15,9 @@ TIGRE for MATLAB is compiled on your machine with `Compile.m`.
 
 ::::{tab-item} Windows
 - MATLAB R2016b or newer
-- An NVIDIA GPU
-- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads)
+- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
+- The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads), or
+  [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
 - Visual Studio 2013, 2015, 2017, 2019 or 2022, **with the C++ workload**
   ([latest](https://visualstudio.microsoft.com/downloads/),
   [older versions](https://visualstudio.microsoft.com/vs/older-downloads/))
@@ -28,10 +29,10 @@ Your Windows user name must not contain spaces.
 
 ::::{tab-item} Linux
 - MATLAB R2016b or newer
-- An NVIDIA GPU
+- An NVIDIA GPU, or an AMD GPU with ROCm (see [AMD GPUs](#amd-gpus-rocm))
 - The [CUDA toolkit](https://developer.nvidia.com/cuda-downloads); follow
   [NVIDIA's Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
-  carefully
+  carefully; or [ROCm](https://rocm.docs.amd.com/) for an AMD GPU
 - gcc, in a version supported by both your MATLAB release and your CUDA toolkit
 ::::
 ::::::
@@ -92,8 +93,9 @@ Compile -backend cuda
 
 or set the `TIGRE_BACKEND` environment variable, as for the Python build.
 
-`cuda` and `hip` can be compiled. The others are being added: `sycl` in
-[#885](https://github.com/CERN/TIGRE/issues/885) and `metal` in
+`cuda` and `hip` can be compiled. The others are being added: `sycl` (Intel
+GPUs, which Python can already use: see [Intel GPUs](python.md#intel-gpus-sycl))
+in [#885](https://github.com/CERN/TIGRE/issues/885) and `metal` in
 [#876](https://github.com/CERN/TIGRE/issues/876). If `Compile` picks one of
 them, it stops and says so; run `Compile -backend cuda` to compile for NVIDIA
 GPUs.
