@@ -42,6 +42,8 @@ Geometries with moving sources or detectors
 
 .. autofunction:: ArbitrarySourceDetMoveGeo
 
+.. autofunction:: tigre.utilities.common_geometry.ArbitrarySourceDetectorFixedObject
+
 Curved detectors
 ----------------
 

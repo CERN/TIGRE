@@ -8,6 +8,8 @@ thank you.
 ## Unreleased
 
 ### Added
+- MATLAB: `staticDetLinearSourceGeo`, `ArbitrarySourceDetMoveGeo` and `ArbitrarySourceDetectorFixedObject`, as in
+  Python (positions and directions as 3xN; they return `[geo, angles]`).
 - `plot_geometry` (Python) and `plotgeometry` (MATLAB) draw any cone-beam geometry, from
   `from_TIGRE_to_vector`: detector rotations, the three angles, per-view values and trajectories that are
   not a circle. The whole scan shows faintly (source and detector paths, detector outlines along the scan,
@@ -73,6 +75,17 @@ thank you.
   1/mm), with an error if the most attenuated ray would then get less than one photon.
 
 ### Fixed
+- Geometry helpers for fixed detectors and moving sources now build the scans they describe; they are rebuilt on
+  `from_vector_to_TIGRE`, with the same arguments (Python, `tigre.utilities.common_geometry`):
+  - `staticDetLinearSourceGeo`: the "fixed" detector moved by several mm between source positions, and the
+    function failed on the default geometry (its integer `rotDetector`).
+  - `ArbitrarySourceDetMoveGeo`: the "fixed" detector moved by several mm, sources spread around the object
+    gave geometries hundreds of mm off (or NaN), and bad input raised `TypeError` instead of a message.
+    `d_rot` is still added to `rotDetector`, in its (roll, pitch, yaw) order.
+  - `ArbitrarySourceDetectorFixedObject`: detector offsets were scaled by `2*DSO/DSD` (right only at
+    magnification 2), an offset detector also misplaced the source, and a source on the -x axis raised
+    "Rotation matrix must be right handed". It no longer prints.
+  - `rotation_from_vecs` returned a reflection (`-I`) for opposite vectors; it now returns a rotation.
 - `COR` means the same in the backprojectors as in the projectors: the whole scan moves by
   `COR*(-sin(alpha), cos(alpha), 0)`. The cone and parallel backprojectors (`FDK` and `matched`) moved it
   along the rotated detector's u axis instead, which is the same only for an unrotated detector with
