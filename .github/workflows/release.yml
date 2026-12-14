@@ -122,8 +122,9 @@ jobs:
           pattern: cibw-*
           path: dist
           merge-multiple: true
+      # Only attaches the files. The release text is written by hand on GitHub;
+      # generated notes would replace it when the release already exists.
       - name: Create or update the release
         uses: softprops/action-gh-release@v3
         with:
           files: dist/*
-          generate_release_notes: true
