@@ -106,6 +106,10 @@ rtk=tigre_geo_to_rtk_geo(geoSaddle,anglesSaddle);
 fprintf('Saddle, RTK''s OutOfPlaneAngle from %.2f to %.2f degrees\n', ...
         min(rtk.OutOfPlaneAngle),max(rtk.OutOfPlaneAngle));
 
+% See the trajectory: the whole scan faintly, view 46 in full.
+% 'Animate', true steps through the views.
+plotgeometry(geoSaddle,anglesSaddle,'View',46);
+
 %% Simulate and reconstruct
 head=headPhantom(geo.nVoxel);
 projections=Ax(head,geoSaddle,anglesSaddle);

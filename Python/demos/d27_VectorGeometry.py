@@ -110,6 +110,10 @@ rtk, _ = tigre_geo_to_rtk_geo(geo_saddle, geo_saddle.angles)
 print("Saddle, RTK's OutOfPlaneAngle from %.2f to %.2f degrees"
       % (rtk["OutOfPlaneAngle"].min(), rtk["OutOfPlaneAngle"].max()))
 
+# See the trajectory: the whole scan faintly, view 45 in full.
+# animate=True steps through the views.
+tigre.plot_geometry(geo_saddle, view=45)
+
 #%% Simulate and reconstruct
 head = sample_loader.load_head_phantom(geo.nVoxel)
 projections = tigre.Ax(head, geo_saddle, geo_saddle.angles)

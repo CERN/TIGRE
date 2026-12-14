@@ -8,6 +8,13 @@ thank you.
 ## Unreleased
 
 ### Added
+- `plot_geometry` (Python) and `plotgeometry` (MATLAB) draw any cone-beam geometry, from
+  `from_TIGRE_to_vector`: detector rotations, the three angles, per-view values and trajectories that are
+  not a circle. The whole scan shows faintly (source and detector paths, detector outlines along the scan,
+  the paths' shadow on the floor); one view is drawn in full. Options: the angles, `view`, `trajectory`,
+  and `animate` (steps through the views on screen; nothing is saved, so no movie writer is needed; in a
+  Jupyter notebook with the inline backend it plays in the notebook).
+  Python and MATLAB draw the same; MATLAB no longer needs `arrow3d`.
 - `from_vector_to_TIGRE` and `from_TIGRE_to_vector` (Python: `tigre.from_vector_to_TIGRE`,
   `tigre.from_TIGRE_to_vector`; MATLAB: `Utilities/`): convert between a cone-beam geometry and per-view
   vectors (source, detector centre, u, v) in the layout of ASTRA's `cone_vec`, with the first pixel as an
