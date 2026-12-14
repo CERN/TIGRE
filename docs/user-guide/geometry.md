@@ -314,6 +314,8 @@ geo = spotDriftGeo(geo, drift, angles);
 **Fixed detectors and moving sources.** Python has helpers that build
 per-angle geometries for these cases: `tigre.staticDetectorGeo`,
 `tigre.staticDetLinearSourceGeo` and `tigre.ArbitrarySourceDetMoveGeo`.
+To check where they put the source and detector at each angle, pass the
+result to `tigre.from_TIGRE_to_vector` (see below).
 
 **Any source and detector positions.** A geometry described by the positions
 of the source and the detector in each view can be converted to a TIGRE
