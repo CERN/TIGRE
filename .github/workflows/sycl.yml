@@ -1,22 +1,19 @@
 name: SYCL tests
 
-# Builds the SYCL backend and runs the Python tests on the SYCL CPU device (about 15 minutes).
-# Runs only when the GPU code, the build or this workflow change.
+# Builds the SYCL backend and runs the Python tests on the SYCL CPU device (about 7 minutes).
+# Runs when the SYCL code or this workflow changes, for releases, and by hand. PRs that change only
+# what SYCL shares with CUDA (headers, Cython wrappers, setup.py) get the quicker sycl-check.yml.
 on:
   push:
-    branches: [master, sycl]
+    branches: [master]
+    tags:
+      - v*  # releases; path filters are not applied to tag pushes
     paths:
-      - "Common/**"
-      - "setup.py"
-      - "pyproject.toml"
-      - "Python/tigre/utilities/cuda_interface/**"
+      - "Common/SYCL/**"
       - ".github/workflows/sycl.yml"
   pull_request:
     paths:
-      - "Common/**"
-      - "setup.py"
-      - "pyproject.toml"
-      - "Python/tigre/utilities/cuda_interface/**"
+      - "Common/SYCL/**"
       - ".github/workflows/sycl.yml"
   workflow_dispatch:
 
