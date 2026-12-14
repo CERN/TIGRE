@@ -113,7 +113,8 @@ def plot_geometry(geo, angles=None, view=0, trajectory=12, animate=False, show_p
             ax.plot(path[:, 0], path[:, 1], np.full(n_views, floor), color="0.75", lw=0.8)
     if trajectory > 0 and n_views > 1:
         for k in np.unique(np.linspace(0, n_views - 1, min(trajectory, n_views)).round().astype(int)):
-            ax.add_collection3d(Poly3DCollection([detector(k)], facecolor="none", edgecolor="0.7", lw=0.6))
+            outline = detector(k)[[0, 1, 2, 3, 0]]  # a line: unfilled 3D polygons fail to draw in matplotlib < 3.11
+            ax.plot(*outline.T, color="0.7", lw=0.6)
 
     # The view drawn in full
     panel = Poly3DCollection([detector(view)], facecolor="tab:blue", edgecolor="0.2", alpha=0.35, lw=0.8)

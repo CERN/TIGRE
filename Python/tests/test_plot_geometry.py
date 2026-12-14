@@ -16,7 +16,9 @@ def test_plot_geometry_follows_the_vectors():
     vectors = tigre.from_TIGRE_to_vector(geo, angles)
     path = [line for line in ax.lines if line.get_label() == "source path"][0]
     assert np.allclose(np.array(path.get_data_3d()).T, vectors[:, 0:3])
+    fig.canvas.draw()  # drawing is where older matplotlib failed (3D polygons without a fill)
     fig.tigre_animation._func(7)  # one animation step
+    fig.canvas.draw()
     plt.close(fig)
 
     fig, _ = tigre.plot_geometry(geo, angle=-np.pi / 6, show_plot=False)  # the old call
