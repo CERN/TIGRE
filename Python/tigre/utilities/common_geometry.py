@@ -1,9 +1,8 @@
 import numpy as np
 import copy
-from types import SimpleNamespace
 from scipy.spatial.transform import Rotation
 from .geometry import Geometry
-from .vector_geometry import from_TIGRE_to_vector, from_vector_to_TIGRE
+from .vector_geometry import from_TIGRE_to_vector, from_vector_to_TIGRE, per_view, rz, rot_roll_pitch_yaw
 
 # Tomosymthesis
 def staticDetectorGeo(geo,angles,rot=0) -> Geometry:
@@ -327,20 +326,31 @@ def staticDetLinearSourceGeo(geo,s_pos,s_rot=0,rot=0) -> Geometry:
 
     See Also
     --------
-    staticDetectorGeo, ArbitrarySourceDetMoveGeo, from_vector_to_TIGRE
+    staticDetectorGeo, ArbitrarySourceDetMoveGeo, tigre.utilities.vector_geometry.from_vector_to_TIGRE
     """
     s_pos = np.atleast_1d(np.asarray(s_pos, dtype=np.float64))
     if s_pos.ndim != 1:
         raise ValueError("s_pos should be a 1D array of positions along the source's line")
     n = s_pos.shape[0]
-    s_rot = np.radians(_broadcast_per_view(s_rot, n, "s_rot"))
-    rot = np.radians(_broadcast_per_view(rot, n, "rot"))
+    s_rot = np.radians(np.asarray(s_rot, dtype=np.float64))
+    rot = np.radians(np.asarray(rot, dtype=np.float64))
+    if s_rot.shape not in ((), (n,)) or rot.shape not in ((), (n,)):
+        raise ValueError("s_rot and rot should be scalars or have one value per source position")
+    s_rot = np.broadcast_to(s_rot, (n,))
+    rot = np.broadcast_to(rot, (n,))
 
-    central = _central_vectors(geo)
-    vectors = np.tile(central, (n, 1))
+    # The scan at angle 0, relative to the image centre, with the source moved along its line.
+    vectors = np.tile(from_TIGRE_to_vector(geo, np.zeros((1, 3)))[0], (n, 1))
     vectors[:, 0] += s_pos * np.sin(s_rot)
     vectors[:, 1] += s_pos * np.cos(s_rot)
-    return from_vector_to_TIGRE(geo, _rotate_about_origin(vectors, rot, _central_offset(geo)))
+    # Rotate everything about the z axis through the origin; the image centre is at offOrigin.
+    centre = per_view(geo, "offOrigin", 1, (3,), default=np.zeros(3))[0, ::-1]  # (x, y, z)
+    r = rz(rot)
+    for k in (0, 3):
+        vectors[:, k:k + 3] = np.einsum("nij,nj->ni", r, vectors[:, k:k + 3] + centre) - centre
+    for k in (6, 9):
+        vectors[:, k:k + 3] = np.einsum("nij,nj->ni", r, vectors[:, k:k + 3])
+    return from_vector_to_TIGRE(geo, vectors)
 
 
 def ArbitrarySourceDetMoveGeo(geo,s_pos,d_pos=None,d_rot=None) -> Geometry:
@@ -372,15 +382,20 @@ def ArbitrarySourceDetMoveGeo(geo,s_pos,d_pos=None,d_rot=None) -> Geometry:
 
     See Also
     --------
-    staticDetectorGeo, staticDetLinearSourceGeo, from_vector_to_TIGRE
+    staticDetectorGeo, staticDetLinearSourceGeo, tigre.utilities.vector_geometry.from_vector_to_TIGRE
     """
     s_pos = np.asarray(s_pos, dtype=np.float64)
     if s_pos.ndim != 2 or s_pos.shape[1] != 3 or s_pos.shape[0] == 0:
         raise ValueError("s_pos should be an N x 3 array, got shape %s" % (s_pos.shape,))
     n = s_pos.shape[0]
-    first = _first_view(geo)
+    dso = per_view(geo, "DSO", 1, ())[0]
+    dsd = per_view(geo, "DSD", 1, ())[0]
+    off_origin = per_view(geo, "offOrigin", 1, (3,), default=np.zeros(3))[0]  # (z, y, x)
+    off_detector = per_view(geo, "offDetector", 1, (2,), default=np.zeros(2))[0]  # (v, u)
+    rot_detector = per_view(geo, "rotDetector", 1, (3,), default=np.zeros(3))[0]
+    d_detector = np.asarray(geo.dDetector, dtype=np.float64).reshape(2)  # (v, u)
     if d_pos is None:
-        d_pos = np.tile([first.DSO - first.DSD, 0.0, 0.0], (n, 1))
+        d_pos = np.tile([dso - dsd, 0.0, 0.0], (n, 1))
     d_pos = np.asarray(d_pos, dtype=np.float64)
     d_rot = np.zeros((n, 3)) if d_rot is None else np.asarray(d_rot, dtype=np.float64)
     if d_pos.shape != s_pos.shape or d_rot.shape != s_pos.shape:
@@ -391,16 +406,22 @@ def ArbitrarySourceDetMoveGeo(geo,s_pos,d_pos=None,d_rot=None) -> Geometry:
     if np.any(np.linalg.norm(d_pos, axis=1) == 0):
         raise ValueError("The detector centre must not be at the origin")
 
+    # Detector facing the origin: its normal (x) points at the origin, its v axis (z) is as
+    # close to world z as possible (world x if the detector is straight above or below).
+    normal = -d_pos / np.linalg.norm(d_pos, axis=1, keepdims=True)
+    up = np.where(np.abs(normal[:, 2:3]) > 1 - 1e-6, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+    up = up - np.sum(up * normal, axis=1, keepdims=True) * normal
+    up /= np.linalg.norm(up, axis=1, keepdims=True)
+    facing = np.stack([normal, np.cross(up, normal), up], axis=2)  # columns: detector x, u, v
+    rot = rot_detector + np.radians(d_rot)  # added to rotDetector, about the detector's (x, y, z)
+    frame = facing @ rot_roll_pitch_yaw(rot[:, 2], rot[:, 1], rot[:, 0])
+
     vectors = np.zeros((n, 12))
-    rot_detector = first.rotDetector + np.radians(d_rot)  # (roll, pitch, yaw): about the detector's (x, y, z)
-    for i in range(n):
-        base = _facing_origin(d_pos[i])
-        frame = base @ _rz(rot_detector[i, 2]) @ _ry(rot_detector[i, 1]) @ _rx(rot_detector[i, 0])
-        vectors[i, 0:3] = s_pos[i]
-        vectors[i, 3:6] = d_pos[i] + base @ np.array([0.0, first.offDetector[1], first.offDetector[0]])
-        vectors[i, 6:9] = first.dDetector[1] * frame[:, 1]
-        vectors[i, 9:12] = first.dDetector[0] * frame[:, 2]
-    vectors[:, 0:6] -= np.tile(first.offOrigin[::-1], 2)  # relative to the image centre
+    vectors[:, 0:3] = s_pos
+    vectors[:, 3:6] = d_pos + np.einsum("nij,j->ni", facing, [0.0, off_detector[1], off_detector[0]])
+    vectors[:, 6:9] = d_detector[1] * frame[:, :, 1]
+    vectors[:, 9:12] = d_detector[0] * frame[:, :, 2]
+    vectors[:, 0:6] -= np.tile(off_origin[::-1], 2)  # relative to the image centre
     return from_vector_to_TIGRE(geo, vectors)
 
 
@@ -442,7 +463,7 @@ def ArbitrarySourceDetectorFixedObject(
 
     See Also
     --------
-    from_vector_to_TIGRE
+    tigre.utilities.vector_geometry.from_vector_to_TIGRE
     """
     source = np.asarray(focal_spot_position_mm, dtype=np.float64)
     centre = np.asarray(detector_center_position_mm, dtype=np.float64)
@@ -463,83 +484,6 @@ def ArbitrarySourceDetectorFixedObject(
     for name in ("mode", "DSO", "DSD", "offDetector", "rotDetector", "offOrigin", "COR", "angles"):
         setattr(geometry, name, getattr(converted, name))
     return geometry
-
-
-def _first_view(geo):
-    """The detector and distances of ``geo``'s first (or only) view, as float64 arrays."""
-    def value(name, shape, default):
-        v = getattr(geo, name, None)
-        v = np.asarray(default if v is None else v, dtype=np.float64)
-        return v.reshape((-1,) + shape)[0] if v.size > int(np.prod(shape)) else v.reshape(shape)
-
-    return SimpleNamespace(
-        mode="cone",
-        DSO=float(value("DSO", (), None)),
-        DSD=float(value("DSD", (), None)),
-        offOrigin=value("offOrigin", (3,), np.zeros(3)),
-        offDetector=value("offDetector", (2,), np.zeros(2)),
-        rotDetector=value("rotDetector", (3,), np.zeros(3)),
-        COR=float(value("COR", (), 0.0)),
-        dDetector=np.asarray(geo.dDetector, dtype=np.float64).reshape(2),
-        nDetector=np.asarray(geo.nDetector).reshape(2),
-    )
-
-
-def _central_vectors(geo):
-    """Vectors of ``geo``'s first view at angle 0."""
-    return from_TIGRE_to_vector(_first_view(geo), np.zeros((1, 3)))[0]
-
-
-def _central_offset(geo):
-    """``offOrigin`` of the first view as (x, y, z)."""
-    return _first_view(geo).offOrigin[::-1]
-
-
-def _broadcast_per_view(value, n, name):
-    value = np.asarray(value, dtype=np.float64)
-    if value.ndim == 0:
-        return np.full(n, float(value))
-    if value.shape != (n,):
-        raise ValueError("%s should be a scalar or have one value per source position" % name)
-    return value
-
-
-def _rotate_about_origin(vectors, angles, image_centre):
-    """Rotate scans (given relative to the image centre) about the z axis through the origin."""
-    out = np.empty_like(vectors)
-    for i, a in enumerate(angles):
-        r = _rz(a)
-        out[i, 0:3] = r @ (vectors[i, 0:3] + image_centre) - image_centre
-        out[i, 3:6] = r @ (vectors[i, 3:6] + image_centre) - image_centre
-        out[i, 6:9] = r @ vectors[i, 6:9]
-        out[i, 9:12] = r @ vectors[i, 9:12]
-    return out
-
-
-def _facing_origin(position):
-    """Rotation taking TIGRE's unrotated detector (normal +x, rows along +y) to one at ``position`` facing the origin."""
-    normal = -position / np.linalg.norm(position)
-    up = np.array([0.0, 0.0, 1.0])
-    if abs(np.dot(up, normal)) > 1 - 1e-6:
-        up = np.array([1.0, 0.0, 0.0])
-    up = up - np.dot(up, normal) * normal
-    up /= np.linalg.norm(up)
-    return np.stack([normal, np.cross(up, normal), up], axis=1)
-
-
-def _rz(a):
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
-
-
-def _ry(a):
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
-
-
-def _rx(a):
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
 
 
 def euler_from_vecs(a_vec,b_vec,order="xyz"):
