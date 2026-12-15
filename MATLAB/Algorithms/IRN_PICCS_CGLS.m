@@ -26,8 +26,8 @@ function [x_outer,resL2,qualMeasOut]= IRN_PICCS_CGLS(proj,geo,angles,niter,prior
 %  'niter_outer'  Number of outer (reweighting) iterations, default 10.
 %                 NITER is shared between them.
 %  'outerRestart' What each outer iteration starts from:
-%             * 'cold' : the initial image (default)
-%             * 'warm' : the image of the previous outer iteration
+%             * 'warm' : the image of the previous outer iteration (default)
+%             * 'cold' : the initial image
 %  'weights'      Weights for the TV(x) term in the first outer iteration,
 %                 of size geo.nVoxel', instead of computing them from the
 %                 initial image (for example from a previous solve).
@@ -495,7 +495,7 @@ for ii=1:length(opts)
             end
         case 'outerrestart'
             if default
-                outerRestart='cold';
+                outerRestart='warm';
             else
                 outerRestart=lower(val);
                 if ~any(strcmp(outerRestart,{'cold','warm'}))

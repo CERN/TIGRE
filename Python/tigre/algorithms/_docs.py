@@ -141,8 +141,7 @@ check_residual : bool, optional
 _IRN_OUTER = """\
 outer_restart : str, optional
     What each reweighting step starts from: ``"warm"``, the image of the
-    previous one (default), or ``"cold"``, the initial image, as MATLAB's
-    default.
+    previous one (default, as in MATLAB), or ``"cold"``, the initial image.
 weights : numpy.ndarray, optional
     TV weights for the first reweighting step, shape ``geo.nVoxel``,
     instead of computing them from the initial image (for example from a

@@ -33,8 +33,8 @@ function [x_outer,resL2,qualMeasOut]= IRN_TV_CGLS(proj,geo,angles,niter,varargin
 %  'niter_outer'  Number of outer (reweighting) iterations, default 10.
 %                 NITER is shared between them.
 %  'outerRestart' What each outer iteration starts from:
-%             * 'cold' : the initial image (default)
-%             * 'warm' : the image of the previous outer iteration
+%             * 'warm' : the image of the previous outer iteration (default)
+%             * 'cold' : the initial image
 %  'weights'      TV weights for the first outer iteration, of size
 %                 geo.nVoxel', instead of computing them from the initial
 %                 image (for example from a previous solve).
