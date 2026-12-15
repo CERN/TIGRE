@@ -136,6 +136,16 @@ def test_irn_tv_cgls_default_lambda_is_ten(problem):
     assert alg.lmbda == 10
 
 
+def test_irn_outer_restart_defaults_to_warm_as_matlab(problem):
+    A, geo, angles, proj, _ = problem
+    assert krylov_mod.IRN_TV_CGLS(proj, geo, angles, 2, verbose=False).outer_restart == "warm"
+    prior = np.zeros(geo.nVoxel, dtype=np.float32)
+    assert krylov_mod.IRN_PICCS_CGLS(proj, geo, angles, 2, verbose=False, prior=prior).outer_restart == "warm"
+    assert krylov_mod.IRN_TV_CGLS(proj, geo, angles, 2, verbose=False, outer_restart="COLD").outer_restart == "cold"
+    with pytest.raises(ValueError, match="outer_restart"):
+        krylov_mod.IRN_TV_CGLS(proj, geo, angles, 2, verbose=False, outer_restart="hot")
+
+
 def test_sart_family_reduces_lambda(problem, monkeypatch):
     from tigre.algorithms.art_family_algorithms import OS_SART
 

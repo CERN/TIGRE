@@ -7,6 +7,11 @@ thank you.
 
 ## Unreleased
 
+### Changed
+- `IRN_TV_CGLS` and `IRN_PICCS_CGLS` (MATLAB): `'outerRestart'` now defaults to `'warm'`, as Python's
+  `outer_restart` does, so each reweighting continues from the previous one and both give the same result.
+  Pass `'outerRestart','cold'` for the previous behaviour.
+
 ## 3.4.0 (2026-12-14)
 
 ### Added
