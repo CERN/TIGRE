@@ -761,8 +761,9 @@ class IRN_TV_CGLS(IterativeReconAlg):
                     if fullres > fullres_prev * (1 + 1e-4):
                         self.res = res0  # undo the bad step
                         self.l2l[0, step] = 0
-                        if restarted_at != i:
-                            # restart CGLS from the current image, same weights
+                        if self.restart and restarted_at != i:
+                            # restart CGLS from the current image, same weights;
+                            # restart=False reweights instead, as in MATLAB
                             restarted_at = i
                             restart_cgls = True
                             if self.verbose:
