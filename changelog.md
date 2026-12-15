@@ -12,6 +12,10 @@ thank you.
   `outer_restart` does, so each reweighting continues from the previous one and both give the same result.
   Pass `'outerRestart','cold'` for the previous behaviour.
 
+### Fixed
+- `IRN_TV_CGLS` and `IRN_PICCS_CGLS` (Python) now honour `restart=False`: when CGLS loses orthogonality the
+  reweighting step ends there, as in MATLAB, instead of always restarting CGLS once.
+
 ## 3.4.0 (2026-12-14)
 
 ### Added

@@ -146,6 +146,30 @@ def test_irn_outer_restart_defaults_to_warm_as_matlab(problem):
         krylov_mod.IRN_TV_CGLS(proj, geo, angles, 2, verbose=False, outer_restart="hot")
 
 
+@pytest.mark.parametrize("restart", [True, False])
+def test_irn_tv_cgls_honours_restart(problem, monkeypatch, restart):
+    """A lost CGLS step restarts CGLS with the same weights only if restart=True;
+    with restart=False the reweighting ends there, as in MATLAB's IRN_PICCS_CGLS."""
+    A, geo, angles, proj, _ = problem
+    calls = {"n": 0}
+
+    def Atb(proj_, geo_, angles_, backprojection_type="FDK", **kwargs):
+        calls["n"] += 1
+        out = A.T @ np.asarray(proj_, dtype=np.float64).ravel()
+        sign = -1 if calls["n"] == 3 else 1  # one wrong adjoint: the next step goes uphill
+        return (sign * out).reshape(N_VOXEL).astype(np.float32)
+
+    monkeypatch.setattr(krylov_mod, "Atb", Atb)
+    monkeypatch.setattr(tigre, "Atb", Atb)
+    alg = krylov_mod.IRN_TV_CGLS(proj, geo, angles, 6, niter_outer=1, lmbda=1e-3,
+                                 restart=restart, verbose=False)
+    alg.run_main_iter()
+    kept = np.count_nonzero(alg.l2l[0])
+    # restart=True: the bad step is undone, CGLS restarts and fills every
+    # iteration; restart=False: the reweighting stops at the bad step.
+    assert kept == (6 if restart else 2)
+
+
 def test_sart_family_reduces_lambda(problem, monkeypatch):
     from tigre.algorithms.art_family_algorithms import OS_SART
 
